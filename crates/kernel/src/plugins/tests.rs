@@ -4517,6 +4517,52 @@ impl Plugin for Recorder {
 }
 
 #[test]
+fn a_preview_is_lokyr_s_own_plugins_alone() {
+    let mut app = App::default();
+    let mut plugins = Plugins::new();
+    let codes = Rc::new(RefCell::new(Vec::new()));
+    for (name, kind) in [("acme/peek", "luau"), ("lokyr/looks", "builtin")] {
+        let manifest = Manifest::parse(&format!(
+            "[plugin]\nname = \"{name}\"\nversion = \"1.0.0\"\nkind = \"{kind}\"\napi = \"^0.1\"\nlicense = \"MIT\"\n[capabilities]\nopen = true\n"
+        ))
+        .unwrap();
+        let go = format!("{}.go", name.split_once('/').unwrap().1);
+        let seen = Rc::clone(&codes);
+        plugins
+            .add_declared(
+                manifest,
+                scripted(
+                    move |cx| cx.register_command(command(&go)),
+                    move |cx, _, _| {
+                        for target in ["https://lokyr.dev/x", "/", "mailto:me@example.com"] {
+                            let done = cx.quick_look(target);
+                            seen.borrow_mut().push(done.err().map(|error| error.code));
+                        }
+                        Ok(())
+                    },
+                ),
+            )
+            .unwrap();
+    }
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    // Of `open`, which it has, another's shows none.
+    plugins
+        .run("peek.go", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(codes.take(), [Some(Code::MissingCapability); 3]);
+    assert!(plugins.take_requests().is_empty());
+    plugins
+        .run("looks.go", Args::new(), &mut app.context())
+        .unwrap();
+    assert_eq!(codes.take(), [None, None, Some(Code::Failed)]);
+    assert!(matches!(
+        &plugins.take_requests()[..],
+        [Request::QuickLook(page), Request::QuickLook(folder)]
+            if page == "https://lokyr.dev/x" && folder == "/"
+    ));
+}
+
+#[test]
 fn a_field_that_records_a_shortcut_is_lokyr_s_own_plugins_alone() {
     let mut app = App::default();
     let window = window(&mut app, "sleep 30");

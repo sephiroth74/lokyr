@@ -1105,6 +1105,32 @@ fn a_third_party_s_typed_keys_hold_only_within_its_own_panel_as_on_the_app_s_hos
 }
 
 #[test]
+fn a_preview_is_lokyr_s_own_plugins_alone_as_on_the_app_s_host() {
+    for third_party in [true, false] {
+        let mut probe = Probe::new(move |cx, _| {
+            // The refusal comes first, whatever the target.
+            for target in ["/", "https://lokyr.dev/x", "mailto:me@example.com"] {
+                let code = cx.quick_look(target).err().map(|error| error.code);
+                let expected = match target {
+                    _ if third_party => Some(Code::MissingCapability),
+                    "mailto:me@example.com" => Some(Code::Failed),
+                    _ => None,
+                };
+                assert_eq!(code, expected, "{target}, third party: {third_party}");
+            }
+            Ok(())
+        });
+        let host = FakeHost::new("acme/probe");
+        let mut host = if third_party {
+            host.third_party()
+        } else {
+            host
+        };
+        host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    }
+}
+
+#[test]
 fn a_panel_s_opening_asks_its_render_its_close_drops_its_tree_and_a_decoration_outlives_its_pane() {
     let mut host = FakeHost::new("acme/probe");
     host.focus(Some(PaneId(1)));

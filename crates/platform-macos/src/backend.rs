@@ -130,6 +130,16 @@ pub(crate) struct Backend {
 pub(crate) type AutomationReply = Box<dyn FnOnce(lokyr_platform_core::automation::Answer)>;
 
 impl Backend {
+    /// Closes the system's preview if `window`, which goes or hides, asked
+    /// for what it shows.
+    fn close_preview_of(&self, window: WindowId) {
+        if let Some(shared) = self.shared.upgrade()
+            && let Some(preview) = shared.preview()
+        {
+            preview.close_of(window);
+        }
+    }
+
     pub(crate) fn new(mtm: MainThreadMarker, shared: Weak<Shared>, waker: Waker) -> Self {
         Self {
             mtm,
@@ -696,6 +706,11 @@ impl Platform for Backend {
     }
 
     fn show_quick_window(&mut self, window: WindowId, place: Option<&QuickPlace>) {
+        // The preview gives the keyboard back before the window hides, which
+        // gives it back to the app that had it.
+        if place.is_none() {
+            self.close_preview_of(window);
+        }
         if let Some(window) = self.windows.get(&window) {
             window.show_quick(place);
         }
@@ -713,6 +728,7 @@ impl Platform for Backend {
         let Some(closing) = self.windows.remove(&window) else {
             return;
         };
+        self.close_preview_of(window);
         // One that left full screen to hide waits for nothing more, nor
         // does anything wait for it.
         let waiting = self.full_screen.closed(window);
@@ -849,6 +865,7 @@ impl Platform for Backend {
         // Shown, it waits for the windows that leave full screen to hide;
         // hidden, nothing waits for it any more, its latest wish.
         if hidden {
+            self.close_preview_of(window);
             self.full_screen.hidden(window);
         } else if self.full_screen.holds() {
             self.full_screen.wait(window, Waiting::Show);
@@ -1397,6 +1414,17 @@ impl Platform for Backend {
 
     fn reveal(&mut self, target: &Target) -> Result<(), Error> {
         open::reveal(target)
+    }
+
+    fn quick_look(&mut self, window: WindowId, target: &Target) -> Result<(), Error> {
+        target.check_previewed()?;
+        let (Some(open), Some(shared)) = (self.windows.get(&window), self.shared.upgrade()) else {
+            return Err(Error::Open(
+                target.location.clone(),
+                "its window closed".to_owned(),
+            ));
+        };
+        crate::quick_look::show(self.mtm, &shared, (window, open.ns_window()), target)
     }
 
     fn open_in_text_editor(&mut self, path: &Path) -> Result<(), Error> {

@@ -201,6 +201,24 @@ fn targets(platform: &mut dyn Platform, directory: &Path) -> std::io::Result<Vec
     if platform.reveal(&url).is_ok() {
         failed.push("a URL shows in the file manager".to_owned());
     }
+    // Nor does what holds nothing to see show in the preview, which shows
+    // no window here.
+    let mail = Target {
+        kind: TargetKind::Url,
+        location: "mailto:me@example.com".to_owned(),
+    };
+    let nowhere = Target {
+        kind: TargetKind::File,
+        location: String::new(),
+    };
+    for target in [mail, nowhere] {
+        if platform
+            .quick_look(WindowId::new(u64::MAX), &target)
+            .is_ok()
+        {
+            failed.push(format!("{target:?} shows in the preview"));
+        }
+    }
     Ok(failed)
 }
 

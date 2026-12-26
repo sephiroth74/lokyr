@@ -1290,11 +1290,12 @@ fn kind(request: &Request) -> usize {
         Request::ChooseFolder { .. } => 176,
         Request::ChooseFile { .. } => 177,
         Request::RevealFile(_) => 178,
+        Request::QuickLook(_) => 179,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 179;
+const KINDS: usize = 180;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

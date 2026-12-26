@@ -35,6 +35,7 @@ pub(super) enum Purpose {
     Open(Option<Place>),
     Answered(Chosen, Option<Place>),
     Reveal,
+    QuickLook,
 }
 
 /// A target's resolution: its number, and what the platform told of it.
@@ -491,6 +492,13 @@ impl<B: Backend> App<B> {
         self.resolve_then(platform, target, Purpose::Reveal);
     }
 
+    /// Shows `target`, a file, a folder or a page's URL, in the system's
+    /// preview, as a plugin asked, once it resolves: nothing opens, so that
+    /// it asks nothing.
+    pub(super) fn quick_look_target(&mut self, platform: &mut dyn Platform, target: String) {
+        self.resolve_then(platform, target, Purpose::QuickLook);
+    }
+
     /// Resolves `target`, then goes on with `purpose`: a path or a `file`
     /// URL on a thread of its own, whose answer comes as the main thread
     /// wakes, so that a file system that does not answer, as a network's
@@ -540,7 +548,8 @@ impl<B: Backend> App<B> {
 
     /// Goes on with `purpose` of `target`, as it resolved, `resolved`: an
     /// opening, as [`opening`] decides, its question on `window`, the
-    /// answer to its question, or its show in the file manager.
+    /// answer to its question, or its show in the file manager or in the
+    /// preview.
     fn target_resolved(
         &mut self,
         platform: &mut dyn Platform,
@@ -572,6 +581,25 @@ impl<B: Backend> App<B> {
             Purpose::Reveal => {
                 if let Err(error) = platform.reveal(&resolved) {
                     eprintln!("lokyr: {error}");
+                }
+                return;
+            }
+            Purpose::QuickLook => {
+                // The preview takes the keyboard of the window that asked:
+                // of a target that took its time, it takes none of what the
+                // user went to meanwhile.
+                if let Some(window) = window.filter(|_| platform.focused_window() == window) {
+                    match platform.quick_look(window, &resolved) {
+                        // From another window's, which it leaves.
+                        Ok(()) => {
+                            if let Some(last) = self.quick_look.replace(window)
+                                && last != window
+                            {
+                                self.tell_focus_lost(platform, last);
+                            }
+                        }
+                        Err(error) => eprintln!("lokyr: {error}"),
+                    }
                 }
                 return;
             }

@@ -34,6 +34,7 @@ tip-clear = Premi { $keys } per pulire lo scrollback e lo schermo, tenendo il pr
 tip-font-size = Premi { $keys } per ingrandire il testo, in ogni finestra.
 
 tip-links = Tieni premuto ⌘ su un link per sottolinearlo, poi fai clic per aprirlo.
+tip-quick-look = Punta un percorso o un link e premi { $keys }, oppure fai un clic deciso, per vedere il file, la cartella o la pagina web senza aprirli.
 tip-smart-select = Fai clic quattro volte per selezionare per intero un URL, un percorso, un indirizzo o un hash, come src/main.rs:42, oppure fai clic destro e scegli Esegui selezione intelligente; aggiungi i tuoi pattern in [plugins.links.smart-selection].
 tip-pattern-links = Trasforma i numeri dei tuoi ticket in link: scrivi un pattern e il suo url in [plugins.links.hints], e ⌘-clic su PROJ-42 apre la sua pagina.
 tip-show-in-finder = Fai clic destro su un percorso e scegli Mostra nel Finder per trovarne il file o la cartella.

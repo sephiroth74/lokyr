@@ -237,6 +237,9 @@ pub enum Request {
     /// Show the file or the folder `target`, an absolute path or a `file`
     /// URL, selected in the system's file manager.
     RevealFile(String),
+    /// Show the file or the folder `target`, an absolute path or a `file`
+    /// URL, or the page of a URL, in the system's preview.
+    QuickLook(String),
     /// Ask the user to confirm a paste of `text` into `panes`, of which
     /// one's program at least takes its line breaks as Return: one question
     /// for all, the first pane's window showing it.
@@ -8171,6 +8174,12 @@ impl Host<'_, '_> {
                     return Err(Error::new(Code::Failed, format!("`{target}` is no file")));
                 }
                 Request::RevealFile(
+                    opening(&target).map_err(|message| Error::new(Code::Failed, message))?,
+                )
+            }
+            Asked::QuickLook(target) => {
+                host::check_quick_look(&target, is_lokyrs_own(self.state))?;
+                Request::QuickLook(
                     opening(&target).map_err(|message| Error::new(Code::Failed, message))?,
                 )
             }

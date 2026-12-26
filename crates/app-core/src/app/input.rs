@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use lokyr_kernel::commands::Value;
 use lokyr_kernel::keymap;
-use lokyr_kernel::keymap::{Invocation, Pressed, Resolved, Resolver};
+use lokyr_kernel::keymap::{Context, Invocation, Pressed, Resolved, Resolver};
 use lokyr_kernel::plugins;
 use lokyr_kernel::workspace::{Pane, PaneId};
 use lokyr_platform_core::{
@@ -24,7 +24,7 @@ use lokyr_vt_core::terminal::{
 use super::{App, SELECTION_SCROLL, SELECTION_SCROLL_ROWS, chrome, context};
 use crate::drawing::Backend;
 use crate::mouse::{Ease, Glide, Pointer, Scrolled, Spot};
-use crate::window::{ColumnDrag, Selecting};
+use crate::window::{ColumnDrag, Selecting, Window};
 use crate::{keys, mouse};
 
 /// The rows that a glide's view stops short of its place by, at most, of
@@ -140,6 +140,7 @@ impl<B: Backend> App<B> {
                     return;
                 }
                 self.workspace.commanded();
+                let invocation = self.at_pointer(platform, window, invocation);
                 self.run(platform, &invocation.command, invocation.args);
             }
             Taken::Held => {}
@@ -279,6 +280,7 @@ impl<B: Backend> App<B> {
                         depth: chain.depth + 1,
                         ..chain
                     };
+                    let invocation = self.at_pointer(platform, window, invocation);
                     let acting = self.acting.replace(window);
                     self.chains.1.push(chain.id);
                     self.run_deep(platform, &invocation.command, invocation.args, deeper);
@@ -1096,26 +1098,47 @@ impl<B: Backend> App<B> {
         position: Point,
         pressed: Pressed,
     ) -> bool {
+        let Some((invocation, _)) = self.clicked(platform, window, position, pressed) else {
+            return false;
+        };
+        self.workspace.commanded();
+        self.run(platform, &invocation.command, invocation.args);
+        true
+    }
+
+    /// What the keymap binds `pressed`, a press or a click of the pointer at
+    /// `position` over `window`, to, with the cell's `column` and `row` as
+    /// its command takes them, and the context of the pane with the
+    /// keyboard: none where nothing is bound, or without the focus.
+    fn clicked(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+        pressed: Pressed,
+    ) -> Option<(Invocation, Context)> {
         if platform.focused_window() != Some(window) {
-            return false;
+            return None;
         }
-        let Some(pointer) = self.pointer(platform, window, position) else {
-            return false;
-        };
-        let Some(state) = self.windows.get(&window) else {
-            return false;
-        };
-        let pane = self.workspace.focused(state.window);
+        let pointer = self.pointer(platform, window, position)?;
+        let pane = self.workspace.focused(self.windows.get(&window)?.window);
         let context = context(pane);
         let row = pane.map_or(i64::from(pointer.row), |pane| {
             shown_number(pane, pointer.row)
         });
-        let Resolved::Run(mut invocation) = Resolver::new().press(&self.keymap, pressed, &context)
+        let Resolved::Run(invocation) = Resolver::new().press(&self.keymap, pressed, &context)
         else {
-            return false;
+            return None;
         };
+        let cell = (i64::from(pointer.col), row);
+        Some((self.at_cell(invocation, cell), context))
+    }
+
+    /// `invocation` of the cell of a column and a row's number, where its
+    /// command takes a `column` and a `row` that its arguments lack.
+    fn at_cell(&self, mut invocation: Invocation, (column, row): (i64, i64)) -> Invocation {
         if let Some(command) = self.commands.get(&invocation.command) {
-            for (name, value) in [("column", i64::from(pointer.col)), ("row", row)] {
+            for (name, value) in [("column", column), ("row", row)] {
                 if command.params.iter().any(|param| param.name == name) {
                     invocation
                         .args
@@ -1124,9 +1147,124 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        invocation
+    }
+
+    /// `invocation`, which a key runs in `window`, of the cell under the
+    /// pointer, where its command needs one: the cell of the pane with the
+    /// keyboard, or -1 of both where the pointer is over none of its rows.
+    /// A command that does without a cell, as a copy of the last command's
+    /// output, runs without.
+    fn at_pointer(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        invocation: Invocation,
+    ) -> Invocation {
+        let needs = self
+            .commands
+            .get(&invocation.command)
+            .is_some_and(|command| {
+                super::menus::of_cell(command)
+                    && command.params.iter().any(|param| param.default.is_none())
+            });
+        if !needs {
+            return invocation;
+        }
+        let under = || {
+            let position = platform.pointer_position(window)?;
+            let focused = self.focused(window)?;
+            if self.over_view(platform, window, position)
+                || self.rows_at(platform, window, position) != Some(focused)
+            {
+                return None;
+            }
+            let pointer = self.pointer(platform, window, position)?;
+            let row = shown_number(self.workspace.pane(focused)?, pointer.row);
+            Some((i64::from(pointer.col), row))
+        };
+        self.at_cell(invocation, under().unwrap_or((-1, -1)))
+    }
+
+    /// The left button, down and still, was pressed harder at `position`
+    /// over `window`, or three fingers tapped there: runs the command that
+    /// the keymap binds a force click with `mods` to, of the cell under it,
+    /// where a program takes the mouse too, as the gesture is none of its
+    /// clicks. A command that would do nothing there does not run, and the
+    /// press goes on as it was; the press of one that runs makes no click
+    /// as it goes up. Over what lies beside the pane's rows, or over them,
+    /// as a view, a scroll bar or a pinned prompt, it does nothing.
+    pub(super) fn force_click(
+        &mut self,
+        platform: &mut dyn Platform,
+        window: WindowId,
+        position: Point,
+        mods: Modifiers,
+    ) {
+        if platform.focused_window() != Some(window)
+            || self.over_view(platform, window, position)
+            || self.bar_pane_at(platform, window, position).is_some()
+        {
+            return;
+        }
+        let Some(pane) = self.rows_at(platform, window, position) else {
+            return;
+        };
+        if self
+            .windows
+            .get(&window)
+            .is_none_or(Window::pressing_beside)
+        {
+            return;
+        }
+        // The press gave the pane under it the keyboard: a tap does too.
+        if self.focused(window) != Some(pane) {
+            self.focus_pane(platform, window, pane);
+        }
+        let pressed = Pressed::force_click(binding_mods(mods));
+        let Some((invocation, context)) = self.clicked(platform, window, position, pressed) else {
+            return;
+        };
+        let Some(command) = self.commands.get(&invocation.command).cloned() else {
+            return;
+        };
+        let acting = self.acting.replace(window);
+        let applies = self.applies(platform, &command, &invocation.args, &context);
+        self.acting = acting;
+        if !applies {
+            return;
+        }
+        if let Some(selecting) = self
+            .windows
+            .get_mut(&window)
+            .and_then(|state| state.selecting.as_mut())
+        {
+            selecting.plain = false;
+        }
         self.workspace.commanded();
         self.run(platform, &invocation.command, invocation.args);
-        true
+    }
+
+    /// The pane of `window` whose rows are at `position`: none over a
+    /// floating pane's header or frame, nor over the rows that a block's
+    /// prompt is pinned over.
+    fn rows_at(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+    ) -> Option<PaneId> {
+        let pane = self.pane_at(platform, window, position)?;
+        let scale = platform.window_scale(window)?;
+        let (x, y) = (position.x * scale, position.y * scale);
+        let views = &self.windows.get(&window)?.views;
+        let rect = views.iter().find(|view| view.pane == pane)?.rect;
+        let (left, top) = (f64::from(rect.x), f64::from(rect.y));
+        let within = (left..left + f64::from(rect.width)).contains(&x)
+            && (top..top + f64::from(rect.height)).contains(&y);
+        let pointer = self.pointer_in(platform, window, pane, position)?;
+        let pinned = over_sticky(self.workspace.pane(pane)?.snapshot(), pointer);
+        (within && !pinned).then_some(pane)
     }
 
     /// Runs the command that the keymap binds the left button's fourth click
@@ -2164,7 +2302,7 @@ fn platform_key(combo: lokyr_kernel::keymap::Combo, state: KeyState) -> Option<K
             Named::F(number) if number <= 24 => KeyCode::F(number),
             Named::F(_) => return None,
         },
-        Press::Wheel(_) | Press::Click | Press::QuadrupleClick => return None,
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick | Press::ForceClick => return None,
     };
     let (text, unmodified) = lokyr_kernel::typed::texts(combo)?;
     let plain = code.base_layout().map_or_default(String::from);

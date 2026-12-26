@@ -44,6 +44,7 @@ use crate::frame::Pacer;
 use crate::keys;
 use crate::layer::LayerView;
 use crate::quick::{self, Quick};
+use crate::quick_look::Preview;
 use crate::screens;
 use crate::shared::{Pending, Shared};
 use crate::sweep::SweepsView;
@@ -1080,6 +1081,10 @@ pub(crate) struct ContentViewIvars {
     held_down: RefCell<Option<Retained<NSEvent>>>,
     /// What is dragged out of the view, until it ends.
     out: RefCell<Option<Out>>,
+    /// Where the left button went down over the content, which a force
+    /// click stays at, and whether that press was told as one already.
+    pressed_at: Cell<Point>,
+    forced: Cell<bool>,
 }
 
 /// What is dragged out of a view.
@@ -1304,6 +1309,47 @@ define_class!(
         #[unsafe(method(otherMouseDragged:))]
         fn other_mouse_dragged(&self, event: &NSEvent) {
             self.drag(event);
+        }
+
+        // SAFETY: AppKit's signature, for each change of the force on a
+        // trackpad that feels it.
+        #[unsafe(method(pressureChangeWithEvent:))]
+        fn pressure_changed(&self, event: &NSEvent) {
+            self.press_harder(event);
+        }
+
+        // SAFETY: AppKit's signature, for a tap of three fingers where the
+        // user's settings look things up with it.
+        #[unsafe(method(quickLookWithEvent:))]
+        fn quick_look(&self, event: &NSEvent) {
+            self.look_up(event);
+        }
+
+        // SAFETY: the signatures of `NSObject (QLPreviewPanelController)`,
+        // of Quick Look's panel, which asks the views from the first
+        // responder of the window with the keyboard who gives it its items.
+        #[unsafe(method(acceptsPreviewPanelControl:))]
+        fn accepts_preview(&self, _panel: Option<&AnyObject>) -> bool {
+            let shared = self.ivars().shared.upgrade();
+            shared.is_some_and(|shared| shared.preview().is_some_and(Preview::has_item))
+        }
+
+        #[unsafe(method(beginPreviewPanelControl:))]
+        fn begin_preview(&self, panel: Option<&AnyObject>) {
+            if let (Some(shared), Some(panel)) = (self.ivars().shared.upgrade(), panel)
+                && let Some(preview) = shared.preview()
+            {
+                preview.begin(panel);
+            }
+        }
+
+        #[unsafe(method(endPreviewPanelControl:))]
+        fn end_preview(&self, panel: Option<&AnyObject>) {
+            if let (Some(shared), Some(panel)) = (self.ivars().shared.upgrade(), panel)
+                && let Some(preview) = shared.preview()
+            {
+                preview.end(panel);
+            }
         }
 
         // SAFETY: AppKit's signature.
@@ -1579,6 +1625,8 @@ impl ContentView {
             drag: RefCell::new(None),
             held_down: RefCell::new(None),
             out: RefCell::new(None),
+            pressed_at: Cell::new(Point { x: 0.0, y: 0.0 }),
+            forced: Cell::new(false),
         });
         // SAFETY: `NSView`'s `initWithFrame:` has this signature.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
@@ -1922,6 +1970,10 @@ impl ContentView {
     fn press(&self, event: &NSEvent) {
         let over = self.is_over_bar(event) && !self.is_over_titlebar_area(event);
         self.ivars().over_bar.set(over);
+        if event.r#type() == NSEventType::LeftMouseDown {
+            self.ivars().pressed_at.set(self.position(event));
+            self.ivars().forced.set(false);
+        }
         if !over {
             self.hold_down(event);
             self.post_button(event, true);
@@ -1943,6 +1995,38 @@ impl ContentView {
                 window.performWindowDragWithEvent(event);
             }
         }
+    }
+
+    /// The force of the left button's press changed: a force click, once it
+    /// is in the second stage, once a press, over the content, unless the
+    /// pointer moved, as a selection dragged with a heavy hand.
+    fn press_harder(&self, event: &NSEvent) {
+        let ivars = self.ivars();
+        if event.stage() < 2 || ivars.over_bar.get() || ivars.forced.replace(true) {
+            return;
+        }
+        let (from, at) = (ivars.pressed_at.get(), self.position(event));
+        let still = (at.x - from.x).hypot(at.y - from.y) <= FORCE_CLICK_STAYS;
+        if still && takes_force_clicks() {
+            self.post_force_click(event);
+        }
+    }
+
+    /// Three fingers tapped the trackpad: a force click where the pointer
+    /// is, over the content, unless one of the press under way was told.
+    fn look_up(&self, event: &NSEvent) {
+        let over = self.is_over_bar(event) && !self.is_over_titlebar_area(event);
+        let pressed = NSEvent::pressedMouseButtons() & 1 != 0;
+        if !over && !(pressed && self.ivars().forced.replace(true)) {
+            self.post_force_click(event);
+        }
+    }
+
+    fn post_force_click(&self, event: &NSEvent) {
+        self.post(WindowEvent::ForceClick {
+            position: self.position(event),
+            mods: keys::modifiers(event.modifierFlags()),
+        });
     }
 
     /// A button went up: the content's, unless the buttons went down over
@@ -2619,6 +2703,18 @@ fn invalidate_text_area_of(window: &NSWindow) {
     {
         view.invalidate_text_area();
     }
+}
+
+/// How far from its press the pointer can be for a force click, in points:
+/// what a finger that pushes harder moves it by.
+const FORCE_CLICK_STAYS: f64 = 4.0;
+
+/// Whether a harder press is a force click, as the system's settings say,
+/// in Trackpad: it is unless they turn it off.
+fn takes_force_clicks() -> bool {
+    let defaults = NSUserDefaults::standardUserDefaults();
+    let key = NSString::from_str("com.apple.trackpad.forceClick");
+    defaults.objectForKey(&key).is_none() || defaults.boolForKey(&key)
 }
 
 /// What a double click on a window's titlebar does.

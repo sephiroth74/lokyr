@@ -105,6 +105,7 @@ export type Cx = {
     open: (target: string) -> (true?, string?, number?),
     open_at: (target: string, line: number, column: number?) -> (true?, string?, number?),
     reveal_file: (target: string) -> (true?, string?, number?),
+    quick_look: (target: string) -> (true?, string?, number?),
     opens: (target: string) -> (boolean?, string?, number?),
     opens_remote: (pane: PaneId) -> (boolean?, string?, number?),
     open_remote_at: (pane: PaneId, path: string, line: number, column: number?) -> (true?, string?, number?),

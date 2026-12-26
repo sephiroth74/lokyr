@@ -18,6 +18,7 @@ Hold ⌘ and move the pointer over the address: it's underlined, and the pointer
 
 - **⌘-click** on a URL, a path, or a link that a program printed.
 - **A path with a line**, such as `src/main.rs:42`, opens at that line in your editor.
+- **Quick Look**: a force click or ⌘Y shows a file, a folder or a web page over the window, without opening it. · not released yet
 - **The context menu** opens a link, copies its address, or opens a window or a tab in its folder.
 - **A question before opening**, which you can turn off for URLs, for files, or for both.
 - **Hints**: ⇧⌘E labels every URL, path, git hash and IP address on the screen, to open or copy one from the keyboard. · Since 1.3
@@ -106,6 +107,36 @@ files = "reveal"   # "ask" asks first, "open" opens the file in its app
 
 **Try it**: ⌘-click `/etc/hosts` in the output of [Try it](#try-it) above: the question offers Open, Show in Finder and Cancel. Click Show in Finder: the Finder shows the file, selected.
 
+## Look at a file or a page without opening it
+
+<sub>Platforms: macOS · not released yet · [`[keys]`](CONFIGURATION.md#keys)</sub>
+
+Quick Look shows what a path or a link leads to in a panel over the window, as in the Finder: a picture, a PDF, a text, a folder's size, or a web page. Point at the path or the link, then:
+
+- **Force click** it: press, then press harder, on a trackpad that feels the force.
+- **Press ⌘Y**, with the pointer still over it.
+- **Right-click** it and choose Quick Look.
+
+Press Space, Escape or ⌘Y again to close the panel. While it shows, force click another path to look at that one instead.
+
+- Nothing opens or runs, not even a script, so Lokyr doesn't ask first, whatever [`urls` and `files`](#choose-whether-lokyr-asks-first) say.
+- A web page loads in the panel as it does in a browser, so the site sees your visit.
+- A force click works in programs that use the mouse too, such as `vim`. The program still gets the click.
+- For a file of a type that macOS has no preview for, such as a `.rs` or a `.lock` file, the panel shows its icon rather than its text.
+- In a pane where `ssh` runs, a path names a file on the host, which Quick Look can't show: ⌘Y shows a notice that names the host. A web page shows as usual.
+
+With Tap with Three Fingers chosen for Look up & data detectors in System Settings › Trackpad, that tap works like a force click. With Force Click and haptic feedback off there, a force click does nothing.
+
+Both are bindings of [`[keys]`](CONFIGURATION.md#bindings), which you can change or turn off:
+
+```toml
+[keys]
+"force-click" = false                # a force click does nothing
+"cmd+shift+y" = "links.quick-look"  # a key of your own, for the link under the pointer
+```
+
+**Try it**: run `echo /System/Library/CoreServices/DefaultDesktop.heic`, point at the path and press ⌘Y: the picture shows. Press Space to close it.
+
 ## Use the context menu
 
 Right-click a link, a URL or a path, or ⌃-click it, for these items:
@@ -113,6 +144,7 @@ Right-click a link, a URL or a path, or ⌃-click it, for these items:
 - **Open Link** opens it, as a ⌘-click does.
 - **Copy Link Address** copies the link, the URL, or the path from `/`.
 - **Make Smart Selection** selects the whole thing under the pointer, such as a hash, an IP address or `src/main.rs:42:7`, as [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) do, ready to copy · not released yet.
+- **Quick Look** shows the file, the folder or the web page, as [above](#look-at-a-file-or-a-page-without-opening-it) · not released yet.
 - **Show in Finder** shows the path's file or folder in the Finder, selected, and opens nothing, so that Lokyr doesn't ask first · not released yet.
 - **New Window at Folder** and **New Tab at Folder** open a shell in the path's folder, or in the folder that holds its file.
 

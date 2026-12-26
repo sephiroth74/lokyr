@@ -636,8 +636,15 @@ impl<B: Backend> Window<B> {
     pub(crate) fn pressing(&self) -> bool {
         self.selecting.is_some_and(|selecting| selecting.held)
             || self.smart_held.is_some()
-            || self.captured.is_some()
             || self.mouse.holder().is_some()
+            || self.pressing_beside()
+    }
+
+    /// Whether a press of the mouse goes on in it that is none of a pane's
+    /// rows: a view's node, the tab bar's column, a divider, a floating
+    /// pane's box or a scroll bar has it.
+    pub(crate) fn pressing_beside(&self) -> bool {
+        self.captured.is_some()
             || self.column_drag.is_some()
             || self.divider_drag.is_some()
             || self.floating_drag.is_some()

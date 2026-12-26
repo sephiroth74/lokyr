@@ -39,6 +39,7 @@ tip-agents-list = Press { $keys } to list every AI agent of every window, the on
 tip-agents = A tab marks the AI agent in it, as Claude Code: a sparkle while it works, a dot while it waits for you, its request in the tab's tooltip, a tick once it is done.
 tip-agent-status = Agents that tell their status, as Claude Code and Codex, show it exactly on their tab: what they ask for, their message and their progress, whether the config lists them or not.
 tip-links = Hold ⌘ over a link to underline it, then click to open it.
+tip-quick-look = Point at a path or a link and press { $keys }, or force click it, to look at the file, the folder or the web page without opening it.
 tip-smart-select = Click four times to select a whole URL, path, address or hash, such as src/main.rs:42, or right-click it and choose Make Smart Selection; add patterns of your own under [plugins.links.smart-selection].
 tip-pattern-links = Turn your ticket numbers into links: give a pattern and its url under [plugins.links.hints], and ⌘-click on PROJ-42 opens its page.
 tip-show-in-finder = Right-click a path and choose Show in Finder to find its file or its folder there.

@@ -9,7 +9,7 @@
 use serde::de;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::command::{Args, Category, Param};
+use crate::command::{Args, Category, Code, Error, Param};
 use crate::message::{Call, Data, Response};
 
 mod programs;
@@ -2255,6 +2255,36 @@ pub fn is_file_target(target: &str) -> bool {
         || target == "~"
         || target.starts_with("~/")
         || file_host(target).is_some()
+}
+
+/// Whether the system's preview shows `target`: a file or a folder, as
+/// [`is_file_target`] tells, or the page of a URL of `http` or `https`.
+pub fn is_previewed(target: &str) -> bool {
+    is_file_target(target)
+        || url_scheme(target).is_some_and(|scheme| {
+            ["http", "https"]
+                .iter()
+                .any(|shows| shows.eq_ignore_ascii_case(scheme))
+        })
+}
+
+/// Checks that a plugin may show `target` in the system's preview, as a
+/// host takes it: one of Lokyr's own, where `own`, of a target that the
+/// preview shows.
+pub fn check_quick_look(target: &str, own: bool) -> Result<(), Error> {
+    if !own {
+        return Err(Error::new(
+            Code::MissingCapability,
+            "Lokyr's own plugins alone show a preview, as a page's loads from the network",
+        ));
+    }
+    if !is_previewed(target) {
+        return Err(Error::new(
+            Code::Failed,
+            format!("`{target}` has no preview: it is neither a file nor an `http` or `https` URL"),
+        ));
+    }
+    Ok(())
 }
 
 /// Checks `directory`, the folder that a new tab's or a new window's pane

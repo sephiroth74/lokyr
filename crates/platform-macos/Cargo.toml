@@ -132,6 +132,7 @@ objc2-foundation = { workspace = true, features = [
     "NSNotification",
     "NSObjCRuntime",
     "NSObject",
+    "NSOperation",
     "NSRange",
     "NSRunLoop",
     "NSScriptClassDescription",
@@ -169,12 +170,16 @@ lokyr-platform-core = { workspace = true, features = ["conformance"] }
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 accesskit.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSPasteboardItem", "NSTextView"] }
-objc2-foundation = { workspace = true, features = ["NSOperation", "NSUserDefaults"] }
+objc2-foundation = { workspace = true, features = ["NSUserDefaults"] }
 
 # The run loop needs the process's main thread, which the test harness keeps
 # for itself.
 [[test]]
 name = "run_loop"
+harness = false
+
+[[test]]
+name = "quick_look"
 harness = false
 
 [[test]]

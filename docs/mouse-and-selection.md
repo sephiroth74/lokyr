@@ -125,6 +125,8 @@ The text that Lokyr copies joins the rows of a line that wrapped, drops the spac
 
 Hold ⌘ and move the pointer over a link, a URL or a path: Lokyr underlines it and shows the pointing hand. Click to open it: a URL in your browser, a file in its app, a folder in the Finder, and a path with a line, such as `src/main.rs:42`, at that line in your editor. [Links](links.md) tells what Lokyr finds and how to open it from the keyboard.
 
+To see a file or a web page without opening it, force click it, or point at it and press ⌘Y: [Quick Look](links.md#look-at-a-file-or-a-page-without-opening-it) shows it over the window · not released yet.
+
 **Try it**: run `echo https://lokyr.dev/docs/`, then ⌘-click the address: it opens in your browser.
 
 ## Click in the command line

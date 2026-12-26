@@ -58,6 +58,7 @@ mod panels;
 mod panes;
 mod parts;
 mod password_lock;
+mod quick_look;
 mod read_only;
 mod reloads;
 mod restore;

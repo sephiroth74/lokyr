@@ -319,7 +319,7 @@ impl<B: Backend> App<B> {
 
     /// Whether `command` would do something with `args` in `context`: its
     /// context holds, and its plugin, if one runs it, tells that it would.
-    fn applies(
+    pub(super) fn applies(
         &mut self,
         platform: &mut dyn Platform,
         command: &Command,
@@ -791,7 +791,7 @@ pub(super) fn shortened(text: &str, most: usize) -> String {
 
 /// Whether `command` is one of a cell: it takes the cell's `column` and
 /// `row`, whole numbers, and needs no other argument.
-fn of_cell(command: &Command) -> bool {
+pub(super) fn of_cell(command: &Command) -> bool {
     let cell = |name: &str| {
         command
             .params
@@ -1622,7 +1622,7 @@ pub(super) fn shortcut(combo: keymap::Combo) -> Option<Shortcut> {
             Named::Right => KeyCode::ArrowRight,
             Named::F(n) => KeyCode::F(n),
         }),
-        Press::Wheel(_) | Press::Click | Press::QuadrupleClick => return None,
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick | Press::ForceClick => return None,
     };
     Some(Shortcut {
         key,

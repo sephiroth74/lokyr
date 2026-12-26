@@ -1014,6 +1014,8 @@ pub struct App<B: Backend> {
     /// and its closing, and whether it holds `config`, as Lokyr's own
     /// plugins do, which another plugin does not take it from.
     color_panel: Option<(String, bool)>,
+    /// The window that the system's preview shows over, until it closes.
+    quick_look: Option<WindowId>,
     /// Whether the open panel of the themes to import shows, and the
     /// questions of the files of a name in the themes' folder already.
     importing: bool,
@@ -1392,6 +1394,7 @@ impl<B: Backend> App<B> {
             convert_asks: BTreeMap::new(),
             theme_values: theme_catalog::Previews::default(),
             color_panel: None,
+            quick_look: None,
             resolutions: asks::Resolutions::default(),
             importing: false,
             import_asks: BTreeMap::new(),
@@ -4564,6 +4567,7 @@ impl<B: Backend> App<B> {
                     column,
                 } => self.open_target_at(platform, target, Some((line, column))),
                 Request::RevealFile(target) => self.reveal_target(platform, target),
+                Request::QuickLook(target) => self.quick_look_target(platform, target),
                 // A plugin's panel over its window; one that its plugin
                 // closed, the plugins' host forgot already.
                 Request::OpenPanel {
@@ -6666,7 +6670,32 @@ impl<B: Backend> App<B> {
                     self.plugins.color_panel_closed(&plugin);
                 }
             }
+            AppEvent::QuickLookClosed => self.quick_look_closed(platform),
             _ => {}
+        }
+    }
+
+    /// The system's preview closed: the window that it showed over, whose
+    /// loss of the focus to it the plugins were not told, lost it if another
+    /// window or app has it now, as a quick window that hides with it.
+    fn quick_look_closed(&mut self, platform: &mut dyn Platform) {
+        if let Some(window) = self.quick_look.take() {
+            self.tell_focus_lost(platform, window);
+        }
+    }
+
+    /// Tells the plugins that `window`, which the system's preview showed
+    /// over, lost the focus, if another window or app has it.
+    fn tell_focus_lost(&mut self, platform: &mut dyn Platform, window: WindowId) {
+        if platform.focused_window() != Some(window)
+            && !self.shows_settings(window)
+            && let Some(state) = self.windows.get(&window)
+        {
+            self.plugins
+                .post(lokyr_kernel::plugins::Event::WindowFocus {
+                    window: state.window.into(),
+                    focused: false,
+                });
         }
     }
 
@@ -6684,6 +6713,7 @@ impl<B: Backend> App<B> {
             WindowEvent::Key(_)
                 | WindowEvent::Ime(_)
                 | WindowEvent::MouseButton { .. }
+                | WindowEvent::ForceClick { .. }
                 | WindowEvent::Scroll { .. }
                 | WindowEvent::DragOver(_)
                 | WindowEvent::Dropped(_)
@@ -6810,10 +6840,11 @@ impl<B: Backend> App<B> {
                     self.show_broadcast(platform, Some(window));
                 }
                 // The plugins hear it, but of a question on the window, which
-                // takes the focus as a part of it, and of the settings' window
-                // of their own, which is none to them.
+                // takes the focus as a part of it, or of the system's preview,
+                // and of the settings' window of their own, which is none to
+                // them.
                 if let Some(state) = self.windows.get(&window)
-                    && (focused || !self.asks_on(window))
+                    && (focused || !(self.asks_on(window) || self.quick_look == Some(window)))
                     && !settings
                 {
                     let shown = state.window;
@@ -6837,6 +6868,9 @@ impl<B: Backend> App<B> {
                 mods,
                 clicks,
             } => self.mouse_button(platform, window, (button, pressed, clicks), position, mods),
+            WindowEvent::ForceClick { position, mods } => {
+                self.force_click(platform, window, position, mods);
+            }
             WindowEvent::MouseMoved { position, mods } => {
                 self.mouse_moved(platform, window, position, mods);
             }
