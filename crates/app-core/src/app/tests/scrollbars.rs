@@ -61,7 +61,7 @@ fn point(fake: &Fake, window: WindowId, (x, y): (f32, f32)) -> Point {
 }
 
 /// The middle of the bar's wide knob, in points.
-fn knob_middle(fake: &Fake, app: &App, window: WindowId) -> Point {
+pub(super) fn knob_middle(fake: &Fake, app: &App, window: WindowId) -> Point {
     let bar = bar(app, window).unwrap();
     let knob = scrollbar::knob(bar.area, bar.rows, true, scale(fake, window) as f32);
     point(

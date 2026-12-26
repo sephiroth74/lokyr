@@ -2169,10 +2169,11 @@ impl Platform for Fake {
         Ok(())
     }
 
-    /// Shows nothing, and records `target`'s location; a URL of no page,
-    /// and a target of no absolute path, fail.
+    /// Shows nothing, and records `target`'s location, the preview with the
+    /// keyboard; a URL of no page, and a target of no absolute path, fail.
     fn quick_look(&mut self, window: WindowId, target: &Target) -> Result<(), Error> {
         target.check_previewed()?;
+        self.focused = None;
         self.previewed.push((window, target.location.clone()));
         Ok(())
     }

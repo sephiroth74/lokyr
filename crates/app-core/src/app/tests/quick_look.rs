@@ -3,6 +3,8 @@
 //! force click does nothing; and the preview's hold of the focus, which the
 //! plugins hear of once it closes.
 
+use lokyr_kernel::plugins::ui::{PanelId, ViewId};
+
 use super::marks::{framed_until, plugin_notice};
 use super::*;
 
@@ -66,6 +68,8 @@ fn a_force_click_shows_the_page_the_file_or_the_folder_under_it() {
     for col in [3, 22, 33, 46] {
         press_harder(&mut fake, &mut app, window, cell(col, 0));
         resolved(&mut fake, &mut app);
+        // A click gives the window the keyboard back from the preview.
+        fake.send(&mut app, window, WindowEvent::Focused(true));
     }
     let shown = [
         "https://lokyr.dev/x".to_owned(),
@@ -245,6 +249,97 @@ fn a_force_click_on_a_scroll_bar_does_nothing() {
 }
 
 #[test]
+fn a_force_click_over_a_bar_that_overlays_the_rows_or_as_its_knob_is_held_does_nothing() {
+    let mut config = Config::parse(ANYWHERE, std::path::Path::new("config.toml")).unwrap();
+    config.window = unpadded().window;
+    let (mut fake, mut app, window) = scrollbars::drawn(
+        config,
+        shell("seq 1 200; echo ready; stty raw -echo; cat -v"),
+    );
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    framed_until(&mut fake, &mut app, window, |app| {
+        !app.windows[&window].bars.is_empty()
+    });
+    let none = Modifiers::NONE;
+    let knob = scrollbars::knob_middle(&fake, &app, window);
+    let rows = app.windows[&window].views[0].rect;
+    let right = f64::from(rows.x) + f64::from(rows.width);
+    assert!(knob.x * fake.window(window).unwrap().size.scale < right);
+    // The pointer over it shows it.
+    fake.send(&mut app, window, moved(knob, none));
+    framed_until(&mut fake, &mut app, window, |app| {
+        app.windows[&window].bars[0].look.opacity == 1.0
+    });
+    fake.send(&mut app, window, force_click(knob, none));
+    assert_eq!(app.font_size, None);
+    // The knob held, the pointer over the rows, then up.
+    let beside = cell_of_first(&fake, &app, window, (3, 3));
+    fake.send(&mut app, window, click(true, knob, none, 1));
+    assert!(app.windows[&window].bar_drag.is_some());
+    fake.send(&mut app, window, moved(beside, none));
+    fake.send(&mut app, window, force_click(beside, none));
+    assert_eq!(app.font_size, None);
+    fake.send(&mut app, window, click(false, beside, none, 1));
+    fake.send(&mut app, window, force_click(beside, none));
+    assert_eq!(app.font_size, Some(14.0));
+}
+
+#[test]
+fn a_panel_over_a_link_hides_it_from_a_force_click_and_a_key() {
+    // A path all along the first rows, which the find bar lies over.
+    let program = shell(concat!(
+        "for r in 1 2 3 4 5 6; do for n in $(seq 18); do printf '/etc/hosts '; done; echo; done; ",
+        "echo ready; stty raw -echo; cat -v",
+    ));
+    let config = all_plugins("[keys]\n\"ctrl+y\" = \"links.quick-look\"\n");
+    let (mut fake, mut app, window) = scrollbars::drawn(config, program);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
+    app.run(&mut fake, "search.open", Args::new());
+    let find = ViewId::Panel(PanelId::from("find"));
+    let frame = |app: &App| {
+        let chrome = &app.windows[&window].chrome;
+        chrome
+            .iter()
+            .find(|view| view.view == find)
+            .and_then(|view| view.frame)
+    };
+    framed_until(&mut fake, &mut app, window, |app| frame(app).is_some());
+    let (frame, scale) = (
+        frame(&app).unwrap(),
+        fake.window(window).unwrap().size.scale,
+    );
+    let over = Point {
+        x: f64::from(frame.x + frame.width / 2.0) / scale,
+        y: f64::from(frame.y + frame.height / 2.0) / scale,
+    };
+    let beside = cell_of_first(&fake, &app, window, (3, 1));
+    // The keyboard back to the pane, whose keys these are.
+    fake.send(&mut app, window, click(true, beside, Modifiers::NONE, 1));
+    fake.send(&mut app, window, click(false, beside, Modifiers::NONE, 1));
+    let control = Modifiers {
+        control: true,
+        ..Modifiers::NONE
+    };
+    for (at, shown) in [(over, 0), (beside, 1)] {
+        fake.send(&mut app, window, moved(at, Modifiers::NONE));
+        fake.send(&mut app, window, force_click(at, Modifiers::NONE));
+        resolved(&mut fake, &mut app);
+        assert_eq!(previewed(&fake).len(), shown, "a force click at {at:?}");
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+        fake.send(
+            &mut app,
+            window,
+            key_event(KeyCode::KeyY, "y", control, true),
+        );
+        resolved(&mut fake, &mut app);
+        assert_eq!(previewed(&fake).len(), shown * 2, "a key at {at:?}");
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+    }
+}
+
+#[test]
 fn a_force_click_on_a_block_s_pinned_rows_does_nothing() {
     let program = shell(concat!(
         "m() { printf '\\033]133;%s\\007' \"$1\"; }\n",
@@ -279,6 +374,7 @@ fn quick_look_s_keys_and_its_menu_s_item_show_what_is_under_the_pointer() {
     fake.send(&mut app, window, command_key(KeyCode::KeyY, "y"));
     resolved(&mut fake, &mut app);
     assert_eq!(previewed(&fake), [real("/etc/hosts")]);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
     // The config's key too, whichever modifier it has.
     fake.send(&mut app, window, moved(cell(3, 0), Modifiers::NONE));
     let control = Modifiers {
@@ -291,6 +387,7 @@ fn quick_look_s_keys_and_its_menu_s_item_show_what_is_under_the_pointer() {
         key_event(KeyCode::KeyY, "y", control, true),
     );
     assert_eq!(fake.previewed()[1].1, "https://lokyr.dev/x");
+    fake.send(&mut app, window, WindowEvent::Focused(true));
     // No other menu has it: the pointer would be on its item.
     assert!(
         !menu_items(&fake, 3)
@@ -314,6 +411,26 @@ fn quick_look_s_keys_and_its_menu_s_item_show_what_is_under_the_pointer() {
     assert_eq!(previewed(&fake).last(), Some(&real("/usr")));
     right_click(&mut fake, &mut app, window, cell(60, 0), Modifiers::NONE);
     assert!(context_menu(&fake, window).2.contains(&id));
+}
+
+#[test]
+fn a_key_of_a_command_that_does_without_a_cell_takes_none_from_the_pointer() {
+    // Two commands, each of an output of a row.
+    let program = shell(concat!(
+        "m() { printf '\\033]133;%s\\007' \"$1\"; }\n",
+        "for c in one two; do m A; printf '$ '; m B; echo \"$c\"; m C; ",
+        "echo \"out $c\"; m 'D;0'; done; m A; printf '$ '; m B; echo ready; sleep 30\n",
+    ));
+    let (mut fake, mut app, window) =
+        configured("[keys]\n\"cmd+y\" = \"pane.copy-output\"\n", program);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    // Over the first one's output, the key copies the last one's.
+    fake.send(&mut app, window, moved(cell(1, 1), Modifiers::NONE));
+    fake.send(&mut app, window, command_key(KeyCode::KeyY, "y"));
+    run_until(&mut fake, &mut app, |fake, _| {
+        fake.clipboard_text().is_some()
+    });
+    assert_eq!(fake.clipboard_text().as_deref(), Some("out two"));
 }
 
 #[test]
@@ -349,6 +466,10 @@ fn the_quick_terminal_stays_under_a_preview_and_hides_if_its_close_gives_the_foc
         // The preview takes the keyboard.
         fake.send(app, over, WindowEvent::Focused(false));
     };
+    preview(&mut fake, &mut app, quick);
+    assert!(shows_quick(&fake, quick));
+    // Another item of its own, in place of the first.
+    fake.send(&mut app, quick, WindowEvent::Focused(true));
     preview(&mut fake, &mut app, quick);
     assert!(shows_quick(&fake, quick));
     // Closed, it gives it back, and the terminal stays; it hides as it
