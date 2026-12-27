@@ -89,11 +89,13 @@ impl PreviewFile {
         }
         let mut text = Vec::new();
         let most = u64::try_from(MOST_TEXT).unwrap_or(u64::MAX);
-        File::open(path)
-            .ok()?
-            .take(most.saturating_add(1))
-            .read_to_end(&mut text)
-            .ok()?;
+        let mut file = File::open(path).ok()?.take(most.saturating_add(1));
+        // A video or an archive tells at its start that it is no text.
+        file.by_ref().take(START).read_to_end(&mut text).ok()?;
+        if text.contains(&0) {
+            return None;
+        }
+        file.read_to_end(&mut text).ok()?;
         if text.len() > MOST_TEXT || !is_text(&text) {
             return None;
         }
@@ -120,6 +122,9 @@ impl Drop for PreviewFile {
         let _ = fs::remove_dir(&self.folder);
     }
 }
+
+/// The bytes at a file's start that are looked at before the rest is read.
+const START: u64 = 8 * 1024;
 
 /// Whether `bytes`, a whole file, are text: some, in UTF-8, without the
 /// null byte that a program's files have and a text has not.

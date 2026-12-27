@@ -30,7 +30,10 @@ use objc2_foundation::{
     NSDictionary, NSInteger, NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol,
     NSPoint, NSRect, NSSize, NSString, NSURL, NSURLContentTypeKey,
 };
-use objc2_uniform_type_identifiers::UTType;
+use objc2_uniform_type_identifiers::{
+    UTType, UTTypeArchive, UTTypeAudiovisualContent, UTTypeCompositeContent, UTTypeData, UTTypePDF,
+    UTTypePropertyList, UTTypeText, UTTypeX509Certificate,
+};
 
 use crate::keys::key_event;
 use crate::open;
@@ -368,35 +371,61 @@ pub(crate) fn text_of(target: &Target) -> Option<PreviewFile> {
     if std::fs::metadata(path).ok()?.st_flags() & SF_DATALESS != 0 {
         return None;
     }
-    tells_nothing(&type_of(path)?)
+    tells_nothing(&*type_of(path)?)
         .then(|| PreviewFile::of_text(path))
         .flatten()
 }
 
-/// The identifier of the type of the file at `path`, as the system has it.
-fn type_of(path: &Path) -> Option<String> {
+/// The type of the file at `path`, as the system has it: of its name alone,
+/// and of the apps there, which may take a source's extension for theirs.
+fn type_of(path: &Path) -> Option<Retained<UTType>> {
     let url = open::file_url(path)?;
     let mut value = None;
     // SAFETY: the framework's constant, whose value is a type.
     unsafe { url.getResourceValue_forKey_error(&mut value, NSURLContentTypeKey) }.ok()?;
-    let kind = value?.downcast::<UTType>().ok()?;
-    Some(kind.identifier().to_string())
+    value?.downcast::<UTType>().ok()
 }
 
-/// Whether the type of `identifier` says nothing of what a file holds, so
-/// that the panel shows an icon alone, of a text too: one that the system
-/// makes up of an extension that it does not know, as `rs` or `lock`; the
-/// one of a name without an extension, as `Dockerfile`, or of a program,
-/// as a script; and the videos' that share TypeScript's `ts` and `mts`.
-fn tells_nothing(identifier: &str) -> bool {
-    identifier.starts_with("dyn.")
-        || matches!(
-            identifier,
-            "public.data"
-                | "public.unix-executable"
-                | "public.mpeg-2-transport-stream"
-                | "public.avchd-mpeg-2-transport-stream"
+/// Whether `kind` says nothing of what a text holds, so that the panel shows
+/// an icon alone of it: one that the system makes up of an extension that it
+/// does not know, as `rs` or `lock`; the one of a name without an extension,
+/// as `Dockerfile`, or of a program, as a script; and those of files that are
+/// no text, whose extension a text has too, as TypeScript's `ts`, a video's,
+/// or `go.mod`, a sound's of an app that plays it: sounds, videos, archives,
+/// documents and what no more is told of. The panel draws a property list, a
+/// certificate and a PDF of a text's bytes too.
+fn tells_nothing(kind: &UTType) -> bool {
+    let identifier = kind.identifier().to_string();
+    if identifier.starts_with("dyn.") || identifier == "public.unix-executable" {
+        return true;
+    }
+    // SAFETY: the framework's constants, each a type.
+    let (drawn, others, data) = unsafe {
+        (
+            [
+                UTTypeText,
+                UTTypePropertyList,
+                UTTypeX509Certificate,
+                UTTypePDF,
+            ],
+            [
+                UTTypeAudiovisualContent,
+                UTTypeArchive,
+                UTTypeCompositeContent,
+            ],
+            UTTypeData,
         )
+    };
+    if drawn.iter().any(|drawn| kind.conformsToType(drawn)) {
+        return false;
+    }
+    // A type that says more than its bytes conforms to more: `public.item` is
+    // the one that every file's does.
+    let told = kind.supertypes().allObjects().to_vec().iter().any(|above| {
+        let above = above.identifier().to_string();
+        above != "public.data" && above != "public.item"
+    });
+    others.iter().any(|other| kind.conformsToType(other)) || (!told && kind.conformsToType(data))
 }
 
 pub(crate) struct TextItemIvars {
@@ -638,14 +667,23 @@ mod tests {
             ".gitignore",
             "a.ts",
             "a.mts",
+            "a.mp3",
+            "a.zip",
+            "a.ppt",
+            "a.doc",
+            "go.mod",
         ] {
             assert_eq!(shown_of(name, b"text\n"), Some(format!("{name}.txt")));
         }
         // What the system knows shows of itself, a text too.
-        for name in ["a.txt", "a.json", "a.png"] {
+        for name in [
+            "a.txt", "a.json", "a.png", "a.plist", "a.pem", "a.pdf", "a.html", "a.rtf", "a.svg",
+            "a.stl",
+        ] {
             assert_eq!(shown_of(name, b"text\n"), None, "{name}");
         }
         assert_eq!(shown_of("video.ts", b"\x47\x40\0\x10"), None);
+        assert_eq!(shown_of("a.zip", b"PK\x03\x04\n\0\0"), None);
     }
 
     #[test]
