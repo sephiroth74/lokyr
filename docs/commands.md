@@ -159,6 +159,8 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | `pane.search-web` | Search the Web |  |  |
 | [`pane.select-all`](plugins/core-actions.md) | Select All |  | ⌘A (`cmd+a`) |
 | [`pane.select-output`](plugins/core-actions.md) | Select Command Output | `column`, whole number, `-1` by default; `row`, whole number, `-1` by default | ⇧⌘A (`cmd+shift+a`) |
+| `pane.take-suggestion` | Accept Suggestion |  | → (`right`), while `suggestion && pane.focused` · not released yet |
+| `pane.take-suggestion-word` | Accept Next Word of Suggestion |  | ⌥→ (`alt+right`), while `suggestion && pane.focused` · not released yet |
 
 ## Find
 

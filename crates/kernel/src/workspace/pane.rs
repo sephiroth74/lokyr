@@ -1007,18 +1007,24 @@ impl Pane {
     /// Where the shell at its prompt is, as the history of the commands
     /// looks for them: its machine, the folder that it told, and the file of
     /// its own history, of the pane's own shell, as it noted it. None of a
-    /// pane that shows no prompt, as [`Pane::typed_line`] tells it.
+    /// pane that shows no prompt, as [`Pane::typed_line`] tells it; one that
+    /// its shell draws again, which shows no line for a moment, is where
+    /// the last frame told it, [`Pane::shown_line`].
     pub fn history_place(&self) -> Option<crate::history::Place> {
         use crate::history::{Machine, Place, ShellFile, ShellKind};
         let (line, told, note) = {
             let terminal = self.session.as_ref()?.lock();
             (
-                terminal.typed_line()?,
+                terminal.typed_line(),
                 terminal.working_directory().cloned(),
                 terminal.shell_note(),
             )
         };
-        let away = self.of_line(line)?.host.is_some();
+        let line = match line {
+            Some(line) => self.of_line(line)?,
+            None => self.line_told.clone()?,
+        };
+        let away = line.host.is_some();
         let (host, folder) = self.told_place(told.as_ref(), &lokyr_pty::host_name());
         let is_there = host.is_some() == away;
         Some(Place {
@@ -1639,6 +1645,21 @@ impl Pane {
         }
         self.line_told.clone_from(&line);
         Some(line)
+    }
+
+    /// The line typed at the prompt as [`Pane::line_changed`] told it last,
+    /// which the last frame shows.
+    pub fn shown_line(&self) -> Option<&TypedLine> {
+        self.line_told.as_ref()
+    }
+
+    /// Whether the shell at the pane's prompt suggests lines of its own as
+    /// one types, as fish does, as the pane's own shell noted itself.
+    pub fn shell_suggests(&self) -> bool {
+        self.session
+            .as_ref()
+            .and_then(|session| session.lock().shell_note())
+            .is_some_and(|note| note.shell == "fish")
     }
 
     /// Forgets the line that [`Pane::line_changed`] told, so that the next

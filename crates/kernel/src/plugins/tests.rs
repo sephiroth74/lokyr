@@ -2947,6 +2947,7 @@ fn a_call_is_its_own_plugin_s() {
             program_icons: BTreeMap::new(),
             follows: false,
             block_looks: host::BlockLooks::default(),
+            suggestions: BTreeMap::new(),
             selected_blocks: BTreeMap::new(),
             told_tabs: BTreeMap::new(),
             told_panes: BTreeMap::new(),

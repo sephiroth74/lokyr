@@ -105,7 +105,7 @@ fn the_commands_that_ran_are_found_again_in_this_run_and_in_the_next() {
     };
     let started = |program: Program| {
         let mut fake = Fake::default();
-        let mut app = app(unpadded(), program)
+        let mut app = app(without_suggestions(), program)
             .with_state(Some(state.clone()))
             .with_plugin("lokyr/past", Box::new(Past(Rc::clone(&heard))));
         fake.start(&mut app);

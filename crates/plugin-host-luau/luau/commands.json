@@ -1204,6 +1204,28 @@
   },
   {
     "capabilities": [
+      "pty-write"
+    ],
+    "category": "edit",
+    "name": "pane.take-suggestion",
+    "params": [],
+    "plugin": null,
+    "title": "Accept Suggestion",
+    "when": "suggestion"
+  },
+  {
+    "capabilities": [
+      "pty-write"
+    ],
+    "category": "edit",
+    "name": "pane.take-suggestion-word",
+    "params": [],
+    "plugin": null,
+    "title": "Accept Next Word of Suggestion",
+    "when": "suggestion"
+  },
+  {
+    "capabilities": [
       "workspace-write"
     ],
     "category": "panes",

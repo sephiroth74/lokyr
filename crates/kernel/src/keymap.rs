@@ -232,6 +232,32 @@ impl Keymap {
             .or_else(|| (0..self.defaults).find_map(shown))
     }
 
+    /// The key that runs `command` without arguments where the contexts
+    /// `held` hold: of its bindings of one key, whose key runs it there
+    /// rather than another binding's, the user's last, or else the
+    /// defaults' first.
+    pub fn key_in(&self, command: &str, held: &[&str]) -> Option<Combo> {
+        let context = Context::new(held.iter().copied());
+        let runs = |at: usize| {
+            let binding = &self.bindings[at];
+            let [combo] = binding.keys[..] else {
+                return None;
+            };
+            let ours = |binding: &Binding| {
+                binding.invocation.command == command && binding.invocation.args.is_empty()
+            };
+            (ours(binding)
+                && binding.holds(&context)
+                && matches!(combo.press, Press::Char(_) | Press::Named(_))
+                && self.exact(&[combo], &context).is_some_and(ours))
+            .then_some(combo)
+        };
+        (self.defaults..self.bindings.len())
+            .rev()
+            .find_map(runs)
+            .or_else(|| (0..self.defaults).find_map(runs))
+    }
+
     /// The binding of `keys` that holds in `context`, the last of them.
     fn exact(&self, keys: &[Combo], context: &Context) -> Option<&Binding> {
         self.bindings

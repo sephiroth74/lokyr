@@ -342,7 +342,7 @@ fn the_built_in_plugins_bind_the_commands_that_are_there_alone() {
         .filter(|command| app.commands.get(command).is_none())
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    assert_eq!(app.keymap.bindings().len(), 152);
+    assert_eq!(app.keymap.bindings().len(), 154);
 }
 
 #[test]
@@ -521,6 +521,12 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
                 Category::Panes
             ),
             ("pane.search-web", "Search the Web", Category::Edit),
+            ("pane.take-suggestion", "Accept Suggestion", Category::Edit),
+            (
+                "pane.take-suggestion-word",
+                "Accept Next Word of Suggestion",
+                Category::Edit
+            ),
             (
                 "pane.toggle-floating",
                 "Show or Hide Floating Panes",

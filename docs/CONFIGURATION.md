@@ -304,6 +304,9 @@ every = 7                            # days, 0 to 365, between two tips as Lokyr
 alphabet = "asdfghjklqwertyuiopzxcvbnm"   # the letters of the hints' labels, nearest first
 hints = { tickets = { pattern = 'PROJ-\d+', url = "https://jira.example.com/browse/$0" } }   # your tracker's ticket numbers, each to its page
 smart-selection = { names = { pattern = '\w+(::\w+)+' } }   # a Rust or C++ name with its modules, whole, of four clicks
+
+[plugins.suggestions]
+key-cap = true                       # true | false: the key shown after a suggestion
 ```
 
 ## `config_version`
@@ -1901,9 +1904,9 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
   - a table with the `command`, its `args`, as `{ command = "tabs.goto", args = { index = 1 } }`, and its context, `when`;
   - an array of such tables, for the keys in several contexts;
   - `false`, which takes away the defaults of the keys.
-- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `selection` and `alternate-screen`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
-  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8.
-  - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection` and `alternate-screen` have no names but these.
+- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `selection`, `alternate-screen` and `suggestion`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
+  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8. `suggestion` holds while a command is suggested at the prompt of the pane with the keyboard; a key bound to `pane.take-suggestion` or to `pane.take-suggestion-word` goes to the shell while none is, with this context or without it · not released yet.
+  - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection`, `alternate-screen` and `suggestion` have no names but these.
 - **Which binding wins**: of those of the keys that hold, the last; your bindings come after the defaults.
 - A key that a binding takes runs its command again as it repeats, held down, and its release reaches nothing.
 - A click that a binding takes, a single one in the window that has the focus, runs its command before the selection, the menu of a Control click and the program; a command that takes the arguments `column` and `row` gets the cell under the pointer: its column, from `0` at the left, and the number of its row, which stays that row's as output scrolls it into the scrollback and the view scrolls, as the window showed it.
@@ -1982,6 +1985,8 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `up` | `blocks.select-previous` | While a block is selected: selects the block before, the view at its top · Since 1.4 |
 | `down` | `blocks.select-next` | While a block is selected: selects the block after, or, past the last, none, back to the screen · Since 1.4 |
 | `escape` | `blocks.deselect` | While a block is selected: selects none, as a key typed or a click in the pane does · Since 1.4 |
+| `right` | `pane.take-suggestion` | While a command is [suggested](suggestions.md) at the prompt: accepts it, typing the rest of it for you · not released yet |
+| `alt+right` | `pane.take-suggestion-word` | While a command is suggested at the prompt: accepts its next word · not released yet |
 | `cmd+pageup`, `shift+pageup` | `pane.scroll-page-up` | Scrolls the view a page up |
 | `cmd+pagedown`, `shift+pagedown` | `pane.scroll-page-down` | Scrolls the view a page down |
 | `cmd+home` | `pane.scroll-top` | Scrolls the view to the scrollback's first row |
@@ -2928,3 +2933,25 @@ pattern = '\w+(::\w+)+'
 - A pattern looks at 1000 characters on each side of the pointer at most. One that doesn't read, or that is too large, is left out, and a notice reports why.
 - The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.
 - It applies as you save the file, to the next clicks. The gesture is the binding `quadruple-click` of [`[keys]`](#keys), which you can change or turn off.
+
+## `[plugins.suggestions]`
+
+<sub>Platforms: macOS</sub>
+
+The suggestions of the built-in plugin `lokyr/suggestions` · not released yet: as you type at the prompt, the rest of a command that you ran before shows in faint text after the cursor. → accepts it, and ⌥→ accepts its next word. [Command Suggestions](suggestions.md) tells which command shows and where the history is kept.
+
+To turn the suggestions off, set `enabled = false` in this section, or choose Turn Off Suggestions in the menu of the key cap.
+
+### `key-cap`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether the key that accepts a suggestion shows after it, as `→` in a small key cap.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `true` |
+
+- Click the key cap for the suggestion's menu: Forget This Command, Clear Command History… and Turn Off Suggestions are there.
+- With `false`, the suggestion shows alone, and → accepts it as before.
+- It applies at once, as you save the file.

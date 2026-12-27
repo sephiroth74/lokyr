@@ -4376,6 +4376,89 @@ fn check_read_only(dark: bool, scale: u32) {
     );
 }
 
+/// The line suggested at three prompts, one under the other, in the dark
+/// theme or the light one, each faint after the cursor: one that its row
+/// holds, with the caps of the keys that take it; one that goes on to the
+/// next row; and one that a right prompt and the screen's end cut short.
+fn check_suggestion(dark: bool, scale: u32) {
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let theme = Theme::builtin();
+    let variant = theme.variant(dark);
+    let prompt = |typed: &str| format!("\x1b[32m~/lokyr\x1b[0m $ {typed}");
+    let scenes = [
+        (1, prompt("git com"), "mit -m \"Fix the build\"", "→"),
+        (
+            2,
+            prompt("rsync"),
+            " --archive --verbose ./target/site/ lokyr.dev:site",
+            "⌃F",
+        ),
+        (
+            1,
+            format!("{}\x1b[s\x1b[1;40H\x1b[36mmain\x1b[0m\x1b[u", prompt("car")),
+            "go test --workspace --no-fail-fast",
+            "→",
+        ),
+    ];
+    let (columns, cell) = (44, *drawing.font.cell());
+    drawing.font.begin_frame();
+    let (mut items, mut y) = (Vec::new(), MARGIN);
+    let mut background = lokyr_render_core::Color::CLEAR;
+    for (rows, text, rest, keys) in scenes {
+        let mut terminal = Terminal::new(columns, rows, Options::default());
+        terminal.set_default_colors(variant.colors.clone());
+        Parser::new().advance(&mut terminal, text.as_bytes());
+        let mut snapshot = Snapshot::default();
+        terminal.snapshot(&mut snapshot);
+        let cursor = CursorLook {
+            shape: CursorShape::Block,
+            thickness: cell.underline_thickness.max(1),
+            length: 1.0,
+        };
+        let corner = (MARGIN as i32, y as i32);
+        let look = TextLook::default();
+        let font = &mut drawing.font;
+        let mut batch = cells::cells_with(&snapshot, &cell, corner, None, Some(cursor), look, font);
+        let width = cells::key_width(font, keys, scale as f32);
+        let key = (width / cell.width as f32).ceil() as u16;
+        let faint = (look.config.faint_opacity.value(), key);
+        let drew = cells::suggest(&mut batch, &snapshot, &cell, rest, faint, font);
+        let drew = drew.expect("a suggestion with room");
+        assert_eq!(drew.cut, rows == 1 && text.contains("main"));
+        background = cells::background(&snapshot);
+        items.push(Item::Cells(batch));
+        if let Some((column, row)) = drew.key {
+            let left = MARGIN + u32::from(column) * cell.width;
+            let top = y + u32::from(row) * cell.height;
+            let place = (left as i32, top as i32, cell.height);
+            let look = (scale as f32, dark);
+            items.extend(cells::key_caps(font, &variant.tokens, keys, place, look).0);
+        }
+        y += u32::from(rows) * cell.height;
+    }
+    let (width, height) = (u32::from(columns) * cell.width + 2 * MARGIN, y + MARGIN);
+    let list = DisplayList {
+        background,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("suggestion-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
 /// Three panes as cards, one at the left and two one over the other at the
 /// right, in the dark theme or the light one: their boxes of rounded
 /// corners, the first of the keyboard, the others of the inactive
@@ -4913,6 +4996,15 @@ fn a_split_half_way_through_its_slide_draws_as_its_golden_images() {
             for scale in [1, 2] {
                 check_split_mid_way(as_cards, dark, scale);
             }
+        }
+    }
+}
+
+#[test]
+fn a_suggestion_draws_faint_after_the_cursor_as_its_golden_images() {
+    for dark in [true, false] {
+        for scale in [1, 2] {
+            check_suggestion(dark, scale);
         }
     }
 }

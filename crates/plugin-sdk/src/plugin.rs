@@ -1446,6 +1446,21 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Suggests a whole command line for the one being typed at `pane`'s
+    /// prompt, or none, as this call returns, in place of the plugin's last
+    /// one of the pane: the host draws what the typed text lacks after the
+    /// cursor, faint, in the frames whose line still starts it, until the
+    /// line ends, is emptied, or the user takes it with
+    /// `pane.take-suggestion`. A plugin that has nothing better for a
+    /// longer line keeps the one that it gave. Requires `decorate`.
+    pub fn suggest_line(
+        &mut self,
+        pane: PaneId,
+        suggestion: Option<crate::host::Suggestion>,
+    ) -> Result<(), Error> {
+        self.done(Request::SuggestLine { pane, suggestion })
+    }
+
     /// Runs `line` in `pane`'s shell, as this call returns: pasted at its
     /// prompt, bracketed as the program asks, and Return, while the shell
     /// edits an empty command line; `unavailable` otherwise, now. Requires

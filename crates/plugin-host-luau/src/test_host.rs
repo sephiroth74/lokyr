@@ -572,6 +572,16 @@ fn functions(lua: &Lua, hosted: &Arc<Mutex<Hosted>>) -> mlua::Result<Table> {
     )?;
     let hosted = of();
     table.raw_set(
+        "suggestion",
+        lua.create_function(move |lua, ()| {
+            let suggestion = with(&hosted, |Hosted { host, .. }| {
+                host.suggestion(PaneId(1)).cloned()
+            });
+            shape::to_lua(lua, &suggestion).map_err(mlua::Error::runtime)
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
         "clipboard_image",
         lua.create_function(move |lua, ()| {
             let image = with(&hosted, |Hosted { host, .. }| {

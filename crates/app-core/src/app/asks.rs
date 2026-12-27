@@ -294,6 +294,7 @@ impl<B: Backend> App<B> {
             self.history_ask = None;
             if button == 0 {
                 self.history.clear();
+                self.forget_suggestions(platform);
             }
         }
         if self.quit_ask == Some(alert) {

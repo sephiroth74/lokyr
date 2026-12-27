@@ -121,6 +121,7 @@ export type Cx = {
     edited_line: (pane: PaneId) -> (string?, string?, number?),
     typed_line: (pane: PaneId) -> (TypedLine?, string?, number?),
     past_commands: (pane: PaneId, start: string, limit: number) -> (number?, string?, number?),
+    suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (true?, string?, number?),
     run_line: (pane: PaneId, line: string) -> (true?, string?, number?),
     scroll: (pane: PaneId, scroll: Scroll) -> (true?, string?, number?),
     font_size: () -> (number?, string?, number?),
@@ -410,6 +411,10 @@ export type TestHost = {
     -- order that `past_commands` gives those that match, each of its line
     -- as a whole.
     set_past_commands: (commands: { PastCommand }) -> (),
+    -- The line that the plugin suggests at the pane's prompt, if it
+    -- suggested one: none once the line that `set_typed_line` gives ended
+    -- or was emptied.
+    suggestion: () -> Suggestion?,
     -- The PNG on the clipboard, if the plugin put one there.
     clipboard_image: () -> string?,
     -- The saves whose panels show, in the order of their ids.
@@ -1282,6 +1287,11 @@ export type StyleRun = {
     first: number,
     last: number,
     style: TextStyle,
+}
+
+export type Suggestion = {
+    line: string,
+    key_cap: boolean?,
 }
 
 export type Tab = {

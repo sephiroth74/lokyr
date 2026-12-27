@@ -321,8 +321,8 @@ fn a_plugin_hears_the_typed_line_once_as_it_changes_and_the_terminal_reads_it_fo
         "printf '\\033]133;C\\007\\r\\ndone'; sleep 30",
     ));
     let mut fake = Fake::default();
-    let mut app =
-        app(unpadded(), program).with_plugin("lokyr/lines", Box::new(Lines(Rc::clone(&heard))));
+    let mut app = app(without_suggestions(), program)
+        .with_plugin("lokyr/lines", Box::new(Lines(Rc::clone(&heard))));
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
     let pane = app.pane(window).id();

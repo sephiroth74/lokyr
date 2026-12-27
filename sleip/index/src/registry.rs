@@ -49,6 +49,7 @@ pub const RESERVED_NAMES: &[&str] = &[
     "settings",
     "sleip",
     "splits",
+    "suggestion",
     "suggestions",
     "tabs",
     "window",

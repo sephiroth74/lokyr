@@ -31,6 +31,8 @@ command-pane-edit-annotation = Edit Annotation…
 command-pane-remove-annotation = Remove Annotation
 command-history-forget = Forget Command
 command-history-clear = Clear Command History…
+command-pane-take-suggestion = Accept Suggestion
+command-pane-take-suggestion-word = Accept Next Word of Suggestion
 command-pane-new-floating = New Floating Pane
 command-pane-toggle-floating = Show or Hide Floating Panes
 command-pane-float = Float Pane
@@ -265,6 +267,10 @@ settings-tab-empty = No page yet: Lokyr's plugins add theirs.
 # config cannot be written: what went wrong, under the message.
 plugin-enabled-failed-message = Lokyr cannot turn the plugin on or off
 setting-write-failed-message = Lokyr cannot write the setting into the config file
+# The menu of the key shown after a suggested command line: forgets the
+# command suggested, and turns the suggestions off.
+suggestion-forget = Forget This Command
+suggestion-turn-off = Turn Off Suggestions
 clear-history-message = Clear the command history?
 clear-history-detail = Lokyr forgets the commands that it kept to suggest them again, and they do not come back. The history that your shell keeps in a file of its own stays as it is, and Lokyr still reads it.
 clear-history-clear = Clear
@@ -327,6 +333,10 @@ access-pane = Terminal
 access-pane-broadcast = Terminal, Broadcasting Input
 access-pane-read-only = Terminal, Read-Only
 access-pane-tmux = Terminal, { $title }
+# The command line suggested at the prompt, as VoiceOver reads it, and the
+# key that accepts it, as → or "Right Arrow".
+access-suggestion = Suggestion: { $line }
+access-suggestion-keys = Suggestion: { $line }. Press { $keys } to accept it.
 
 # The band across a pane whose program runs tmux's control mode: its title
 # as tmux's session attaches, once it is attached, and as it detaches; and

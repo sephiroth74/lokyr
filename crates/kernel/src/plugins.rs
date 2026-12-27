@@ -886,6 +886,8 @@ struct State {
     block_looks: host::BlockLooks,
     /// The blocks that it selected, by their panes, of their commands' ids.
     selected_blocks: BTreeMap<host::PaneId, u64>,
+    /// The lines that it suggested, by their panes.
+    suggestions: BTreeMap<host::PaneId, host::Suggestion>,
     /// Where its tab bar goes in windows of a place of their own, as a
     /// window of a single tab shows its title, which goes as the window
     /// closes.
@@ -2093,6 +2095,7 @@ impl Plugins {
                 program_icons: BTreeMap::new(),
                 block_looks: host::BlockLooks::default(),
                 selected_blocks: BTreeMap::new(),
+                suggestions: BTreeMap::new(),
                 told_tabs: BTreeMap::new(),
                 told_panes: BTreeMap::new(),
                 searches: Vec::new(),
@@ -2996,6 +2999,34 @@ impl Plugins {
         ended
     }
 
+    /// The line that an active plugin suggests for the one whose text
+    /// before the cursor is `typed` at `pane`'s prompt, and its namespace:
+    /// the first that starts with it and goes on; none of an empty line.
+    pub fn suggestion(&self, pane: host::PaneId, typed: &str) -> Option<(&str, &host::Suggestion)> {
+        if typed.is_empty() {
+            return None;
+        }
+        self.entries
+            .iter()
+            .filter(|entry| entry.state.status == Status::Active)
+            .find_map(|entry| {
+                let suggestion = entry.state.suggestions.get(&pane)?;
+                let goes_on = suggestion.line.len() > typed.len();
+                (goes_on && suggestion.line.starts_with(typed)).then(|| {
+                    let namespace = entry.state.name.rsplit('/').next();
+                    (namespace.unwrap_or_default(), suggestion)
+                })
+            })
+    }
+
+    /// Lets go the lines that the plugins suggested at `pane`'s prompt, as
+    /// its line ended or was emptied, or the user forgot what they gave.
+    pub fn end_suggestions(&mut self, pane: host::PaneId) {
+        for entry in &mut self.entries {
+            entry.state.suggestions.remove(&pane);
+        }
+    }
+
     /// How the panes draw the commands' blocks: each look that an active
     /// plugin asked for.
     pub fn block_looks(&self) -> host::BlockLooks {
@@ -3609,6 +3640,7 @@ impl Plugins {
                     entry.state.searches.retain(|search| search.pane != *pane);
                     entry.state.lingering.retain(|search| search.pane != *pane);
                     entry.state.replaced.retain(|search| search.pane != *pane);
+                    entry.state.suggestions.remove(pane);
                     if let Some(status) = entry.state.popups.remove(pane) {
                         self.out.events.push((
                             Some(entry.state.name.clone()),
@@ -3619,6 +3651,11 @@ impl Plugins {
                         ));
                     }
                 }
+            }
+            // What was suggested for a line that ended or was emptied goes
+            // before the next one shows.
+            Event::LineChanged { pane, line } if !host::keeps_suggestion(line.as_ref()) => {
+                self.end_suggestions(*pane);
             }
             _ => {}
         }
@@ -5182,6 +5219,7 @@ fn clear_leftovers(state: &mut State, context: &mut Context<'_>, out: &mut Outbo
         }
     }
     release_cursors(state, context.workspace);
+    state.suggestions.clear();
     state.awake = host::Awake::Off;
     state.double_tap = None;
     for id in std::mem::take(&mut state.panels).into_keys() {
@@ -5827,6 +5865,14 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 }
                 None => {
                     state.selected_blocks.remove(&pane);
+                }
+            },
+            Asked::SuggestLine { pane, suggestion } => match suggestion {
+                Some(suggestion) => {
+                    state.suggestions.insert(pane, suggestion);
+                }
+                None => {
+                    state.suggestions.remove(&pane);
                 }
             },
             Asked::SetWindowTabBarPlace { window, place } => {
@@ -7705,6 +7751,14 @@ impl Host<'_, '_> {
                         Code::NotFound,
                         host::no_command(*pane, *command),
                     ));
+                }
+            }
+            Asked::SuggestLine { pane, suggestion } => {
+                self.pane(*pane)?;
+                if let Some(suggestion) = suggestion {
+                    suggestion
+                        .check()
+                        .map_err(|message| Error::new(Code::Failed, message))?;
                 }
             }
             // A line runs at the shell's prompt alone, as it edits an empty

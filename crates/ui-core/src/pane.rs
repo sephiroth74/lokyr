@@ -16,6 +16,10 @@ use crate::paint;
 use crate::text::TextConfig;
 use crate::theme::{self, LabelColors, MatchColors, SelectionColors};
 
+mod suggestion;
+
+pub use suggestion::{Suggested, key_caps, key_width, suggest};
+
 /// A glyph as the atlas holds it: its pixels, and where they go from the pen
 /// on the baseline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

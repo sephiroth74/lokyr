@@ -544,6 +544,11 @@ impl<B: Backend> App<B> {
                 self.drop_chosen(platform, window, choice, command);
                 true
             }
+            Some(NativeMenu::Suggestion { line, plugin }) => {
+                let (line, plugin) = (line.clone(), plugin.clone());
+                self.suggestion_chosen(platform, window, (&line, &plugin), command);
+                true
+            }
             Some(NativeMenu::Closed) => true,
             Some(NativeMenu::Window) | None => false,
         }

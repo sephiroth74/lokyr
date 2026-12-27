@@ -1,0 +1,14 @@
+# The manifest of the built-in plugin of the command line's suggestions.
+[plugin]
+name = "lokyr/suggestions"
+kind = "builtin"
+license = "MIT"
+description = "The rest of a command that you ran before, suggested in faint text after what you type at the prompt, which → accepts"
+
+[capabilities]
+terminal-read = true
+history-read = true
+decorate = true
+
+[contributes]
+config-schema = "suggestions.schema.json"

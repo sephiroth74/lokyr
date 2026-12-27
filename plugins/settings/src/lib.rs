@@ -3000,6 +3000,7 @@ fn icon_of(section: &SettingsSection) -> &'static str {
             "blocks" => "pin",
             "quick-tips" => "lightbulb",
             "links" => "link",
+            "suggestions" => "chevron-right",
             _ => "extensions",
         };
     }

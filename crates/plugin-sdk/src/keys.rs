@@ -540,11 +540,12 @@ pub enum When {
 
 /// The names of the host's contexts that a `when` can use, beside those of
 /// the plugins' panels, which [`is_panel_context`] tells.
-pub const CONTEXTS: [&str; 4] = [
+pub const CONTEXTS: [&str; 5] = [
     "pane.focused",
     "pane.read-only",
     "selection",
     "alternate-screen",
+    "suggestion",
 ];
 
 /// Whether `name` is a context of a plugin's: `namespace.open`, while one

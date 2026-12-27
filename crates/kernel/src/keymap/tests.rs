@@ -532,6 +532,57 @@ fn a_click_binds_alone_with_its_modifiers() {
 }
 
 #[test]
+fn a_command_s_key_in_a_context_is_the_one_that_runs_it_there() {
+    let line = Some("suggestion && pane.focused");
+    let defaults = || {
+        vec![
+            binding("right", "line.take", line),
+            binding("ctrl+e", "line.take", line),
+            binding("alt+right", "line.take-word", line),
+            binding("ctrl+a>w", "line.wait", None),
+            binding("up", "line.up", Some("copy-mode.open")),
+        ]
+    };
+    let keymap = Keymap::new(defaults());
+    let held = ["pane.focused", "suggestion"];
+    let shown = |keymap: &Keymap, command: &str, held: &[&str]| {
+        keymap.key_in(command, held).map(|combo| combo.to_string())
+    };
+    // The first of the defaults, where its context holds.
+    assert_eq!(shown(&keymap, "line.take", &held).as_deref(), Some("right"));
+    assert_eq!(shown(&keymap, "line.take", &["pane.focused"]), None);
+    // Neither a sequence, nor the key of another context.
+    assert_eq!(shown(&keymap, "line.wait", &held), None);
+    assert_eq!(shown(&keymap, "line.up", &held), None);
+    // The user's own, but where it is another command's there; and the
+    // defaults' next as the user takes the first away.
+    let user = |bindings: &[(&str, KeyValue)]| {
+        let config = KeysConfig {
+            bindings: bindings
+                .iter()
+                .map(|(keys, value)| ((*keys).to_owned(), value.clone()))
+                .collect(),
+        };
+        Keymap::with_config(defaults(), &config)
+    };
+    let to = |command: &str| KeyValue::Command(command.to_owned());
+    let keymap = user(&[("ctrl+f", to("line.take"))]);
+    assert_eq!(
+        shown(&keymap, "line.take", &held).as_deref(),
+        Some("ctrl+f")
+    );
+    assert_eq!(
+        shown(&keymap, "line.take-word", &held).as_deref(),
+        Some("alt+right")
+    );
+    let keymap = user(&[("right", to("pane.clear"))]);
+    assert_eq!(
+        shown(&keymap, "line.take", &held).as_deref(),
+        Some("ctrl+e")
+    );
+}
+
+#[test]
 fn a_menu_shows_a_command_s_first_key_that_no_later_binding_takes() {
     let binding = |keys: &str, command: &str, when: Option<&str>| Binding {
         keys: parse_keys(keys).unwrap(),

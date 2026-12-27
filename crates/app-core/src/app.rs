@@ -94,6 +94,7 @@ mod sessions;
 mod settings_tab;
 mod spawn;
 mod ssh;
+pub(crate) mod suggestions;
 mod surfaces;
 mod tab_drag;
 pub(crate) mod taildrop;
@@ -298,6 +299,12 @@ const FORGET_COMMAND: &str = "history.forget";
 /// The command that forgets every command that the history keeps, once the
 /// user confirms it.
 const CLEAR_HISTORY: &str = "history.clear";
+/// The command that types what the line suggested at the prompt adds to
+/// the one typed there.
+const TAKE_SUGGESTION: &str = "pane.take-suggestion";
+/// The command that types the next word of the line suggested at the
+/// prompt.
+const TAKE_SUGGESTION_WORD: &str = "pane.take-suggestion-word";
 
 /// Shows the cursor guide, the band across the cursor's row, or hides it,
 /// in every window, until the config's `[cursor] guide` changes.
@@ -4061,7 +4068,10 @@ impl<B: Backend> App<B> {
                     Ok(())
                 }
                 POPUP => self.open_popup(platform, &args),
-                FORGET_COMMAND => self.forget_command(&args),
+                TAKE_SUGGESTION | TAKE_SUGGESTION_WORD => {
+                    self.take_suggestion(platform, name == TAKE_SUGGESTION)
+                }
+                FORGET_COMMAND => self.forget_command(platform, &args),
                 CLEAR_HISTORY => {
                     self.ask_clear_history(platform);
                     Ok(())
@@ -7227,6 +7237,12 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
         (REMOVE_HOST, "pane-remove-host-integration", Category::Panes),
         (FORGET_COMMAND, "history-forget", Category::Edit),
         (CLEAR_HISTORY, "history-clear", Category::Edit),
+        (TAKE_SUGGESTION, "pane-take-suggestion", Category::Edit),
+        (
+            TAKE_SUGGESTION_WORD,
+            "pane-take-suggestion-word",
+            Category::Edit,
+        ),
         (CURSOR_GUIDE, "window-toggle-cursor-guide", Category::View),
         (OPACITY, "window-toggle-opacity", Category::View),
         (QUIT, "app-quit", Category::App),
@@ -7314,6 +7330,8 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             params,
             when: if name == ANNOTATE {
                 Some("selection && !alternate-screen".to_owned())
+            } else if suggestions::takes(name) {
+                Some(suggestions::CONTEXT.to_owned())
             } else {
                 CONTEXT_ONLY.contains(&name).then(|| "selection".to_owned())
             },
@@ -7378,6 +7396,7 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         }
         NEW_THEME | IMPORT_THEMES => vec![Config],
         FORGET_COMMAND | CLEAR_HISTORY => vec![HistoryRead],
+        TAKE_SUGGESTION | TAKE_SUGGESTION_WORD => vec![PtyWrite],
         SETTINGS | OPEN_THEMES | REPORT_ISSUE => vec![Open],
         SEARCH_WEB => vec![Open, TerminalRead],
         DEFAULT_TERMINAL | INSTALL_TOOLS | INSTALL_CLAUDE_CODE | INSTALL_HOST | REMOVE_HOST

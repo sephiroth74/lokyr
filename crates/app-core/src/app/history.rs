@@ -77,10 +77,15 @@ impl<B: Backend> App<B> {
     }
 
     /// Forgets the command of the line that `args` name, wherever it ran.
-    pub(super) fn forget_command(&self, args: &Args) -> Result<(), Error> {
+    pub(super) fn forget_command(
+        &mut self,
+        platform: &mut dyn Platform,
+        args: &Args,
+    ) -> Result<(), Error> {
         match args.get("line") {
             Some(Value::String(line)) if !line.is_empty() => {
                 self.history.forget(line);
+                self.forget_suggestions(platform);
                 Ok(())
             }
             _ => Err(Error::new(Code::Failed, "a command of no line")),

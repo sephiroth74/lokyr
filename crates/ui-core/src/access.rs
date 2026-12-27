@@ -18,7 +18,8 @@
 pub mod view;
 
 use accesskit::{
-    Action, Node, NodeId, Rect, Role, TextPosition, TextSelection, TreeId, TreeInfo, TreeUpdate,
+    Action, Live, Node, NodeId, Rect, Role, TextPosition, TextSelection, TreeId, TreeInfo,
+    TreeUpdate,
 };
 use lokyr_vt_core::page::{Content, Width};
 use lokyr_vt_core::terminal::{Line, Snapshot};
@@ -71,6 +72,12 @@ fn run_id(number: u32, row: u16, run: u64) -> NodeId {
     NodeId(pane_id(number).0 + 1 + u64::from(row) * RUNS + run)
 }
 
+/// The node of the line suggested at the prompt of the pane `number`: the
+/// last of the pane's ids, past its rows' runs.
+fn suggestion_id(number: u32) -> NodeId {
+    NodeId(pane_id(number).0 + (1 << PANE) - 1)
+}
+
 /// The window's tree, whole: titled `title`, of `panes`, the pane
 /// `focused` of the keyboard's focus, or the window of none.
 pub fn window(title: &str, panes: &[PaneAccess<'_>], focused: Option<u32>) -> TreeUpdate {
@@ -99,6 +106,24 @@ impl WindowTree {
     pub fn pane(&mut self, pane: &PaneAccess<'_>) {
         self.children.push(pane_id(pane.number));
         self.nodes.extend(pane_nodes(pane));
+    }
+
+    /// Adds the line suggested at the prompt of the pane `number`, which
+    /// draws in `area`, its left, top, right and bottom edges in pixels
+    /// from the content's: a status, whose `label` a client reads as it
+    /// comes and as it changes.
+    pub fn suggestion(&mut self, number: u32, label: &str, area: (f32, f32, f32, f32)) {
+        let mut node = Node::new(Role::Status);
+        node.set_label(label);
+        node.set_live(Live::Polite);
+        node.set_bounds(Rect {
+            x0: f64::from(area.0),
+            y0: f64::from(area.1),
+            x1: f64::from(area.2),
+            y1: f64::from(area.3),
+        });
+        self.children.push(suggestion_id(number));
+        self.nodes.push((suggestion_id(number), node));
     }
 
     /// The window's tree whole, titled `title`, the keyboard's focus on the
@@ -374,6 +399,31 @@ mod tests {
         assert_eq!(selection.anchor, selection.focus);
         assert_eq!(pane_of(selection.focus.node), Some(0));
         assert_eq!(pane_of(WINDOW), None);
+    }
+
+    #[test]
+    fn a_line_suggested_is_a_status_that_a_client_reads_as_it_comes() {
+        let screen = snapshot(20, 2, "$ ma");
+        let mut tree = WindowTree::default();
+        tree.pane(&pane(&screen));
+        tree.suggestion(0, "Suggestion: make test", (42.0, 20.0, 114.0, 36.0));
+        let update = tree.finish("Lokyr", Some(pane_id(0)));
+        let [terminal, suggestion] = node(&update, WINDOW).children() else {
+            panic!("the pane and the suggestion");
+        };
+        assert_eq!(*terminal, pane_id(0));
+        // One of the pane's ids, and none of its rows'.
+        assert_eq!(pane_of(*suggestion), Some(0));
+        assert!(!node(&update, *terminal).children().contains(suggestion));
+        let suggestion = node(&update, *suggestion);
+        assert_eq!(suggestion.role(), Role::Status);
+        assert_eq!(suggestion.live(), Some(Live::Polite));
+        assert_eq!(suggestion.label(), Some("Suggestion: make test"));
+        let bounds = suggestion.bounds().unwrap();
+        assert_eq!(
+            (bounds.x0, bounds.y0, bounds.x1, bounds.y1),
+            (42.0, 20.0, 114.0, 36.0)
+        );
     }
 
     #[test]

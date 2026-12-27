@@ -215,6 +215,17 @@ pub const BLOCK_SELECTED: [(&str, &str); 3] = [
     ("escape", "blocks.deselect"),
 ];
 
+/// The context of the keys of the line suggested at the prompt: while it
+/// shows in the pane that has the keyboard.
+pub const IN_SUGGESTION: &str = "suggestion && pane.focused";
+
+/// The bindings that hold while a line is suggested, after the others: →
+/// takes it, and ⌥→ its next word.
+pub const SUGGESTION: [(&str, &str); 2] = [
+    ("right", "pane.take-suggestion"),
+    ("alt+right", "pane.take-suggestion-word"),
+];
+
 /// The context of the copy mode's keys: while its badge shows, and the pane
 /// has the keyboard, not a panel's field.
 pub const IN_COPY_MODE: &str = "copy-mode.open && pane.focused";
@@ -335,6 +346,14 @@ impl Plugin for KeymapMacos {
                 command: command.to_owned(),
                 args: Args::new(),
                 when: Some(IN_BLOCK.to_owned()),
+            })?;
+        }
+        for (keys, command) in SUGGESTION {
+            cx.bind(Binding {
+                keys: keys.to_owned(),
+                command: command.to_owned(),
+                args: Args::new(),
+                when: Some(IN_SUGGESTION.to_owned()),
             })?;
         }
         for (keys, command, name, value, when) in IN_PANELS {

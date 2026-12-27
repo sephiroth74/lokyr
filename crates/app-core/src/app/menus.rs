@@ -119,6 +119,7 @@ impl<B: Backend> App<B> {
                         && !CONTEXT_ONLY.contains(&command.name.as_str())
                         && command.name != ANNOTATE
                         && command.name != CLEAR_HISTORY
+                        && !super::suggestions::takes(&command.name)
                         && !taken.contains(&command.name.as_str())
                 })
                 .map(of)
@@ -867,6 +868,7 @@ pub(super) fn main_menu(
                     && command.name != INSTALL_HOST
                     && command.name != REMOVE_HOST
                     && command.name != CLEAR_HISTORY
+                    && !super::suggestions::takes(&command.name)
                     && !CONTEXT_ONLY.contains(&command.name.as_str())
                     && !taken.contains(&command.name.as_str())
             })

@@ -1418,6 +1418,29 @@ fn tabs(world: &World) -> Scenario {
                     Request::SetBlockLooks(lokyr_plugin_sdk::host::BlockLooks::default()),
                     Response::Done,
                 ),
+                (
+                    suggest(world.pane, Some("git status".to_owned())),
+                    Response::Done,
+                ),
+                (suggest(world.pane, None), Response::Done),
+                (
+                    suggest(NO_PANE, None),
+                    failed(Code::NotFound, "there is no pane 999999"),
+                ),
+                (
+                    suggest(world.pane, Some(String::new())),
+                    failed(
+                        Code::Failed,
+                        "a suggested line is of 1 to 4096 bytes, not 0",
+                    ),
+                ),
+                (
+                    suggest(world.pane, Some("git status\n".to_owned())),
+                    failed(
+                        Code::Failed,
+                        "a suggested line holds no control character, nor one that hides",
+                    ),
+                ),
             ]),
             // A drag of its column's edge, told to it alone.
             Step {
@@ -3083,6 +3106,11 @@ fn capabilities(world: &World) -> Scenario {
                 Request::Subscribe(vec!["line-changed".to_owned()]),
                 lacks("terminal-read"),
             ),
+            // A line suggested for it.
+            (
+                suggest(world.pane, Some("git status".to_owned())),
+                lacks("decorate"),
+            ),
             // The commands run before, and what has Lokyr keep them.
             (past_commands(world.pane, "git "), lacks("history-read")),
             (
@@ -4295,6 +4323,14 @@ fn app_requests(world: &World) -> Scenario {
             ),
             (Request::SetFontSize(None), Response::Done),
         ])],
+    }
+}
+
+/// A suggestion of `line` at `pane`'s prompt, or of none.
+fn suggest(pane: PaneId, line: Option<String>) -> Request {
+    Request::SuggestLine {
+        pane,
+        suggestion: line.map(lokyr_plugin_sdk::host::Suggestion::new),
     }
 }
 

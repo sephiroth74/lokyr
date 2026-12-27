@@ -81,12 +81,13 @@ const STATE_NEVER: &str = "never";
 /// The namespaces of the app's commands and of its own plugins', whose
 /// tips are the curated ones: a command of another is an installed
 /// plugin's.
-const FIRST_PARTY: [&str; 13] = [
+const FIRST_PARTY: [&str; 14] = [
     "app",
     "blocks",
     "command-palette",
     "copy-mode",
     "font",
+    "history",
     "links",
     "pane",
     "plugin-manager",
@@ -138,7 +139,7 @@ struct Curated {
 
 /// The curated tips, the most useful first: a new action, feature or
 /// shortcut of the app adds its own, its message in every catalog.
-const CURATED: [Curated; 94] = [
+const CURATED: [Curated; 96] = [
     command("palette", "tip-palette", PALETTE, Arg::None),
     plain("agents", "tip-agents"),
     plain("agent-status", "tip-agent-status"),
@@ -163,6 +164,8 @@ const CURATED: [Curated; 94] = [
     ),
     command("switch-tab", "tip-switch-tab", "tabs.switch", Arg::None),
     command("reopen-tab", "tip-reopen-tab", "tabs.reopen", Arg::None),
+    plain("suggestions", "tip-suggestions"),
+    plain("command-history", "tip-command-history"),
     command("search", "tip-search", "search.open", Arg::None),
     plain("search-filter", "tip-search-filter"),
     plain("triggers", "tip-triggers"),

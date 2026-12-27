@@ -801,6 +801,8 @@ pub struct FakeHost {
     /// The blocks that the plugin selected, by their panes, of their
     /// commands' ids.
     selected_blocks: BTreeMap<PaneId, u64>,
+    /// The lines that the plugin suggested, by their panes.
+    suggestions: BTreeMap<PaneId, host::Suggestion>,
     /// The window that has the focus.
     focused: Option<WindowId>,
     /// The focus that the test gave last, which the next look at the
@@ -1002,6 +1004,7 @@ impl FakeHost {
             program_icons: BTreeMap::new(),
             block_looks: host::BlockLooks::default(),
             selected_blocks: BTreeMap::new(),
+            suggestions: BTreeMap::new(),
             focused: None,
             given_focus: None,
             clipboard: None,
@@ -1745,6 +1748,13 @@ impl FakeHost {
         self
     }
 
+    /// The line that the plugin suggested at `pane`'s prompt, if it
+    /// suggested one: none once a `line-changed` event told that the line
+    /// ended or was emptied.
+    pub fn suggestion(&self, pane: PaneId) -> Option<&host::Suggestion> {
+        self.suggestions.get(&pane)
+    }
+
     /// The clipboard's text.
     pub fn clipboard(&self) -> Option<&str> {
         self.clipboard.as_deref()
@@ -1957,6 +1967,7 @@ impl FakeHost {
             }
             self.automations.insert(*id);
         }
+        self.line_changed(&event);
         self.owed.push(event);
         self
     }
@@ -2209,9 +2220,22 @@ impl FakeHost {
             .granted
             .as_ref()
             .is_some_and(|granted| granted.contains(&Capability::Automation));
+        for event in events {
+            self.line_changed(event);
+        }
         self.acting(!scripts && events.iter().any(Event::is_act), |host| {
             host.call(true, |cx| plugin.on_event(cx, events))
         })
+    }
+
+    /// Lets go what the plugin suggested for the line that `event` tells
+    /// ended or was emptied, before the plugin hears it, as the app does.
+    fn line_changed(&mut self, event: &Event) {
+        if let Event::LineChanged { pane, line } = event
+            && !host::keeps_suggestion(line.as_ref())
+        {
+            self.suggestions.remove(pane);
+        }
     }
 
     /// Gives `plugin` the events that it is owed, as a batch, if it is owed
@@ -2863,6 +2887,14 @@ impl FakeHost {
                 }
                 None => {
                     self.selected_blocks.remove(pane);
+                }
+            },
+            Request::SuggestLine { pane, suggestion } => match suggestion {
+                Some(suggestion) => {
+                    self.suggestions.insert(*pane, suggestion.clone());
+                }
+                None => {
+                    self.suggestions.remove(pane);
                 }
             },
             Request::SetWindowTabBarPlace { window, place } => match place {
@@ -5794,6 +5826,15 @@ impl Calling<'_> {
                         Code::NotFound,
                         host::no_command(*pane, *command),
                     ));
+                }
+                Response::Done
+            }
+            Request::SuggestLine { pane, suggestion } => {
+                self.host.held(*pane)?;
+                if let Some(suggestion) = suggestion {
+                    suggestion
+                        .check()
+                        .map_err(|message| Error::new(Code::Failed, message))?;
                 }
                 Response::Done
             }

@@ -219,7 +219,7 @@ The integration on a host marks the commands of an interactive shell in a termin
 
 ## Your command history
 
-Lokyr keeps the commands that you run in its panes while a plugin that offers them again is on. With none on, it keeps nothing. · not released yet
+Lokyr keeps the commands that you run in its panes while a plugin that offers them again is on, such as the [command suggestions](suggestions.md), which are on by default. With none on, it keeps nothing. · not released yet
 
 It keeps the last 10,000, each with its folder, its host if it ran over `ssh`, its exit status and the time it started, in `~/Library/Application Support/lokyr/state/command-history.jsonl`, a file that only your account can read. Lokyr sends it nowhere.
 
@@ -234,7 +234,7 @@ A plugin also finds the commands in your shell's own history file, such as `~/.z
 
 To clear what Lokyr kept, open the [command palette](plugins/command-palette.md) and choose Clear Command History…. Lokyr asks you first, as the commands don't come back. Your shell's own file stays as it is, so its commands still show; delete the file, or edit it, to remove them too.
 
-To forget a single command, run [`history.forget`](commands.md#edit) with its line, from a key:
+To forget a single command, click the key cap at the end of its suggestion and choose Forget This Command. A key can forget one too, with [`history.forget`](commands.md#edit) and the command's line:
 
 ```toml
 [keys]

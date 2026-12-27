@@ -1284,6 +1284,35 @@ fn a_typed_line_of_a_source_s_pane_is_its_terminal_s_machine_s() {
 }
 
 #[test]
+fn a_prompt_that_its_shell_draws_again_is_where_the_last_frame_told_it() {
+    let mut pane = pane(concat!(
+        "stty -icanon -echo; ",
+        r"printf '\033]133;A\007$ \033]133;B\007git'; read line; ",
+        r"printf '\r\033[J\033]133;A\007$ '; read line",
+    ));
+    let until = |pane: &Pane, line: Option<lokyr_plugin_sdk::host::TypedLine>| {
+        let start = Instant::now();
+        while pane.typed_line() != line {
+            assert!(start.elapsed() < Duration::from_secs(10), "{line:?}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    until(&pane, Some(line_of("git", None)));
+    let here = |pane: &Pane| pane.history_place().map(|place| place.machine);
+    assert_eq!(here(&pane), Some(None));
+    pane.set_tells_line(true);
+    pane.update();
+    assert_eq!(pane.line_changed(), Some(Some(line_of("git", None))));
+    // Drawn again up to its input, the last frame's holds, until the next.
+    pane.text("\n");
+    until(&pane, None);
+    assert_eq!(here(&pane), Some(None));
+    pane.update();
+    assert_eq!(pane.line_changed(), Some(None));
+    assert_eq!(here(&pane), None);
+}
+
+#[test]
 fn a_frame_tells_the_typed_line_once_as_it_changes_while_it_is_asked() {
     let mut pane = pane(concat!(
         "stty -icanon -echo; ",

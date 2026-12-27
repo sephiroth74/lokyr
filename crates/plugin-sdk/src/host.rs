@@ -1173,6 +1173,13 @@ pub struct TypedLine {
     pub host: Option<String>,
 }
 
+/// Whether a pane whose shell edits `line`, or none, keeps the line that a
+/// plugin suggested before: not once the line ended or was emptied, as
+/// what was suggested was for the one before.
+pub fn keeps_suggestion(line: Option<&TypedLine>) -> bool {
+    line.is_some_and(|line| !line.before.is_empty())
+}
+
 /// The most commands that a read of the commands run before gives.
 pub const MOST_PAST_COMMANDS: usize = 256;
 
@@ -1191,6 +1198,61 @@ pub struct PastCommand {
     #[serde(default)]
     pub time: Option<u64>,
 }
+
+/// A command line that a plugin suggests for the one being typed at a
+/// pane's prompt, of which the host draws what the typed text lacks after
+/// the cursor, faint, until the user takes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Suggestion {
+    /// The whole line, the text already typed too, as
+    /// [`TypedLine::before`] has it: of one line, with no control character
+    /// nor one that hides, [`MOST_SUGGESTION`] bytes at most.
+    pub line: String,
+    /// Whether the key that takes it shows after it, whose click opens its
+    /// menu, by default.
+    #[serde(default = "shows")]
+    pub key_cap: bool,
+}
+
+/// What a suggestion's key cap does, by default.
+fn shows() -> bool {
+    true
+}
+
+impl Suggestion {
+    /// A suggestion of `line`, whose key cap shows.
+    pub fn new(line: impl Into<String>) -> Self {
+        Self {
+            line: line.into(),
+            key_cap: true,
+        }
+    }
+
+    /// Whether the host takes it; why not otherwise, as both hosts tell it:
+    /// what the user takes is typed for them, so that it holds nothing that
+    /// runs the line or that the pane does not show.
+    pub fn check(&self) -> Result<(), String> {
+        if self.line.is_empty() || self.line.len() > MOST_SUGGESTION {
+            return Err(format!(
+                "a suggested line is of 1 to {MOST_SUGGESTION} bytes, not {}",
+                self.line.len()
+            ));
+        }
+        if self
+            .line
+            .chars()
+            .any(|c| c.is_control() || crate::text::is_hidden(c))
+        {
+            return Err(
+                "a suggested line holds no control character, nor one that hides".to_owned(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// The most bytes of a suggested line.
+pub const MOST_SUGGESTION: usize = 4096;
 
 /// A command that the shell marked, as its integration tells it (OSC 133),
 /// as a read of a pane's commands gives it: its id, the cell of each of its

@@ -35,6 +35,7 @@ fn it_binds_its_keys_in_their_order_and_registers_no_command() {
     let (directed, rest) = rest.split_at(DIRECTED.len());
     let (blocks, rest) = rest.split_at(BLOCKS.len());
     let (selected, rest) = rest.split_at(BLOCK_SELECTED.len());
+    let (suggestion, rest) = rest.split_at(SUGGESTION.len());
     let (in_panels, rest) = rest.split_at(IN_PANELS.len());
     let (copy_mode, counts) = rest.split_at(COPY_MODE.len());
     let bound: Vec<(&str, &str)> = plain
@@ -82,6 +83,8 @@ fn it_binds_its_keys_in_their_order_and_registers_no_command() {
     // the keys of a block selected, of its context.
     assert_eq!(unargued(blocks, None), BLOCKS);
     assert_eq!(unargued(selected, Some(IN_BLOCK)), BLOCK_SELECTED);
+    // And those of the line suggested at the prompt.
+    assert_eq!(unargued(suggestion, Some(IN_SUGGESTION)), SUGGESTION);
     let jumps: Vec<&str> = BINDINGS
         .iter()
         .filter(|(keys, _)| BLOCKS.iter().any(|(blocks, _)| blocks == keys))
@@ -210,6 +213,7 @@ fn the_guide_s_table_of_the_defaults_is_the_plugin_s_keys() {
             BLOCKS
                 .iter()
                 .chain(&BLOCK_SELECTED)
+                .chain(&SUGGESTION)
                 .map(|&(keys, command)| (keys.to_owned(), command.to_owned())),
         )
         .chain(

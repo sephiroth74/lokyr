@@ -909,6 +909,23 @@ pub enum Request {
         /// at most.
         limit: usize,
     },
+    /// Suggests a whole command line for the one being typed at a pane's
+    /// prompt, or none, in place of the plugin's last one of the pane: the
+    /// host draws what the typed text lacks after the cursor, faint, never
+    /// as text of the terminal, and shortens it in the frame that shows a
+    /// key typed, or hides it once the typed text differs. It shows while
+    /// [`Event::LineChanged`] tells a line of the cursor at its end, in the
+    /// pane with the keyboard, neither scrolled back nor read-only; and it
+    /// goes as the line ends or is emptied. The user takes it whole with
+    /// `pane.take-suggestion`, or a word of it with
+    /// `pane.take-suggestion-word`, in the keys' context `suggestion`, and
+    /// the host types it.
+    SuggestLine {
+        /// The pane.
+        pane: PaneId,
+        /// The suggestion, or none.
+        suggestion: Option<crate::host::Suggestion>,
+    },
     /// Runs a command line in a pane's shell, at its prompt: while the
     /// shell edits an empty command line there, as a read of the edited
     /// line tells it, the host pastes `line`, bracketed as the program
@@ -1810,6 +1827,7 @@ impl Request {
             | Self::Undecorate { .. }
             | Self::MarkGutter { .. }
             | Self::UnmarkGutter { .. }
+            | Self::SuggestLine { .. }
             | Self::ShowMatches { .. }
             | Self::ShowCursor { .. } => Some(Capability::Decorate),
             // The reads of the workspace, the plugin's own UI, its
@@ -2000,6 +2018,7 @@ impl Request {
             | Self::SetFocusFollowsMouse(_)
             | Self::SetBlockLooks(_)
             | Self::SelectBlock { .. }
+            | Self::SuggestLine { .. }
             | Self::ActivateTab(_)
             | Self::FocusPane(_)
             | Self::MoveTab { .. }
@@ -2815,6 +2834,7 @@ impl Request {
             | Self::SetFocusFollowsMouse { .. }
             | Self::SetBlockLooks { .. }
             | Self::SelectBlock { .. }
+            | Self::SuggestLine { .. }
             | Self::SetWindowTabBarPlace { .. }
             | Self::ActivateTab { .. }
             | Self::FocusPane { .. }

@@ -1308,11 +1308,12 @@ fn kind(request: &Request) -> usize {
         Request::RenameTheme(_) => 180,
         Request::TypedLine(_) => 181,
         Request::PastCommands { .. } => 182,
+        Request::SuggestLine { .. } => 183,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 183;
+const KINDS: usize = 184;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

@@ -882,7 +882,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
         panic!("a list");
     };
     // The config's 19 sections and the triggers' table, the links' hints in
-    // the config's Links, under Lokyr's heading, then the 7 other plugins of
+    // the config's Links, under Lokyr's heading, then the 8 other plugins of
     // a schema under the built-in plugins', each group in its titles'
     // order; the bindings of keys a page of their own.
     let rows: Vec<String> = sections
@@ -901,7 +901,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
         .filter(|row| !row.starts_with("# "))
         .map(String::as_str)
         .collect();
-    assert_eq!(titles.len(), 27, "{titles:?}");
+    assert_eq!(titles.len(), 28, "{titles:?}");
     assert_eq!(rows[0], "# Lokyr");
     assert_eq!(&titles[..3], ["Agents", "App", "Bell"]);
     assert_eq!(rows[21], "# Built-In Plugins", "{rows:?}");
@@ -910,6 +910,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
         [
             "Blocks",
             "Command Header",
+            "Command Suggestions",
             "Find",
             "Quick Terminal",
             "Quick Tips",
@@ -971,7 +972,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
     );
     assert_eq!(page_sidebar(&app, own).1, Some(20));
     assert_eq!(
-        tap_times(&mut fake, &mut app, KeyCode::ArrowDown, 7),
+        tap_times(&mut fake, &mut app, KeyCode::ArrowDown, 8),
         "Tabs"
     );
     assert_eq!(page_button(&app, own, "choose:style"), "unified");

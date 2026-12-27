@@ -167,6 +167,7 @@ lokyr-plugin-manager = { path = "plugins/plugin-manager" }
 lokyr-settings = { path = "plugins/settings" }
 lokyr-search-plugin = { path = "plugins/search" }
 lokyr-splits = { path = "plugins/splits" }
+lokyr-suggestions = { path = "plugins/suggestions" }
 lokyr-tabs = { path = "plugins/tabs" }
 lokyr-text-core = { path = "crates/text-core" }
 lokyr-themes = { path = "crates/themes" }
