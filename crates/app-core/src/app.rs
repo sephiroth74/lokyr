@@ -2058,16 +2058,7 @@ impl<B: Backend> App<B> {
                     resolved.push(theme.theme);
                 }
                 Err(error) => {
-                    // The file of the name, there or not, and the one of the
-                    // error; none of a name that names no file of the
-                    // folder.
-                    if let Some(directory) = directory.as_ref().filter(|_| themes::is_name(name)) {
-                        paths.push(directory.join(format!("{name}.toml")));
-                        paths.push(directory.join(format!("{name}.itermcolors")));
-                        if error.path.starts_with(directory) {
-                            paths.push(error.path.clone());
-                        }
-                    }
+                    paths.extend(theme_catalog::fixing(directory.as_deref(), name, &error));
                     errors.push(error);
                 }
             }
@@ -2102,11 +2093,8 @@ impl<B: Backend> App<B> {
                     paths.extend(theme.files);
                     parts.insert(name.clone(), self.themed(&theme.theme));
                 }
-                Err(_) => {
-                    if let Some(directory) = directory.as_ref().filter(|_| themes::is_name(name)) {
-                        paths.push(directory.join(format!("{name}.toml")));
-                        paths.push(directory.join(format!("{name}.itermcolors")));
-                    }
+                Err(error) => {
+                    paths.extend(theme_catalog::fixing(directory.as_deref(), name, &error));
                 }
             }
         }
@@ -6678,6 +6666,11 @@ impl<B: Backend> App<B> {
                 }
             }
             AppEvent::QuickLookClosed => self.quick_look_closed(platform),
+            // To another window or app, while the preview still shows: the
+            // plugins hear of it now, and no more as the preview closes.
+            AppEvent::QuickLookLeft if self.quick_look != platform.focused_window() => {
+                self.quick_look_closed(platform);
+            }
             _ => {}
         }
     }
@@ -6712,6 +6705,9 @@ impl<B: Backend> App<B> {
         window: WindowId,
         event: WindowEvent,
     ) {
+        if input::goes_on(&event) {
+            self.resolutions.no_preview();
+        }
         // A window of a session that hides, which keeps the keyboard as it
         // animates out of full screen, takes no keys, text, clicks nor
         // scrolls: they would reach the session left.

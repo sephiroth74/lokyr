@@ -69,7 +69,7 @@ pub enum Awake {
     /// The system and the display.
     Display,
 }
-pub use preview::{MOST_TEXT, PreviewFile};
+pub use preview::{MOST_TEXT, PreviewFile, sweep as sweep_previews};
 pub use raw_window_handle::WindowHandle;
 pub use runs::{RUNS, runs_by_itself};
 pub use tools::{LinkOutcome, ToolLink};

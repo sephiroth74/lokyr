@@ -57,6 +57,10 @@ export class Element {
   focus() {
     document.focused = this;
   }
+  /** Clicks it, as a script does: what is clicked last, `document.clicked`. */
+  click() {
+    document.clicked = this;
+  }
   select() {}
   scrollIntoView() {}
   get textContent() {
@@ -77,6 +81,7 @@ export class Element {
 
 globalThis.document = {
   focused: null,
+  clicked: null,
   createElement: (tag) => new Element(tag),
   createElementNS: (_, tag) => new Element(tag),
 };

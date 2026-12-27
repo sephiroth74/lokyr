@@ -122,7 +122,7 @@ Press Space, Escape or ⌘Y again to close the panel. While it shows, force clic
 - Nothing opens or runs, not even a script, so Lokyr doesn't ask first, whatever [`urls` and `files`](#choose-whether-lokyr-asks-first) say.
 - A web page loads in the panel as it does in a browser, so the site sees your visit.
 - A force click works in programs that use the mouse too, such as `vim`. The program still gets the click.
-- A text file shows its text, whatever its name, such as `main.rs`, `Cargo.lock`, `index.ts` or `Dockerfile`, which the Finder shows as an icon. For these, the panel shows a copy that Lokyr deletes when you close it, and **Open with** opens the file itself. A file of more than 10 MB, or one that isn't UTF-8 text, still shows as an icon.
+- A text file shows its text, whatever its name, such as `main.rs`, `Cargo.lock`, `index.ts`, `go.mod` or `Dockerfile`, which the Finder shows as an icon. For these, the panel shows a copy that Lokyr deletes when you close it, and **Open with** opens the file itself. A file of more than 10 MB, or one that isn't UTF-8 text, still shows as an icon.
 - In a pane where `ssh` runs, a path names a file on the host, which Quick Look can't show: ⌘Y shows a notice that names the host. A web page shows as usual.
 
 With Tap with Three Fingers chosen for Look up & data detectors in System Settings › Trackpad, that tap works like a force click. With Force Click and haptic feedback off there, a force click does nothing.

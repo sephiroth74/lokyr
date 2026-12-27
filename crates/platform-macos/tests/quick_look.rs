@@ -2,7 +2,8 @@
 //! once, over the window that asked; it shows another in its place, a
 //! source file through a copy of its text that goes as the panel closes; it
 //! closes on Command-Y, on Escape, and as the window that asked closes;
-//! the app learns of each closing once the window has the keyboard back;
+//! the app learns of each closing once the window has the keyboard back,
+//! and of another window that takes the keyboard from the one that asked;
 //! and a copy goes too as the application ends under the panel.
 
 #[cfg(target_os = "macos")]
@@ -50,6 +51,11 @@ mod probe {
         closed: Vec<Option<WindowId>>,
         /// The copies that the panel showed of source files.
         copies: Vec<PathBuf>,
+        /// The window with the keyboard as the app learns that the one that
+        /// asked lost it to another.
+        left: Vec<Option<WindowId>>,
+        /// The other window.
+        other: Option<WindowId>,
     }
 
     struct Probe {
@@ -59,6 +65,9 @@ mod probe {
         /// The next step, once the app is woken or the panel closed.
         step: usize,
         started: bool,
+        /// Whether the window takes the keyboard back from the panel, before
+        /// another window takes it.
+        back: bool,
     }
 
     /// The application's panel, if it has one.
@@ -100,8 +109,9 @@ mod probe {
         })
     }
 
-    /// Presses a key in the panel, as the system hands it to the app.
-    fn press(text: &str, code: u16, flags: NSEventModifierFlags) {
+    /// Presses a key in the panel, as the system hands it to the app, or
+    /// holds it, where `held`.
+    fn press(text: &str, code: u16, flags: NSEventModifierFlags, held: bool) {
         let mtm = MainThreadMarker::new().expect("the main thread");
         let panel = panel().expect("the panel");
         let text = NSString::from_str(text);
@@ -115,7 +125,7 @@ mod probe {
                 None,
                 &text,
                 &text,
-                false,
+                held && kind == NSEventType::KeyDown,
                 code,
             )
             .expect("a key's event");
@@ -125,7 +135,11 @@ mod probe {
 
     impl Probe {
         fn open(&mut self, platform: &mut dyn Platform) {
-            let window = platform
+            self.window = Some(Self::made(platform));
+        }
+
+        fn made(platform: &mut dyn Platform) -> WindowId {
+            platform
                 .create_window(&WindowAttributes {
                     title: "Quick Look".to_owned(),
                     size: Size {
@@ -137,8 +151,7 @@ mod probe {
                     restore_size: false,
                     frame: None,
                 })
-                .expect("the window opens");
-            self.window = Some(window);
+                .expect("the window opens")
         }
 
         fn show(&self, platform: &mut dyn Platform, name: &str) {
@@ -158,20 +171,51 @@ mod probe {
             common::wake_after(platform.waker(), 500);
         }
 
+        /// The window takes the keyboard back from the panel, which takes it
+        /// again until its own opening is over; once the window keeps it,
+        /// another window takes it from there.
+        fn take_back(&mut self, platform: &mut dyn Platform) {
+            if platform.focused_window() == self.window {
+                self.back = false;
+                let other = Self::made(platform);
+                self.seen.borrow_mut().other = Some(other);
+                platform.focus_window(other);
+            } else {
+                platform.focus_window(self.window.expect("the window"));
+                common::wake_after(platform.waker(), 300);
+            }
+        }
+
         /// The next step: each ends in a wake or in a closing of the panel.
         fn go_on(&mut self, platform: &mut dyn Platform) {
+            if self.back {
+                self.take_back(platform);
+                return;
+            }
             self.seen.borrow_mut().panels.push(look());
             self.step += 1;
             let none = NSEventModifierFlags(0);
             match self.step {
-                1 => press("y", 16, NSEventModifierFlags::Command),
+                1 => {
+                    // The key that opened it, held, closes nothing; the
+                    // press after does, of a layout of other letters.
+                    press("y", 16, NSEventModifierFlags::Command, true);
+                    let panel = look().expect("the panel");
+                    assert!(panel.visible && panel.key, "{panel:?}");
+                    press("\u{43d}", 16, NSEventModifierFlags::Command, false);
+                }
                 2 => self.show(platform, "two.txt"),
                 // Another in its place, of no closing.
                 3 => self.show(platform, "three.rs"),
-                4 => press("\u{1b}", 53, none),
+                4 => press("\u{1b}", 53, none, false),
                 5 => self.show(platform, "one.txt"),
-                6 => platform.close_window(self.window.expect("the window")),
-                7 => {
+                // Under the panel.
+                6 => {
+                    self.back = true;
+                    self.take_back(platform);
+                }
+                7 => platform.close_window(self.window.expect("the window")),
+                8 => {
                     self.open(platform);
                     self.show(platform, "three.rs");
                 }
@@ -193,6 +237,11 @@ mod probe {
                 AppEvent::QuickLookClosed => {
                     let focused = platform.focused_window();
                     self.seen.borrow_mut().closed.push(focused);
+                    self.go_on(platform);
+                }
+                AppEvent::QuickLookLeft => {
+                    let focused = platform.focused_window();
+                    self.seen.borrow_mut().left.push(focused);
                     self.go_on(platform);
                 }
                 _ => {}
@@ -222,6 +271,7 @@ mod probe {
             window: None,
             step: 0,
             started: false,
+            back: false,
         };
         lokyr_platform_macos::run(probe).expect("the application runs");
         std::fs::remove_dir_all(&folder).expect("the folder goes");
@@ -235,9 +285,17 @@ mod probe {
                 there: true,
             })
         };
-        let [one, first, two, three, second, again, last, under] = &seen.panels[..] else {
-            panic!("eight steps: {seen:#?}");
+        let [one, first, two, three, second, again, beside, last, under] = &seen.panels[..] else {
+            panic!("nine steps: {seen:#?}");
         };
+        // The panel stays as the keyboard goes elsewhere, once.
+        assert!(
+            beside
+                .as_ref()
+                .is_some_and(|panel| panel.visible && !panel.key),
+            "{seen:#?}"
+        );
+        assert_eq!(seen.left, [seen.other], "{seen:#?}");
         assert_eq!(
             [one, two, three, again, under],
             [
@@ -264,11 +322,15 @@ mod probe {
                 "{seen:#?}"
             );
         }
-        // The window had the keyboard back, but as it closed.
+        // The window had the keyboard back, but as it closed, the other
+        // one with it.
         let [y, escape, gone] = seen.closed[..] else {
             panic!("three closings: {seen:#?}");
         };
-        assert!(y.is_some() && y == escape && gone.is_none(), "{seen:#?}");
+        assert!(
+            y.is_some() && y == escape && gone == seen.other,
+            "{seen:#?}"
+        );
         println!("quick_look: ok, the app held for {:?}", seen.held);
     }
 }

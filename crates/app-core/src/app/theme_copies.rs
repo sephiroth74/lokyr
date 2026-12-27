@@ -24,6 +24,7 @@ use lokyr_ui_core::theme as ui_theme;
 
 use super::App;
 use super::installs::shown_path;
+use super::theme_catalog::is_builtin;
 use crate::drawing::Backend;
 
 /// A new theme whose name the user is asked: the theme that it copies, by
@@ -194,7 +195,10 @@ impl<B: Backend> App<B> {
         let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
         let why = if !themes::is_name(&name) {
             Some("new-theme-not-a-name")
-        } else if taken(&ask.folder, &name) || places.resolve(&name, &builtins).is_ok() {
+        } else if taken(&ask.folder, &name)
+            || places.resolve(&name, &builtins).is_ok()
+            || is_builtin(&name)
+        {
             Some("new-theme-taken")
         } else {
             None

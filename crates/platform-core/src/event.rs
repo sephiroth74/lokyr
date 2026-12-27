@@ -227,6 +227,10 @@ pub enum AppEvent {
     /// showed closed, after the event of the window that took the keyboard
     /// back.
     QuickLookClosed,
+    /// The window that the preview shows over, which had taken the keyboard
+    /// back, lost it to another window or app rather than to the preview,
+    /// after the window's own event of it.
+    QuickLookLeft,
     /// The user asked for a window, or a tab, at each of `folders`, as
     /// from the file manager's services on folders that it selected.
     OpenFolders {

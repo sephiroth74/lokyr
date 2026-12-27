@@ -16,6 +16,38 @@ pub const MOST_TEXT: usize = 10 * 1024 * 1024;
 /// platforms make temporary folders on.
 const LONGEST_NAME: usize = 255;
 
+/// How the names of the files' folders start, before the process's id and
+/// the folder's number in it.
+const FOLDER: &str = "lokyr-quick-look-";
+
+/// Removes from `folder`, the temporary folder that the files' own are in,
+/// those that a process which ended before it could, as a crash's, left
+/// there: the ones of the processes that `runs` says run no more.
+pub fn sweep(folder: &Path, runs: impl Fn(u32) -> bool) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let left = entry
+            .file_name()
+            .to_str()
+            .and_then(owner_of)
+            .is_some_and(|owner| !runs(owner));
+        // A link of such a name is none of theirs.
+        if left && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// The id of the process that made the folder of `name`, if it is one of
+/// the files' own.
+fn owner_of(name: &str) -> Option<u32> {
+    let (owner, number) = name.strip_prefix(FOLDER)?.split_once('-')?;
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    (digits(owner) && digits(number)).then(|| owner.parse().ok())?
+}
+
 /// A file that the preview shows in the place of another, or of a page, in
 /// a folder of its own, both of which go with it.
 #[derive(Debug)]
@@ -31,7 +63,7 @@ impl PreviewFile {
         /// The number of the next folder.
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let folder = std::env::temp_dir().join(format!(
-            "lokyr-quick-look-{}-{}",
+            "{FOLDER}{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -57,11 +89,13 @@ impl PreviewFile {
         }
         let mut text = Vec::new();
         let most = u64::try_from(MOST_TEXT).unwrap_or(u64::MAX);
-        File::open(path)
-            .ok()?
-            .take(most.saturating_add(1))
-            .read_to_end(&mut text)
-            .ok()?;
+        let mut file = File::open(path).ok()?.take(most.saturating_add(1));
+        // A video or an archive tells at its start that it is no text.
+        file.by_ref().take(START).read_to_end(&mut text).ok()?;
+        if text.contains(&0) {
+            return None;
+        }
+        file.read_to_end(&mut text).ok()?;
         if text.len() > MOST_TEXT || !is_text(&text) {
             return None;
         }
@@ -88,6 +122,9 @@ impl Drop for PreviewFile {
         let _ = fs::remove_dir(&self.folder);
     }
 }
+
+/// The bytes at a file's start that are looked at before the rest is read.
+const START: u64 = 8 * 1024;
 
 /// Whether `bytes`, a whole file, are text: some, in UTF-8, without the
 /// null byte that a program's files have and a text has not.
@@ -219,6 +256,53 @@ mod tests {
                 "text.txt".to_owned()
             };
             assert_eq!(copy.path().file_name().unwrap(), expected.as_str());
+        }
+    }
+
+    #[test]
+    fn what_a_process_that_ended_left_goes_and_the_others_stay() {
+        // The folder's own, of this process's name, is swept by no other
+        // test's sweep.
+        let inside = file("inside", b"");
+        let place = inside.folder.join("swept");
+        fs::create_dir(&place).unwrap();
+        let names = [
+            ("lokyr-quick-look-41-7", false),
+            ("lokyr-quick-look-42-7", true),
+            // None of the files' own.
+            ("lokyr-quick-look-41-7-x", true),
+            ("lokyr-quick-look--7", true),
+            ("lokyr-quick-look-99999999999-1", true),
+            ("lokyr-quick-look-text-41", true),
+            ("another-41-7", true),
+        ];
+        for (name, _) in names {
+            fs::create_dir(place.join(name)).unwrap();
+            fs::write(place.join(name).join("a.rs.txt"), "text").unwrap();
+        }
+        fs::write(place.join("lokyr-quick-look-41-8"), "a file").unwrap();
+        sweep(&place, |process| process == 42);
+        for (name, stays) in names {
+            assert_eq!(place.join(name).join("a.rs.txt").exists(), stays, "{name}");
+        }
+        assert!(place.join("lokyr-quick-look-41-8").exists());
+        fs::remove_dir_all(place).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_sweep_follows_no_link() {
+        let inside = file("inside", b"");
+        let (place, kept) = (inside.folder.join("swept"), inside.folder.join("kept"));
+        for folder in [&place, &kept] {
+            fs::create_dir(folder).unwrap();
+        }
+        fs::write(kept.join("a"), "text").unwrap();
+        std::os::unix::fs::symlink(&kept, place.join("lokyr-quick-look-41-7")).unwrap();
+        sweep(&place, |_| false);
+        assert!(kept.join("a").exists() && place.join("lokyr-quick-look-41-7").exists());
+        for folder in [place, kept] {
+            fs::remove_dir_all(folder).unwrap();
         }
     }
 

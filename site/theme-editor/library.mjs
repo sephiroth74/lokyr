@@ -4,7 +4,7 @@
 // It touches no page, which `list.mjs` and `editor.mjs` show it in. What a
 // file or a link carries is read by the module alone, within a bound.
 
-import { Edited } from "./edit.mjs";
+import { Edited, extended, isSameFile, refuseItself } from "./edit.mjs";
 import { ThemeError } from "./themes.mjs";
 
 /** The most bytes of a theme's file, as the app's, and of what a part of a
@@ -27,13 +27,15 @@ class Entry {
   #theme;
   #edited;
 
-  /** The theme `name`, of its `text` at first, and of the texts of the themes
+  /** The theme `name`, of its `text` at first, of its `file`'s name without
+   * its extension, which Lokyr knows it by, and of the texts of the themes
    * that it extends, `bases`; `problems` what colors nothing in its file, and
    * `place` its group where its variant does not tell it. */
-  constructor(themes, { name, text, bases = {}, problems = [], place }) {
+  constructor(themes, { name, text, file = name, bases = {}, problems = [], place }) {
     this.#themes = themes;
     this.#place = place;
     this.name = name;
+    this.file = file;
     this.text = text;
     this.bases = bases;
     this.problems = problems;
@@ -62,7 +64,9 @@ class Entry {
 
   /** The theme being edited. */
   get edited() {
-    this.#edited ??= new Edited(this.#themes, this.text, this.bases);
+    if (!this.#edited) {
+      this.take(this.text);
+    }
     return this.#edited;
   }
 
@@ -73,7 +77,8 @@ class Entry {
 
   /** Takes `text` as what its edits left of it. */
   take(text) {
-    this.#edited = new Edited(this.#themes, this.text, this.bases, text);
+    const { bases, file } = this;
+    this.#edited = new Edited(this.#themes, this.text, { bases, now: text, file });
   }
 }
 
@@ -100,6 +105,12 @@ export class Library {
   /** The theme `name` of Lokyr's or of the collection, or `undefined`. */
   held(name) {
     return this.entries.find((entry) => !entry.isOwn && entry.name === name);
+  }
+
+  /** Whether a theme's file of the name `file`, as `fileName` gives it, takes
+   * the place of a theme of Lokyr's or of the collection. */
+  replaces(file) {
+    return this.entries.some((entry) => !entry.isOwn && isSameFile(`${entry.name}.toml`, file));
   }
 
   /** The themes of `files`, a browser's `File`s, opened, and those `refused`,
@@ -157,38 +168,46 @@ export class Library {
     return [this.#read(text, stem)];
   }
 
-  /** The reader's theme of `text`, named `name` where it gives itself none,
-   * and of `given`, the texts of themes that it may extend, by their names,
-   * before the page's own. */
-  #read(text, name = UNTITLED, given = {}) {
-    const bases = this.#basesOf(text, given);
-    const { name: own, problems } = this.#themes.resolve(text, bases);
-    return own === UNTITLED && name !== UNTITLED
-      ? this.#own({ name, text: this.#themes.name(text, name), bases, problems })
-      : this.#own({ name: own, text, bases, problems });
+  /** The reader's theme of `text`, of its `file`'s name, which names it where
+   * it gives itself no name, or `null` of none; and of `given`, the texts of
+   * themes that it may extend, by their names, before the page's own. */
+  #read(text, file, given = {}) {
+    const bases = this.#basesOf(text, given, file);
+    const { name, problems } = this.#themes.resolve(text, bases);
+    if (file === null) {
+      refuseItself(name, extended(this.#themes, text, bases));
+    }
+    return file !== null && name === UNTITLED && file !== UNTITLED
+      ? this.#own({ name: file, text: this.#themes.name(text, file), bases, problems })
+      : this.#own({ name, text, file: file ?? name, bases, problems });
   }
 
-  /** Holds a theme as the reader's, in place of one of its name that no edit
-   * changed. Throws a `ThemeError` of one that is no theme. */
+  /** Holds a theme as the reader's, in place of one of its name and of its
+   * file's that no edit changed. Throws a `ThemeError` of one that is no
+   * theme. */
   #own(theme) {
     const own = new Entry(this.#themes, { ...theme, place: "Yours" });
     own.take(own.text);
-    const stays = (entry) => !entry.isOwn || entry.name !== own.name || entry.isEdited;
+    const isSame = ({ name, file }) => name === own.name && file === own.file;
+    const stays = (entry) => !entry.isOwn || !isSame(entry) || entry.isEdited;
     this.entries = [...this.entries.filter(stays), own];
     return own;
   }
 
-  /** The texts of the themes that `text` extends, by their names, each of
-   * `given` or of the page's, the reader's first; none of the built-in ones,
-   * which the module has. */
-  #basesOf(text, given) {
+  /** The texts of the themes that `text`, of its `file`'s name if it has one,
+   * extends, by the names of their files, each of `given` or of the page's,
+   * the reader's first; none of the built-in ones, which the module has. */
+  #basesOf(text, given, file) {
     const bases = Object.create(null);
     for (
       let name = this.#themes.extended(text);
       name !== null && !(name in bases);
       name = this.#themes.extended(bases[name])
     ) {
-      const own = this.entries.findLast((entry) => entry.isOwn && entry.name === name);
+      if (file !== null) {
+        refuseItself(file, [name]);
+      }
+      const own = this.entries.findLast((entry) => entry.isOwn && entry.file === name);
       const base = Object.hasOwn(given, name) ? { text: given[name] } : (own ?? this.held(name));
       if (base === undefined) {
         throw new ThemeError({
@@ -210,12 +229,16 @@ export class Library {
   }
 
   /** The part of the address that carries `entry` as its edits left it: the
-   * name of one that the page holds, and its text where the name alone does
-   * not give it; or `null` of one too large for a link. */
+   * name of one that the page holds, or the name of the file of one's own
+   * where it is not the theme's, and its text where the name alone does not
+   * give it; or `null` of one too large for a link. */
   async link(entry) {
     const link = new URLSearchParams();
+    const { file, theme } = entry.edited;
     if (!entry.isOwn) {
       link.set("theme", entry.name);
+    } else if (file !== theme.name) {
+      link.set("file", file);
     }
     if (entry.isOwn || entry.isEdited) {
       link.set("toml", await packed(entry.edited.text));
@@ -229,9 +252,10 @@ export class Library {
   }
 
   /** The theme that `link` carries, a part of an address that `link()` made,
-   * or `null` where it carries none. Throws a `ThemeError` of one that does
-   * not read. */
-  async follow(link) {
+   * or `null` where it carries none; `known` the one that the link was made
+   * of, where this page made it. Throws a `ThemeError` of one that does not
+   * read. */
+  async follow(link, known = null) {
     const parts = new URLSearchParams(link);
     const name = parts.get("theme");
     const toml = parts.get("toml");
@@ -243,15 +267,18 @@ export class Library {
       if (!entry) {
         throw new ThemeError({ message: `this page has no theme \`${name}\`` });
       }
+      entry.take(entry.text);
       return entry;
     }
     const text = await unpacked(toml);
-    if (entry) {
-      entry.take(text);
-      return entry;
+    const taken = entry ?? (this.entries.includes(known) ? known : null);
+    if (taken) {
+      taken.take(text);
+      return taken;
     }
     const bases = parts.get("bases");
-    return this.#read(text, UNTITLED, bases === null ? {} : texts(await unpacked(bases)));
+    const given = bases === null ? {} : texts(await unpacked(bases));
+    return this.#read(text, parts.get("file"), given);
   }
 }
 
@@ -333,11 +360,12 @@ async function unpacked(data) {
   return text;
 }
 
-/** The name of the file that a theme named `name` is saved in, without what a
- * file's name cannot have or would not show. */
+/** The name of the file that a theme is saved in as `name`, without what a
+ * file's name cannot have or would not show, nor what a browser puts another
+ * character in place of. */
 export function fileName(name) {
   const safe = name
-    .replace(/[/\\:]/g, "-")
+    .replace(/[/\\:*?"<>|~]/g, "-")
     .replace(/\p{C}/gu, "")
     .replace(/^[.\s]+/, "")
     .trimEnd();

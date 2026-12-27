@@ -58,6 +58,24 @@ pub(super) struct Resolutions {
     receiver: std::sync::mpsc::Receiver<Told>,
     pub(super) pending: std::collections::BTreeMap<u64, Pending>,
     next: u64,
+    /// The number of the last target asked for the preview, while the user
+    /// waits for it: another one's answer, a late one, shows nothing.
+    previewed: Option<u64>,
+}
+
+impl Resolutions {
+    /// The user went on, or asked for another: the target that the preview
+    /// waits for would take the keyboard from what they do, and shows no
+    /// more.
+    pub(super) fn no_preview(&mut self) {
+        self.previewed = None;
+    }
+
+    /// Whether the target of `id`, of `purpose`, as it resolves, is one
+    /// that the preview waits for no more.
+    fn is_late(&self, id: u64, purpose: &Purpose) -> bool {
+        *purpose == Purpose::QuickLook && self.previewed != Some(id)
+    }
 }
 
 impl Default for Resolutions {
@@ -68,6 +86,7 @@ impl Default for Resolutions {
             receiver,
             pending: std::collections::BTreeMap::new(),
             next: 0,
+            previewed: None,
         }
     }
 }
@@ -514,6 +533,9 @@ impl<B: Backend> App<B> {
     /// question's, as neither may be by the time the answer comes.
     fn resolve_then(&mut self, platform: &mut dyn Platform, target: String, purpose: Purpose) {
         let window = self.acting.or_else(|| platform.focused_window());
+        if purpose == Purpose::QuickLook {
+            self.resolutions.no_preview();
+        }
         if !reaches_files(&target) {
             let resolved = platform
                 .resolve_target(&target)
@@ -523,6 +545,9 @@ impl<B: Backend> App<B> {
         let resolutions = &mut self.resolutions;
         let id = resolutions.next;
         resolutions.next += 1;
+        if purpose == Purpose::QuickLook {
+            resolutions.previewed = Some(id);
+        }
         resolutions
             .pending
             .insert(id, (target.clone(), purpose, window));
@@ -555,7 +580,9 @@ impl<B: Backend> App<B> {
     /// with its purpose.
     pub(super) fn take_resolved(&mut self, platform: &mut dyn Platform) {
         while let Ok((id, resolved)) = self.resolutions.receiver.try_recv() {
-            if let Some(pending) = self.resolutions.pending.remove(&id) {
+            if let Some(pending) = self.resolutions.pending.remove(&id)
+                && !self.resolutions.is_late(id, &pending.1)
+            {
                 self.target_resolved(platform, pending, resolved);
             }
         }

@@ -1375,6 +1375,7 @@ export type ThemeInfo = {
     variant: ThemeVariant,
     origin: ThemeOrigin,
     format: ThemeFormat?,
+    lacks: string?,
 }
 
 export type ThemeOrigin =

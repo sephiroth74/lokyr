@@ -53,7 +53,7 @@ test("a color left to its rule comes out of it", () => {
   edited.set("selection", "");
   assert.equal(edited.color("selection"), edited.color("field.selection"));
   for (const name of ["background", "foreground", ...PALETTE]) {
-    assert.throws(() => edited.set(name, " "), ThemeError, name);
+    assert.throws(() => edited.set(name, " "), /^ThemeError: A theme always gives this color/, name);
   }
   for (const { name, rule } of TERMINAL) {
     assert.equal(rule === undefined, name === "background" || name === "foreground", name);
@@ -88,6 +88,24 @@ test("a color picked keeps the opacity", () => {
   assert.equal(edited.value("focus.ring"), "#aabbcc80");
   edited.pick("background", "#010203");
   assert.equal(edited.value("background"), "#010203");
+  // A clear one shows, and one picked after it stays as it is.
+  edited.set("pane.gap", "transparent");
+  edited.pick("pane.gap", "#aabbcc");
+  assert.equal(edited.value("pane.gap"), "#aabbcc");
+  edited.pick("pane.gap", "#ddeeff");
+  assert.equal(edited.value("pane.gap"), "#ddeeff");
+});
+
+test("the terminal's colors are opaque, whatever their opacity, but the selection's", () => {
+  const edited = dark();
+  for (const name of ["background", "foreground", "cursor", "bright-red", "selection", "selection-text"]) {
+    edited.set(name, "#11223344");
+    assert.equal(edited.color(name), name.startsWith("selection") ? "#11223344" : "#112233", name);
+    assert.equal(edited.value(name), "#11223344");
+  }
+  // Which a color picked does not keep.
+  edited.pick("background", "#445566");
+  assert.equal(edited.value("background"), "#445566");
 });
 
 test("each color goes back as it was at first, and all of them", () => {

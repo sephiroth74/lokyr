@@ -35,12 +35,13 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Changed
 
 - Files and text that you drop on a pane go to the pane under the pointer, which takes the keyboard, rather than to the pane that has it.
+- Importing a theme that extends one that Lokyr doesn't have says which file to import too, as does the question of a theme that you open with a double click; until then the theme's card on the Themes page shows what it lacks, rather than an empty preview.
 - With `[clipboard] copy-on-select`, what an item of the context menu selects is copied too, as with Select Command Output, Select Block and Select All.
 
 ### Fixed
 
 - The prompt no longer flickers while you resize the window when it takes the shell long to draw it, as one that shows the state of a large git repository does: the prompt as it was stays until the new one comes.
-- In bash, a prompt of several lines keeps its first lines when you resize the window, rather than its last line alone. For the shells on a host, install Lokyr's integration there again.
+- In bash, a prompt of several lines keeps its first lines when you resize the window, rather than its last line alone, and a command of several lines stays whole. For the shells on a host, install Lokyr's integration there again.
 - After a program that keeps its own prompt through a resize, such as an agent, ends, the shell's prompt no longer shows twice when you resize the window.
 - The notice of a hints' pattern that doesn't read says what is wrong with it, such as `unclosed group`, rather than only that it doesn't parse.
 - A letter no longer shows hollow, the insides of its strokes empty, until Lokyr quits, as one could, very rarely, when several were drawn at once right after Lokyr started.
@@ -53,6 +54,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - With the cursor guide on, the text of the cursor's row shows in the many themes, such as Dracula, whose guide is an opaque band of the text's own color: the band shows at 25% there.
 - A URL followed by a curly or an angle quote, or by `…`, such as the one in `“see https://lokyr.dev”`, opens without the quote.
 - `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.
+- In a tab of `tmux -CC`, a new split takes the keyboard every time. Now and then, mostly while the Mac was busy, the keyboard stayed in the pane that you split.
+- New… and Duplicate… on the Themes page refuse the name of a built-in theme in another case, such as `lokyr dark`. Its file took the built-in theme's place, as your Mac's disk doesn't tell the case of a name.
 
 ### Security
 

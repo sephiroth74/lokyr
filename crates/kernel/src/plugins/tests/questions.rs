@@ -62,6 +62,7 @@ fn mine() -> host::Themes {
             variant: ThemeVariant::Dark,
             origin: ThemeOrigin::Folder,
             format: ThemeFormat::Lokyr,
+            lacks: None,
         }],
         loading: false,
     }

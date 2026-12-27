@@ -2755,9 +2755,10 @@ fn the_theme_editor_s_previews_draw_in_the_theme_shown_as_their_golden_images() 
 fn the_themes_page_s_cards_flow_narrow_and_wide_as_their_golden_images() {
     use lokyr_plugin_sdk::theme::ThemeColor;
     use lokyr_ui_core::paint::{PreviewColors, Previews};
-    // Five themes of their own backgrounds, the third the one in force;
-    // two to a row in a narrow page, four in a wide one, the last row of
-    // one card as wide as the others.
+    // Five themes of their own backgrounds, the third the one in force, the
+    // last one lacking the theme that it extends; two to a row in a narrow
+    // page, four in a wide one, the last row of one card as wide as the
+    // others.
     let themes = [
         ("Lokyr Light", false, None),
         ("Lokyr Dark", true, None),
@@ -2782,7 +2783,13 @@ fn the_themes_page_s_cards_flow_narrow_and_wide_as_their_golden_images() {
             .collect(),
         ..Previews::new()
     };
-    let names: Vec<&str> = themes.iter().map(|&(name, ..)| name).collect();
+    let names: Vec<(&str, Option<String>)> = themes
+        .iter()
+        .map(|&(name, ..)| {
+            let lacks = "Extends “Harbor at Night”, which Lokyr doesn't have";
+            (name, (name == "Moss").then(|| lacks.to_owned()))
+        })
+        .collect();
     let root = Node::container(vec![lokyr_settings::theme_cards(
         "dark",
         &names,

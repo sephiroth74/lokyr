@@ -361,6 +361,8 @@ Other options of `A`, and the right prompt:
 - **`cl=m`** for a line editor that moves across the lines of a command of several lines with the arrows; Lokyr then counts each line's end as one arrow. · Since 1.3
 - **`click_events=1`** hands Lokyr's clicks in the command line to the shell itself, in the mouse's SGR encoding, at their row on the screen; `click_events=2` counts the row from the row of the prompt's `A`, as the [click events' specification](https://sw.kovidgoyal.net/kitty/shell-integration/#notes-for-shell-developers) describes. · Since 1.3
 - **A right prompt**, such as zsh's `RPROMPT`, starts with `OSC 133 ; P ; k=r` and ends with `B`, so that its text is no part of the command line that a click counts. · Since 1.3
+- **`redraw=last`** for a shell that draws only the prompt's last line again when the window's size changes, as bash does, so that Lokyr keeps the lines above it; `redraw=0` for one that draws nothing. Without either, Lokyr expects the whole prompt. · Since 0.7
+- **A secondary prompt**, such as bash's `PS2`, starts with `OSC 133 ; P ; k=s`, so that with `redraw=last` the lines you already entered stay when the window's size changes. · not released yet
 
 ## See also
 

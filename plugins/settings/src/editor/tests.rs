@@ -257,6 +257,7 @@ fn kinds(current: &str) -> lokyr_plugin_sdk::host::Themes {
         variant,
         origin,
         format,
+        lacks: None,
     };
     let lokyr = ThemeFormat::Lokyr;
     Themes {
@@ -363,6 +364,7 @@ fn a_read_only_theme_shows_a_lock_that_duplicates_it_and_shows_its_copy() {
         variant: ThemeVariant::Dark,
         origin: lokyr_plugin_sdk::host::ThemeOrigin::Folder,
         format: lokyr_plugin_sdk::host::ThemeFormat::Lokyr,
+        lacks: None,
     });
     host.set_themes(named);
     // The tokens of the theme in force, the copy's, as the config names it.
@@ -1134,6 +1136,7 @@ fn the_lock_of_the_theme_in_force_shows_its_copy_of_its_own_values() {
         variant: ThemeVariant::Dark,
         origin: ThemeOrigin::Folder,
         format: ThemeFormat::Lokyr,
+        lacks: None,
     });
     host.set_themes(named);
     let mut tokens = theme_tokens();

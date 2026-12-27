@@ -1,9 +1,9 @@
 // The Theme Editor's page: the themes to start from and the reader's own, of
 // files and of links; the one being edited in the fields and drawn in the
-// preview; its link, which the address becomes as it is edited, so that a
-// reload loses nothing, and its file. A theme's texts go into the page as
-// text alone.
+// preview; its link, which `address.mjs` makes the page's address, and its
+// file. A theme's texts go into the page as text alone.
 
+import { Address } from "./address.mjs";
 import { make, titled, worded } from "./elements.mjs";
 import { Fields } from "./fields.mjs";
 import { fileName, Library } from "./library.mjs";
@@ -12,10 +12,6 @@ import { properties } from "./preview.mjs";
 import { open, ThemeError } from "./themes.mjs";
 
 const element = (id) => document.getElementById(id);
-
-/** How long the edits pause before the address becomes the theme's link: a
- * browser takes so many addresses a second. */
-const PAUSE = 300;
 
 /** The most problems of a file that the page tells, one a line. */
 const MOST_PROBLEMS = 5;
@@ -51,9 +47,24 @@ async function load(name, read) {
 }
 
 async function start() {
+  if (!globalThis.CompressionStream) {
+    throw new Error("the browser compresses no text, which a theme's link takes");
+  }
   tell("Loading the themes…");
   const themes = await open(await load("themes.wasm", (got) => got.arrayBuffer()));
   const library = new Library(themes);
+  const address = new Address(library);
+  // The collection's themes come after the page: what needs one waits.
+  let missing = "";
+  const collection = load("themes.json", (got) => got.json())
+    .then((texts) => {
+      library.hold(texts);
+      list.renew();
+    })
+    .catch((error) => {
+      console.error(error);
+      missing = "The themes of the collection did not load. Reload the page to try again.";
+    });
   const preview = element("editor-preview");
   const reset = element("editor-reset");
   const input = element("editor-theme");
@@ -64,21 +75,6 @@ async function start() {
     for (const [property, color] of properties(theme)) {
       preview.style.setProperty(property, color);
     }
-  };
-
-  // The address becomes the theme's link once the edits pause, the last of
-  // the links under way alone.
-  let writing;
-  let last = 0;
-  const write = async () => {
-    clearTimeout(writing);
-    const turn = ++last;
-    const link = await library.link(current);
-    const address = link === null ? null : new URL(`#${link}`, location.href).href;
-    if (turn === last) {
-      history.replaceState(null, "", address ?? location.pathname);
-    }
-    return address;
   };
 
   const fields = new Fields({
@@ -93,26 +89,30 @@ async function start() {
     on: ({ theme, isChanged }) => {
       draw(theme);
       reset.hidden = !isChanged;
-      clearTimeout(writing);
-      writing = setTimeout(write, PAUSE);
+      address.edited();
     },
   });
   const show = (entry) => {
     current = entry;
     list.show(entry);
     fields.edit(entry.edited);
-    clearTimeout(writing);
+    address.show(entry);
+  };
+  const go = (entry) => {
+    address.go(entry);
+    show(entry);
   };
   const list = new List({
     input,
-    popup: element("editor-themes"),
+    popup: element("editor-popup"),
+    room: element("editor-themes"),
+    none: element("editor-none"),
     library,
     on: {
       look: (entry) => draw((entry ?? current).theme),
       choose: (entry) => {
         answer();
-        show(entry);
-        write();
+        go(entry);
       },
     },
   });
@@ -126,10 +126,11 @@ async function start() {
 
   // The reader's files, of the button or dropped on the page.
   const take = async (files) => {
+    // A file may extend a theme of the collection.
+    await Promise.all([ready, collection]);
     const { opened, refused } = await library.open(files);
     if (opened.length) {
-      show(opened.at(-1));
-      write();
+      go(opened.at(-1));
     }
     answer(
       ...refused.flatMap(({ name, error }) => [
@@ -169,12 +170,17 @@ async function start() {
 
   element("editor-download").addEventListener("click", () => {
     const { text, theme } = current.edited;
-    const file = fileName(theme.name);
-    const address = URL.createObjectURL(new Blob([text], { type: "application/toml" }));
-    make("a", { href: address, download: file }).click();
-    setTimeout(() => URL.revokeObjectURL(address), 60_000);
-    const notes = [paragraph("Your browser saves it as ", named(file), ".")];
-    if (library.held(theme.name)) {
+    const file = fileName(current.edited.file);
+    const blob = URL.createObjectURL(new Blob([text], { type: "application/toml" }));
+    make("a", { href: blob, download: file }).click();
+    setTimeout(() => URL.revokeObjectURL(blob), 60_000);
+    address.keep(current);
+    const told = ["Your browser saves it as ", named(file), "."];
+    if (file !== `${theme.name}.toml`) {
+      told.push(" Lokyr calls a theme by its file's name.");
+    }
+    const notes = [paragraph(...told)];
+    if (library.replaces(file)) {
       notes.push(
         paragraph(
           "Lokyr has a theme of this name, and yours takes its place once installed. To keep both, give yours another name.",
@@ -187,14 +193,14 @@ async function start() {
     answer(...notes);
   });
   element("editor-copy").addEventListener("click", async () => {
-    const link = write();
+    const link = address.write();
     try {
       // A promise of the text, as some browsers copy during the press alone.
-      const text = link.then((address) => {
-        if (address === null) {
+      const text = link.then((written) => {
+        if (written === null) {
           throw new Error("the theme is too large for a link");
         }
-        return new Blob([address], { type: "text/plain" });
+        return new Blob([written], { type: "text/plain" });
       });
       await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
       answer(paragraph("Copied. The link holds the whole theme: it opens here as you left it."));
@@ -210,48 +216,55 @@ async function start() {
     }
   });
 
-  /** Shows the theme that the address carries, or the one before of none,
-   * the dark built-in one at first, as the site is. */
+  /** Shows the theme that the address carries. Of none, or of one that does
+   * not open, the theme before stays, and the address is its own again; at
+   * first it is the dark built-in one, as the site is. */
+  let last = 0;
   const follow = async () => {
+    const turn = ++last;
     let entry = null;
-    answer();
+    let why = null;
     try {
-      entry = await library.follow(location.hash.slice(1));
+      // A theme of the collection, or one that extends it.
+      if (location.hash) {
+        await collection;
+      }
+      entry = await address.follow();
     } catch (error) {
       if (!(error instanceof ThemeError)) {
         throw error;
       }
-      const why = ["The link's theme did not open. ", ...placed(error), "."];
-      answer(make("p", { class: "e-failed" }, ...why));
+      why = error;
     }
-    show(entry ?? current ?? library.entries[1]);
-    if (entry) {
-      write();
+    if (turn !== last) {
+      return;
+    }
+    answer();
+    if (why) {
+      const told = ["The link's theme did not open. ", ...placed(why), "."];
+      answer(make("p", { class: "e-failed" }, ...told));
+    }
+    const isFirst = !current;
+    if (entry || isFirst) {
+      show(entry ?? library.entries[1]);
+    }
+    if (entry || !isFirst) {
+      address.write();
+    }
+    if (isFirst) {
+      element("editor").hidden = false;
+      tell("");
     }
   };
-
-  const reached = () => {
-    element("editor").hidden = false;
-    tell("");
-  };
-  if (!location.hash) {
-    await follow();
-    reached();
-  }
-  let missing = "";
-  try {
-    library.hold(await load("themes.json", (got) => got.json()));
-    list.renew();
-  } catch (error) {
-    console.error(error);
-    missing = "The themes of the collection did not load. Reload the page to try again.";
-  }
-  if (!current) {
-    await follow();
-    reached();
-  }
-  tell(missing);
   addEventListener("hashchange", follow);
+  addEventListener("beforeunload", (event) => {
+    if (!address.isKept) {
+      event.preventDefault();
+    }
+  });
+  const ready = follow();
+  await Promise.all([ready, collection]);
+  tell(missing);
 }
 
 /** What colors nothing in the file of `entry`, a theme of the reader's. */

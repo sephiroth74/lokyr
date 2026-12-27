@@ -480,6 +480,106 @@ fn a_preview_that_comes_after_the_window_lost_the_focus_does_not_show() {
 }
 
 #[test]
+fn of_two_previews_asked_for_the_last_shows_whichever_answers_first() {
+    let (mut fake, mut app, window) = configured("", links());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.hold_targets(true);
+    for col in [22, 33] {
+        press_harder(&mut fake, &mut app, window, cell(col, 0));
+    }
+    fake.hold_targets(false);
+    resolved(&mut fake, &mut app);
+    assert_eq!(previewed(&fake), [real("/usr/bin/true")]);
+    // A page, which nothing waits for, comes before the file asked first.
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.hold_targets(true);
+    for col in [22, 3] {
+        press_harder(&mut fake, &mut app, window, cell(col, 0));
+    }
+    fake.hold_targets(false);
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    resolved(&mut fake, &mut app);
+    let page = "https://lokyr.dev/x".to_owned();
+    assert_eq!(previewed(&fake), [real("/usr/bin/true"), page]);
+}
+
+#[test]
+fn a_preview_that_comes_after_a_key_or_a_press_takes_no_keyboard() {
+    let (mut fake, mut app, window) = configured("", links());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let press = |pressed| click(pressed, cell(60, 0), Modifiers::NONE, 1);
+    let shift = key_event(KeyCode::ShiftLeft, "", SHIFT, true);
+    let mut shown = 0;
+    for (events, shows) in [
+        (vec![key()], false),
+        (vec![press(true), press(false)], false),
+        (vec![WindowEvent::Ime(Ime::Commit("è".to_owned()))], false),
+        // Neither of them goes on to something else.
+        (vec![shift], true),
+        (vec![moved(cell(50, 0), Modifiers::NONE)], true),
+    ] {
+        fake.hold_targets(true);
+        press_harder(&mut fake, &mut app, window, cell(22, 0));
+        for event in &events {
+            fake.send(&mut app, window, event.clone());
+        }
+        fake.hold_targets(false);
+        resolved(&mut fake, &mut app);
+        shown += usize::from(shows);
+        assert_eq!(fake.previewed().len(), shown, "{events:?}");
+        fake.send(&mut app, window, WindowEvent::Focused(true));
+    }
+}
+
+#[test]
+fn quick_look_s_key_held_shows_once() {
+    let (mut fake, mut app, window) = configured("", links());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    fake.send(&mut app, window, moved(cell(22, 0), Modifiers::NONE));
+    let WindowEvent::Key(down) = command_key(KeyCode::KeyY, "y") else {
+        panic!("a key");
+    };
+    let held = WindowEvent::Key(KeyEvent {
+        state: KeyState::Repeated,
+        ..down.clone()
+    });
+    // Its repeats, whose press closed the preview before.
+    fake.send(&mut app, window, held.clone());
+    resolved(&mut fake, &mut app);
+    assert!(fake.previewed().is_empty());
+    fake.send(&mut app, window, WindowEvent::Key(down));
+    fake.send(&mut app, window, held.clone());
+    resolved(&mut fake, &mut app);
+    fake.send(&mut app, window, held);
+    resolved(&mut fake, &mut app);
+    assert_eq!(previewed(&fake), [real("/etc/hosts")]);
+}
+
+#[test]
+fn the_quick_terminal_hides_as_another_app_takes_the_keyboard_it_took_back_from_a_preview() {
+    let (mut fake, mut app, _) = configured("", links());
+    toggle(&mut fake, &mut app);
+    let quick = quick_window(&fake).unwrap();
+    fake.send(&mut app, quick, WindowEvent::Focused(true));
+    run_until(&mut fake, &mut app, |_, app| shows(app, quick, "ready"));
+    press_harder(&mut fake, &mut app, quick, cell(22, 0));
+    resolved(&mut fake, &mut app);
+    fake.send(&mut app, quick, WindowEvent::Focused(false));
+    // A click in the terminal takes the keyboard back; to the preview
+    // again, the terminal stays, and to another app it hides.
+    fake.send(&mut app, quick, WindowEvent::Focused(true));
+    fake.send(&mut app, quick, WindowEvent::Focused(false));
+    assert!(shows_quick(&fake, quick));
+    // Told late, once the terminal has it once more: nothing.
+    fake.send(&mut app, quick, WindowEvent::Focused(true));
+    fake.send_app(&mut app, AppEvent::QuickLookLeft);
+    assert!(shows_quick(&fake, quick));
+    fake.send(&mut app, quick, WindowEvent::Focused(false));
+    fake.send_app(&mut app, AppEvent::QuickLookLeft);
+    assert!(!shows_quick(&fake, quick));
+}
+
+#[test]
 fn the_quick_terminal_stays_under_a_preview_and_hides_if_its_close_gives_the_focus_elsewhere() {
     let (mut fake, mut app, window) = configured("", links());
     toggle(&mut fake, &mut app);

@@ -1602,6 +1602,10 @@ fn search_page(settings: &Settings) -> String {
     )
 }
 
+/// What the Theme Editor's page loads and runs: the site's own files alone,
+/// its module among them, whatever a theme's text says.
+const THEME_EDITOR_POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
+
 /// The Theme Editor's page, of its own part, `main`: a page of the site whose
 /// scripts draw it, and whose footer links the notices of what they load.
 fn theme_editor_page(main: &str, settings: &Settings) -> String {
@@ -1625,9 +1629,12 @@ fn theme_editor_page(main: &str, settings: &Settings) -> String {
         settings,
         main.trim_end(),
         r#"<a href="licenses.txt">Licenses of the Theme Editor and its themes</a>"#,
-        r#"<link rel="stylesheet" href="editor.css">
+        &format!(
+            r#"<meta http-equiv="Content-Security-Policy" content="{THEME_EDITOR_POLICY}">
+<link rel="stylesheet" href="editor.css">
 <script type="module" src="editor.mjs"></script>
-"#,
+"#
+        ),
     )
 }
 
@@ -3430,6 +3437,13 @@ mod tests {
         assert!(editor.contains("<noscript>") && editor.contains(r#"href="../style.css""#));
         assert!(!editor.contains("noindex"));
         assert_eq!(editor.matches("<h1").count(), 1);
+        // Its policy, which takes no script nor style of the page's text.
+        assert_eq!(editor.matches("Content-Security-Policy").count(), 1);
+        for script in editor.split("<script").skip(1) {
+            let tag = script.split('>').next().unwrap();
+            assert!(tag.contains(" src=") || tag.contains("ld+json"), "{tag}");
+        }
+        assert!(!editor.contains(" style=") && !editor.contains("<style"));
         // The sitemap lists the home, the Theme Editor and every document's
         // page but the reports' appendices, each of its last commit's date;
         // the robots name it.

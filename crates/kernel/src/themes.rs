@@ -6,27 +6,17 @@
 use std::path::Path;
 
 pub use lokyr_themes::{
-    Credits, DARK, DIRECTORY, EXTENSIONS, LIGHT, MOST_THEME_BYTES, MOST_THEME_FILES, Resolved,
-    Source, TerminalColors, Theme, ThemeColor, ThemeCredits, ThemeVariant, TokenValue, copy_of,
-    directory, extended, extending, is_name, itermcolors_file, native, new_theme_of, read_file,
-    refused, removable, renamed, set_value, with_value,
+    Credits, DARK, DIRECTORY, EXTENSIONS, Error as ThemeError, LIGHT, MOST_THEME_BYTES,
+    MOST_THEME_FILES, Resolved, Source, TerminalColors, Theme, ThemeColor, ThemeCredits,
+    ThemeVariant, TokenValue, copy_of, directory, extended, extending, is_name, itermcolors_file,
+    lacking, native, new_theme_of, read_file, refused, removable, renamed, resolve, set_value,
+    with_value,
 };
 
 /// The rules of the interface's tokens, and their arithmetic.
 pub use lokyr_plugin_sdk::theme::{is_terminal_color, rules};
 
 use crate::config::Error;
-
-/// The theme of `name`, as [`lokyr_themes::resolve`] finds it, of the
-/// config's error.
-pub fn resolve(
-    name: &str,
-    directory: Option<&Path>,
-    held: Option<&Path>,
-    builtins: &[Theme],
-) -> Result<Resolved, Error> {
-    lokyr_themes::resolve(name, directory, held, builtins).map_err(Error::from)
-}
 
 /// The themes of the file at `path`, as [`lokyr_themes::themes_of`] reads
 /// them, of the config's error.

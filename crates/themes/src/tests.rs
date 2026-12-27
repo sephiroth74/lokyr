@@ -251,6 +251,59 @@ fn a_chain_that_loops_or_goes_too_deep_and_a_name_of_nothing_are_errors() {
     }
 }
 
+#[test]
+fn a_theme_that_lacks_the_one_it_extends_tells_both_at_the_name_s_place() {
+    let directory = folder(
+        "lacking",
+        &[
+            ("Over", "[theme]\nname = \"Over\"\nextends = \"Base\"\n"),
+            ("Top", "[theme]\nextends = \"Over\"\n"),
+            ("Whole", "[theme]\nextends = \"Lokyr Dark\"\n"),
+            ("Wrong", "[theme]\nextends = \"a/b\"\n"),
+        ],
+    );
+    let places = |name: &str| resolve(name, Some(&directory), None, &[builtin()]);
+    let lacks = |name: &str| lacking(name, Some(&directory), None, &[builtin()]);
+    // Told of the file that extends it, itself or through another.
+    for name in ["Over", "Top"] {
+        let error = places(name).unwrap_err();
+        assert_eq!(error.path, directory.join("Over.toml"), "{name}");
+        assert_eq!(
+            error.position,
+            Some(Position {
+                line: 3,
+                column: 11
+            })
+        );
+        assert!(
+            error
+                .message
+                .starts_with("it extends `Base`, and there is no theme `Base`"),
+            "{}",
+            error.message
+        );
+        assert_eq!(error.lacks(), Some(("Over".to_owned(), "Base")));
+        assert_eq!(lacks(name).as_deref(), Some("Base"));
+    }
+    // A name of no theme lacks none: it is itself what is missing.
+    let nowhere = places("Nowhere").unwrap_err();
+    assert_eq!(nowhere.missing.as_deref(), Some("Nowhere"));
+    assert_eq!(nowhere.lacks(), None);
+    assert_eq!(lacks("Nowhere"), None);
+    assert_eq!(lacks("Whole"), None);
+    // A name that no theme can have is no theme to add.
+    let wrong = places("Wrong").unwrap_err();
+    assert_eq!(wrong.path, directory.join("Wrong.toml"));
+    assert_eq!(wrong.position.map(|at| at.line), Some(2));
+    assert!(wrong.message.contains("no theme's name"), "{wrong}");
+    assert_eq!(wrong.lacks(), None);
+    // There since, whatever its format's file.
+    fs::write(directory.join("Base.itermcolors"), itermcolors(0.1, false)).unwrap();
+    assert_eq!(lacks("Top"), None);
+    assert!(places("Top").is_ok());
+    let _ = fs::remove_dir_all(directory);
+}
+
 /// An `.itermcolors` file of grays, of a background of `background`, and of
 /// the light and the dark appearance's backgrounds too with `pair`.
 fn itermcolors(background: f64, pair: bool) -> String {
@@ -913,14 +966,28 @@ fn a_text_of_no_file_resolves_as_its_file_would() {
     assert_eq!(named.theme.name, "Second");
     let unnamed = resolve_text(&own, "Other", &texts, &[]).unwrap();
     assert_eq!(unnamed.theme.name, "Other");
-    // A built-in theme extended, a theme of itself, one of nothing, and one
-    // past the bound.
+    // One of the name of the theme that it extends, as a copy of another
+    // file's name.
+    let copy = extending.replace("Second", "First");
+    let copied = resolve_text(&copy, "First", &texts, &[]).unwrap();
+    assert_eq!(copied.theme.name, "First");
+    assert_eq!(
+        copied.theme.terminal.cursor,
+        Some(ThemeColor::hex(0xff0000))
+    );
+    // A built-in theme extended, those extended that extend each other, one
+    // of nothing, and one past the bound.
+    let texts = |name: &str| match name {
+        "A" => Some("[theme]\n\nextends = \"B\"\n".to_owned()),
+        "B" => Some("[theme]\nextends = \"A\"\n".to_owned()),
+        _ => None,
+    };
     let of = |text: &str| resolve_text(text, "Mine", &texts, &[builtin()]);
     let dark = of("[theme]\nextends = \"Lokyr Dark\"\n").unwrap();
     assert_eq!(dark.theme.terminal, builtin().terminal);
-    let looped = of("[theme]\nname = \"Mine\"\nextends = \"Mine\"\n").unwrap_err();
+    let looped = of("[theme]\nextends = \"A\"\n").unwrap_err();
     assert!(looped.message.contains("which extends it"), "{looped}");
-    assert_eq!(looped.position.map(|at| at.line), Some(3));
+    assert_eq!(looped.path, Path::new("B.toml"));
     let nothing = of("[theme]\nextends = \"Nowhere\"\n").unwrap_err();
     assert!(
         nothing.message.contains("there is no theme `Nowhere`"),

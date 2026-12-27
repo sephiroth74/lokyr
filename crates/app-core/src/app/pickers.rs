@@ -111,6 +111,7 @@ pub(super) fn font_styles<B: Backend>(family: &str) -> Vec<String> {
 /// file's format, as their files name them, those of Lokyr's format first,
 /// of its first [`themes::MOST_THEME_FILES`] entries;
 /// none of a folder that is not there, nor of a file that is no theme's.
+/// What each one lacks is left to its caller.
 pub(super) fn themes_in(directory: &Path, origin: ThemeOrigin) -> Vec<ThemeInfo> {
     let Ok(entries) = fs::read_dir(directory) else {
         return Vec::new();
@@ -134,6 +135,7 @@ pub(super) fn themes_in(directory: &Path, origin: ThemeOrigin) -> Vec<ThemeInfo>
                 variant,
                 origin,
                 format,
+                lacks: None,
             });
         }
     }
@@ -176,6 +178,7 @@ pub(super) fn theme_list(
         variant,
         origin: ThemeOrigin::BuiltIn,
         format: ThemeFormat::Lokyr,
+        lacks: None,
     });
     let mut seen = BTreeSet::new();
     let mut list: Vec<ThemeInfo> = listed

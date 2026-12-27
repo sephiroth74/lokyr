@@ -283,6 +283,8 @@ fn a_new_name_that_cannot_be_asks_again_and_its_own_or_a_cancel_changes_nothing(
             ("Pair.itermcolors", &pair()),
         ],
     );
+    // Another name of the same file, which is another theme.
+    std::fs::hard_link(world.theme("Mine.toml"), world.theme("Twin.toml")).unwrap();
     let files = world.files();
     let mut asked = world.ask("Mine");
     let detail = asked.alert.detail.clone();
@@ -298,6 +300,9 @@ fn a_new_name_that_cannot_be_asks_again_and_its_own_or_a_cancel_changes_nothing(
         ),
         ("Held Dawn", "A theme named “Held Dawn” is there already"),
         ("Lokyr Dark", "A theme named “Lokyr Dark” is there already"),
+        // Whose file would take the place of the built-in one.
+        ("lokyr dark", "A theme named “lokyr dark” is there already"),
+        ("Twin", "A theme named “Twin” is there already"),
     ] {
         world
             .fake
@@ -346,6 +351,21 @@ fn a_name_of_another_case_alone_renames_and_what_writes_it_so_follows() {
     assert_eq!(world.files(), ["Child.toml", "Mine.toml"]);
     assert_eq!(world.config(), "[theme]\ndark = \"Mine\"\n");
     assert_eq!(world.text("Child.toml"), "[theme]\nextends = \"Mine\"\n");
+    assert_eq!(world.app.theme.dark.colors.background, rgb(0x102030));
+}
+
+#[test]
+fn an_accent_written_otherwise_is_the_same_name_to_the_disk() {
+    let mut world = World::new(
+        "accents",
+        "[theme]\ndark = \"cafe\u{301}\"\n",
+        &[("cafe\u{301}.toml", &theme("#102030"))],
+    );
+    // Of one character for the letter and its accent, as a keyboard types it.
+    let answer = world.rename("cafe\u{301}", "Caf\u{e9}");
+    assert_eq!(answer.as_deref(), Some("Caf\u{e9}"));
+    assert_eq!(world.files(), ["Caf\u{e9}.toml"]);
+    assert_eq!(world.config(), "[theme]\ndark = \"Caf\u{e9}\"\n");
     assert_eq!(world.app.theme.dark.colors.background, rgb(0x102030));
 }
 

@@ -9,23 +9,31 @@ export function property(name) {
   return `--theme-${name.replaceAll(".", "-")}`;
 }
 
+/** A `color` of the terminal's text, background, cursor or palette, which the
+ * app draws opaque whatever its opacity. */
+export const opaque = (color) => color.slice(0, 7);
+
 /** The properties of `theme`, each its name and its color, as the app draws
  * it: a color of the terminal that the theme does not give is the one that
  * takes its place, selected text reads on its selection, and the cursor
  * stands apart from what is under it. */
 export function properties(theme) {
   const { terminal, tokens } = theme;
-  const { background, foreground } = terminal;
+  const [background, foreground, cursor] = [
+    terminal.background,
+    terminal.foreground,
+    terminal.cursor ?? terminal.foreground,
+  ].map(opaque);
   const selection = terminal.selection ?? tokens["field.selection"];
   const colors = Object.entries(tokens).map(([name, color]) => [property(name), color]);
-  colors.push(...terminal.palette.map((color, at) => [`--terminal-${at}`, color]));
+  colors.push(...terminal.palette.map((color, at) => [`--terminal-${at}`, opaque(color)]));
   // The cursor's cell, on the cursor guide's row: its text takes the color
   // under the cursor.
   const guide = over(tokens["cursor.guide"], background);
   colors.push(
     ["--terminal-background", background],
     ["--terminal-foreground", foreground],
-    ["--terminal-cursor", apart(terminal.cursor ?? foreground, foreground, guide)],
+    ["--terminal-cursor", apart(cursor, foreground, guide)],
     ["--terminal-cursor-text", guide],
     ["--terminal-selection", selection],
     [

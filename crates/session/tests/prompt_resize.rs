@@ -1,5 +1,6 @@
 //! The prompts of zsh, bash and fish, of Lokyr's shell integration, through
-//! a resize: a prompt of two lines keeps both, and is there once.
+//! a resize: a prompt of two lines keeps both, and is there once, as is a
+//! command of several lines typed at it.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -104,18 +105,105 @@ fn zsh_s_prompt_of_two_lines_keeps_them_through_a_resize() {
     keeps_its_prompt(&shell("zsh", &zsh, ".zshrc", "PS1=$'top of it\\n> '\n"));
 }
 
-#[test]
-fn bash_s_prompt_of_two_lines_keeps_them_through_a_resize() {
+/// A bash of the integration, of the prompt `top of it` and `> `, in the
+/// home `name`: none where there is none.
+fn bash(name: &str) -> Option<Session> {
     // macOS's own bash, 3.2, takes no integration.
-    let Some(bash) = found(if cfg!(target_os = "macos") {
+    let bash = found(if cfg!(target_os = "macos") {
         &["/opt/homebrew/bin/bash", "/usr/local/bin/bash"]
     } else {
         &["/bin/bash", "/usr/bin/bash"]
-    }) else {
+    });
+    if bash.is_none() {
         eprintln!("no bash of 4 or later here");
+    }
+    let file = "PS1='top of it\\n> '\nPS2='+ '\n";
+    Some(shell(name, &bash?, ".bashrc", file))
+}
+
+/// Gives the terminal `cols` columns, for the shell to draw `expected`.
+fn of_columns(session: &Session, cols: u16, expected: &[&str]) {
+    let size = Size {
+        cols,
+        rows: 24,
+        ..Size::default()
+    };
+    session.resize(size).unwrap();
+    until(session, expected);
+    // Drawn by the shell, as a letter typed and deleted tells: what the
+    // resize showed until then goes.
+    session.send("#");
+    let typed = format!("{}#", expected.last().unwrap());
+    let mut with = expected.to_vec();
+    *with.last_mut().unwrap() = &typed;
+    until(session, &with);
+    session.send("\x7f");
+    until(session, expected);
+}
+
+#[test]
+fn bash_s_prompt_of_two_lines_keeps_them_through_a_resize() {
+    if let Some(session) = bash("bash") {
+        keeps_its_prompt(&session);
+    }
+}
+
+#[test]
+fn bash_s_command_of_several_lines_is_there_once_through_a_resize() {
+    let Some(session) = bash("bash-pasted") else {
         return;
     };
-    keeps_its_prompt(&shell("bash", &bash, ".bashrc", "PS1='top of it\\n> '\n"));
+    until(&session, &["top of it", ">"]);
+    // A paste, whose line breaks run nothing.
+    session
+        .send("\x1b[200~for i in 1 2 3; do echo a line that wraps $i\necho another\ndone\x1b[201~");
+    let whole = [
+        "top of it",
+        "> for i in 1 2 3; do echo a line that wraps $i",
+        "echo another",
+        "done",
+    ];
+    until(&session, &whole);
+    of_columns(
+        &session,
+        30,
+        &[
+            "top of it",
+            "> for i in 1 2 3; do echo a li",
+            "ne that wraps $i",
+            "echo another",
+            "done",
+        ],
+    );
+    of_columns(
+        &session,
+        20,
+        &[
+            "top of it",
+            "> for i in 1 2 3; do",
+            " echo a line that wr",
+            "aps $i",
+            "echo another",
+            "done",
+        ],
+    );
+    of_columns(&session, 90, &whole);
+}
+
+#[test]
+fn bash_s_lines_entered_before_the_last_stay_through_a_resize() {
+    let Some(session) = bash("bash-entered") else {
+        return;
+    };
+    until(&session, &["top of it", ">"]);
+    session.send("for i in 1 2 3; do\r");
+    until(&session, &["top of it", "> for i in 1 2 3; do", "+"]);
+    session.send("echo a line that wraps $i");
+    let first = ["top of it", "> for i in 1 2 3; do"];
+    let of = |last: &[&'static str]| [&first[..], last].concat();
+    until(&session, &of(&["+ echo a line that wraps $i"]));
+    of_columns(&session, 22, &of(&["+ echo a line that wra", "ps $i"]));
+    of_columns(&session, 90, &of(&["+ echo a line that wraps $i"]));
 }
 
 #[test]

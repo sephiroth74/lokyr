@@ -1504,17 +1504,41 @@ fn line_feeds_through_a_line_wrapped_over_the_scrollback_hold_the_terminal_no_lo
 #[test]
 fn the_triggers_queue_of_a_matcher_that_lags_stays_bounded() {
     // The matcher's thread held, as a slow one, under a flood of lines in
-    // many slices: past the queue's batches, the others go unmatched and
-    // counted, the session going on; let go, it matches what it holds.
-    let script = r"read go; i=0; while [ $i -lt 400 ]; do printf 'error: %04d\n' $i; sleep 0.002; i=$((i+1)); done; printf 'end\n'; sleep 5";
-    let session = triggered(script, 80, triggers(&["error"]));
+    // many slices, which goes on until some go unmatched: past the queue's
+    // batches, the others are counted, the session going on; let go, it
+    // matches what it holds.
+    let stop = std::env::temp_dir().join(format!("lokyr-session-flood-{}", std::process::id()));
+    let _ = std::fs::remove_file(&stop);
+    let script = format!(
+        r"read go; i=0; until [ -e '{}' ]; do printf 'error: %04d\n' $i; i=$((i+1)); done; printf 'lines:%d end\n' $i; sleep 5",
+        stop.display()
+    );
+    let session = triggered(&script, 80, triggers(&["error"]));
     session.shared.matcher_held.store(true, Ordering::Release);
     session.write(b"\r".to_vec());
-    wait_for(&session, "end", |terminal| shows(terminal, "end"));
-    assert!(session.unmatched_batches() > 0);
+    wait_for(&session, "a batch unmatched", |_| {
+        session.unmatched_batches() > 0
+    });
+    std::fs::write(&stop, "").unwrap();
+    wait_for(&session, "end", |terminal| shows(terminal, " end"));
     session.shared.matcher_held.store(false, Ordering::Release);
-    let found = matched_by(&session, "end");
-    assert!(!found.is_empty() && found.len() < 400, "{}", found.len());
+    let found = matched_by(&session, " end");
+    let _ = std::fs::remove_file(&stop);
+    let terminal = session.lock();
+    let lines: usize = (0..terminal.rows())
+        .find_map(|y| {
+            let row = terminal.row_text(y);
+            row.strip_prefix("lines:")?
+                .strip_suffix(" end")?
+                .parse()
+                .ok()
+        })
+        .unwrap();
+    assert!(
+        !found.is_empty() && found.len() < lines,
+        "{} of {lines}",
+        found.len()
+    );
 }
 
 #[test]

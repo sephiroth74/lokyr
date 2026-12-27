@@ -13,7 +13,7 @@ use lokyr_kernel::plugins;
 use lokyr_kernel::workspace::{Pane, PaneId};
 use lokyr_platform_core::{
     Ime, KeyCode, KeyEvent, KeyState, Modifiers, MouseButton, Platform, Point, ScrollDelta,
-    ScrollPhase, WindowId,
+    ScrollPhase, WindowEvent, WindowId,
 };
 use lokyr_ui_core::pane::{Preedit, rows_up};
 use lokyr_vt_core::input::{Key, KeyOptions, Keypad, MouseAction, MouseEvent, Wheel};
@@ -137,6 +137,12 @@ impl<B: Backend> App<B> {
                     if pressed {
                         self.refuses_input(platform, pane);
                     }
+                    return;
+                }
+                // A key held runs a command of what is under the pointer
+                // once: its repeats would open the same again, or bring back
+                // the preview that the key's press just closed.
+                if key.state == KeyState::Repeated && self.needs_cell(&invocation.command) {
                     return;
                 }
                 self.workspace.commanded();
@@ -1150,6 +1156,15 @@ impl<B: Backend> App<B> {
         invocation
     }
 
+    /// Whether the command `name` does something with a cell, and nothing
+    /// without one.
+    fn needs_cell(&self, name: &str) -> bool {
+        self.commands.get(name).is_some_and(|command| {
+            super::menus::of_cell(command)
+                && command.params.iter().any(|param| param.default.is_none())
+        })
+    }
+
     /// `invocation`, which a key runs in `window`, of the cell under the
     /// pointer, where its command needs one: the cell of the pane with the
     /// keyboard, or -1 of both where the pointer is over none of its rows.
@@ -1161,14 +1176,7 @@ impl<B: Backend> App<B> {
         window: WindowId,
         invocation: Invocation,
     ) -> Invocation {
-        let needs = self
-            .commands
-            .get(&invocation.command)
-            .is_some_and(|command| {
-                super::menus::of_cell(command)
-                    && command.params.iter().any(|param| param.default.is_none())
-            });
-        if !needs {
+        if !self.needs_cell(&invocation.command) {
             return invocation;
         }
         let under = || {
@@ -2255,6 +2263,20 @@ pub(super) fn replaces_selection(key: &KeyEvent, options: KeyOptions) -> bool {
             .any(|c| c.is_control() || ('\u{f700}'..='\u{f8ff}').contains(&c))
         && !(mods.left_alt && options.left_alt_is_meta)
         && !(mods.right_alt && options.right_alt_is_meta)
+}
+
+/// Whether the user goes on to something else with `event`: a key that goes
+/// down, but a modifier or a lock, a button that does, or text.
+pub(super) fn goes_on(event: &WindowEvent) -> bool {
+    match event {
+        WindowEvent::Key(key) => {
+            key.state == KeyState::Pressed
+                && keys::terminal_key(key).is_none_or(|event| !is_modifier(event.key))
+        }
+        WindowEvent::MouseButton { pressed, .. } => *pressed,
+        WindowEvent::Ime(Ime::Commit(_)) => true,
+        _ => false,
+    }
 }
 
 /// Whether `key` is a modifier or a lock, which no binding takes.

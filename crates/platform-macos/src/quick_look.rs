@@ -30,8 +30,12 @@ use objc2_foundation::{
     NSDictionary, NSInteger, NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol,
     NSPoint, NSRect, NSSize, NSString, NSURL, NSURLContentTypeKey,
 };
-use objc2_uniform_type_identifiers::UTType;
+use objc2_uniform_type_identifiers::{
+    UTType, UTTypeArchive, UTTypeAudiovisualContent, UTTypeCompositeContent, UTTypeData, UTTypePDF,
+    UTTypePropertyList, UTTypeText, UTTypeX509Certificate,
+};
 
+use crate::keys::key_event;
 use crate::open;
 use crate::shared::{Pending, Shared};
 use crate::timer;
@@ -103,8 +107,10 @@ define_class!(
         // key of the system's own menus for the panel, closes it too.
         #[unsafe(method(previewPanel:handleEvent:))]
         fn handle_event(&self, _panel: &AnyObject, event: &NSEvent) -> bool {
-            let closes = closes(event);
-            if closes {
+            let closes = is_command_y(event);
+            // Not of the repeats of the key that opened it, held a little
+            // long.
+            if closes && !event.isARepeat() {
                 self.close();
             }
             closes
@@ -120,8 +126,10 @@ define_class!(
     unsafe impl NSObjectProtocol for Preview {}
 );
 
-/// Whether `event` is Command-Y going down.
-fn closes(event: &NSEvent) -> bool {
+/// Whether `event` is Command-Y going down, or held: of the key that types
+/// `y`, or, on a layout whose letters are not Latin, of the one that types
+/// it on the US English layout, as the app's own keys are.
+fn is_command_y(event: &NSEvent) -> bool {
     if event.r#type() != NSEventType::KeyDown {
         return false;
     }
@@ -131,9 +139,11 @@ fn closes(event: &NSEvent) -> bool {
             | NSEventModifierFlags::Option
             | NSEventModifierFlags::Shift);
     held == NSEventModifierFlags::Command
-        && event
-            .charactersIgnoringModifiers()
-            .is_some_and(|text| text.to_string() == "y")
+        && key_event(event).is_some_and(|key| {
+            let typed = key.unmodified.to_lowercase();
+            typed == "y"
+                || !typed.is_empty() && !typed.is_ascii() && key.code.base_layout() == Some('y')
+        })
 }
 
 impl Preview {
@@ -146,6 +156,7 @@ impl Preview {
         if loaded.is_null() {
             return None;
         }
+        sweep();
         let class = AnyClass::get(PANEL)?;
         // SAFETY: the class's method, of a panel or none, on the main
         // thread.
@@ -198,6 +209,30 @@ impl Preview {
         timer::start_posting(ivars.shared.clone(), Instant::now(), || {
             Pending::App(AppEvent::QuickLookClosed)
         });
+    }
+
+    /// The window of `id` lost the keyboard: where it is the one that asked,
+    /// and the panel does not have it on the run loop's next turn, once
+    /// whoever takes it has it, the app learns that it went elsewhere.
+    pub(crate) fn lost_by(&self, id: WindowId) {
+        if !self.is_over(id) {
+            return;
+        }
+        let shared = self.ivars().shared.clone();
+        timer::start_running(Instant::now(), move || {
+            if let Some(shared) = shared.upgrade()
+                && let Some(preview) = shared.preview()
+                && preview.is_over(id)
+                && !preview.ivars().panel.isKeyWindow()
+            {
+                shared.post(Pending::App(AppEvent::QuickLookLeft));
+            }
+        });
+    }
+
+    /// Whether the panel shows something that the window of `id` asked for.
+    fn is_over(&self, id: WindowId) -> bool {
+        self.has_item() && self.ivars().asked.get() == Some(id)
     }
 
     /// Whether the panel has something to show, which a content view
@@ -336,35 +371,61 @@ pub(crate) fn text_of(target: &Target) -> Option<PreviewFile> {
     if std::fs::metadata(path).ok()?.st_flags() & SF_DATALESS != 0 {
         return None;
     }
-    tells_nothing(&type_of(path)?)
+    tells_nothing(&*type_of(path)?)
         .then(|| PreviewFile::of_text(path))
         .flatten()
 }
 
-/// The identifier of the type of the file at `path`, as the system has it.
-fn type_of(path: &Path) -> Option<String> {
+/// The type of the file at `path`, as the system has it: of its name alone,
+/// and of the apps there, which may take a source's extension for theirs.
+fn type_of(path: &Path) -> Option<Retained<UTType>> {
     let url = open::file_url(path)?;
     let mut value = None;
     // SAFETY: the framework's constant, whose value is a type.
     unsafe { url.getResourceValue_forKey_error(&mut value, NSURLContentTypeKey) }.ok()?;
-    let kind = value?.downcast::<UTType>().ok()?;
-    Some(kind.identifier().to_string())
+    value?.downcast::<UTType>().ok()
 }
 
-/// Whether the type of `identifier` says nothing of what a file holds, so
-/// that the panel shows an icon alone, of a text too: one that the system
-/// makes up of an extension that it does not know, as `rs` or `lock`; the
-/// one of a name without an extension, as `Dockerfile`, or of a program,
-/// as a script; and the videos' that share TypeScript's `ts` and `mts`.
-fn tells_nothing(identifier: &str) -> bool {
-    identifier.starts_with("dyn.")
-        || matches!(
-            identifier,
-            "public.data"
-                | "public.unix-executable"
-                | "public.mpeg-2-transport-stream"
-                | "public.avchd-mpeg-2-transport-stream"
+/// Whether `kind` says nothing of what a text holds, so that the panel shows
+/// an icon alone of it: one that the system makes up of an extension that it
+/// does not know, as `rs` or `lock`; the one of a name without an extension,
+/// as `Dockerfile`, or of a program, as a script; and those of files that are
+/// no text, whose extension a text has too, as TypeScript's `ts`, a video's,
+/// or `go.mod`, a sound's of an app that plays it: sounds, videos, archives,
+/// documents and what no more is told of. The panel draws a property list, a
+/// certificate and a PDF of a text's bytes too.
+fn tells_nothing(kind: &UTType) -> bool {
+    let identifier = kind.identifier().to_string();
+    if identifier.starts_with("dyn.") || identifier == "public.unix-executable" {
+        return true;
+    }
+    // SAFETY: the framework's constants, each a type.
+    let (drawn, others, data) = unsafe {
+        (
+            [
+                UTTypeText,
+                UTTypePropertyList,
+                UTTypeX509Certificate,
+                UTTypePDF,
+            ],
+            [
+                UTTypeAudiovisualContent,
+                UTTypeArchive,
+                UTTypeCompositeContent,
+            ],
+            UTTypeData,
         )
+    };
+    if drawn.iter().any(|drawn| kind.conformsToType(drawn)) {
+        return false;
+    }
+    // A type that says more than its bytes conforms to more: `public.item` is
+    // the one that every file's does.
+    let told = kind.supertypes().allObjects().to_vec().iter().any(|above| {
+        let above = above.identifier().to_string();
+        above != "public.data" && above != "public.item"
+    });
+    others.iter().any(|other| kind.conformsToType(other)) || (!told && kind.conformsToType(data))
 }
 
 pub(crate) struct TextItemIvars {
@@ -451,12 +512,40 @@ fn is_clicked() -> bool {
     })
 }
 
+/// Removes, on a thread of its own, the files that a Lokyr which ended
+/// before it could left in the temporary folder.
+fn sweep() {
+    // Of no thread, they go at another start, or as the system empties the
+    // folder.
+    let _ = std::thread::Builder::new()
+        .name("lokyr-sweep".to_owned())
+        .spawn(|| lokyr_platform_core::sweep_previews(&std::env::temp_dir(), runs));
+}
+
+/// Whether a process of `id` runs, of whatever account.
+fn runs(id: u32) -> bool {
+    let Ok(id) = libc::pid_t::try_from(id) else {
+        return false;
+    };
+    // SAFETY: the signal 0 is none: the call tells whether there is a
+    // process to send one to.
+    let there = unsafe { libc::kill(id, 0) } == 0;
+    there || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+
 /// A bookmark of the page at `url`, a file that the panel shows the page
-/// of, named as its host.
+/// of, named as its host: the host that the system finds in the URL, and
+/// the URL as the system reads it, so that the name is the one of the site
+/// that the page comes from. None of a URL without a host.
 fn bookmark_of(url: &str) -> std::io::Result<PreviewFile> {
-    PreviewFile::new(format!("{}.webloc", name_of(url)).as_ref(), |file| {
-        let page =
-            NSDictionary::from_slices(&[&*NSString::from_str("URL")], &[&*NSString::from_str(url)]);
+    let url = NSURL::URLWithString(&NSString::from_str(url));
+    let address = url.as_ref().and_then(|url| url.absoluteString());
+    let host = url.and_then(|url| url.host()).map(|host| host.to_string());
+    let (Some(address), Some(host)) = (address, host.filter(|host| !host.is_empty())) else {
+        return Err(std::io::Error::other("it names no site"));
+    };
+    PreviewFile::new(format!("{}.webloc", name_of(&host)).as_ref(), |file| {
+        let page = NSDictionary::from_slices(&[&*NSString::from_str("URL")], &[&*address]);
         // SAFETY: a dictionary of strings alone, which a property list
         // holds.
         unsafe { page.writeToURL_error(&*file_url(file)?) }
@@ -468,27 +557,22 @@ fn file_url(path: &Path) -> std::io::Result<Retained<NSURL>> {
     open::file_url(path).ok_or_else(|| std::io::Error::other("it has no path"))
 }
 
-/// The name of the bookmark of the page at `url`: its host, as a file's
-/// name can hold it.
-fn name_of(url: &str) -> String {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority.rsplit('@').next().unwrap_or_default();
-    // An IPv6 address has colons of its own, in its brackets.
-    let host = match host.rsplit_once(':') {
-        Some((host, port)) if port.bytes().all(|byte| byte.is_ascii_digit()) => host,
-        _ => host,
-    };
-    let name: String = host
+/// The name of the bookmark of a page of `host`, as a file's name can hold
+/// it: of a long one its end, which tells whose site it is.
+fn name_of(host: &str) -> String {
+    let name: Vec<char> = host
         .trim_start_matches('.')
         .chars()
         .filter(|&c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        .take(LONGEST_NAME)
         .collect();
     if name.is_empty() {
-        "Page".to_owned()
-    } else {
-        name
+        return "Page".to_owned();
+    }
+    match name.len().checked_sub(LONGEST_NAME) {
+        None | Some(0) => name.into_iter().collect(),
+        Some(past) => std::iter::once('…')
+            .chain(name.into_iter().skip(past + 1))
+            .collect(),
     }
 }
 
@@ -500,19 +584,55 @@ mod tests {
     fn a_page_is_named_as_its_host() {
         for (url, name) in [
             ("https://example.com/a/b?c#d", "example.com"),
+            ("HTTPS://example.com/", "example.com"),
             ("http://me:secret@example.com:8080/", "example.com"),
             ("https://localhost:3000", "localhost"),
             ("https://example.com?a=b", "example.com"),
             ("http://[::1]:80/", "1"),
             ("https://../../etc", "Page"),
-            ("https:///x", "Page"),
+            // Another site's name before its own, or after it.
+            ("https://example.com@other.example/", "other.example"),
+            ("https://other.example/://example.com/x", "other.example"),
+            ("https://other.example/@example.com", "other.example"),
+            ("https://other.example#@example.com/", "other.example"),
+            // A Cyrillic letter that looks as a Latin one.
+            ("https://ex\u{430}mple.com/", "xn--exmple-4nf.com"),
         ] {
-            assert_eq!(name_of(url), name, "{url}");
+            let bookmark = bookmark_of(url).unwrap();
+            let expected = format!("{name}.webloc");
+            assert_eq!(bookmark.path().file_name().unwrap(), &*expected, "{url}");
         }
-        assert_eq!(
-            name_of(&format!("https://{}/", "a".repeat(300))).len(),
-            LONGEST_NAME
-        );
+    }
+
+    #[test]
+    fn a_url_without_a_host_has_no_page() {
+        for url in [
+            "https:///x",
+            "https:/other.example/://example.com/x",
+            "https:example.com",
+            "https:",
+            "http://",
+        ] {
+            assert!(bookmark_of(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_long_host_s_name_is_its_end() {
+        let host = format!("example.com.{}.other.example", "a".repeat(300));
+        let name = name_of(&host);
+        assert_eq!(name.chars().count(), LONGEST_NAME);
+        assert!(name.starts_with("…aaa") && name.ends_with("a.other.example"));
+        let whole = "a".repeat(LONGEST_NAME);
+        assert_eq!(name_of(&whole), whole);
+    }
+
+    #[test]
+    fn this_process_runs_and_one_of_no_such_id_does_not() {
+        assert!(runs(std::process::id()));
+        // The first process, of another account.
+        assert!(runs(1));
+        assert!(!runs(u32::MAX) && !runs(99_999_999));
     }
 
     #[test]
@@ -521,7 +641,7 @@ mod tests {
         assert_eq!(bookmark.path().file_name().unwrap(), "example.com.webloc");
         let text = std::fs::read_to_string(bookmark.path()).unwrap();
         assert!(
-            text.contains("<string>https://example.com/a?b=&lt;c&gt;&amp;d</string>"),
+            text.contains("<string>https://example.com/a?b=%3Cc%3E&amp;d</string>"),
             "{text}"
         );
     }
@@ -547,14 +667,23 @@ mod tests {
             ".gitignore",
             "a.ts",
             "a.mts",
+            "a.mp3",
+            "a.zip",
+            "a.ppt",
+            "a.doc",
+            "go.mod",
         ] {
             assert_eq!(shown_of(name, b"text\n"), Some(format!("{name}.txt")));
         }
         // What the system knows shows of itself, a text too.
-        for name in ["a.txt", "a.json", "a.png"] {
+        for name in [
+            "a.txt", "a.json", "a.png", "a.plist", "a.pem", "a.pdf", "a.html", "a.rtf", "a.svg",
+            "a.stl",
+        ] {
             assert_eq!(shown_of(name, b"text\n"), None, "{name}");
         }
         assert_eq!(shown_of("video.ts", b"\x47\x40\0\x10"), None);
+        assert_eq!(shown_of("a.zip", b"PK\x03\x04\n\0\0"), None);
     }
 
     #[test]

@@ -441,7 +441,7 @@ fn an_image_as_large_as_the_memory_shows_in_cells_that_it_does_not_fill() {
     terminal.feed(&image(60, 55));
     let whole = [(0, 0, 6, 3, (0, 0, 60, 60))];
     assert_eq!(shown(&mut terminal), whole);
-    // Its own pixels count, not those that pad it.
+    // It counts the whole memory, not what pads it past that.
     assert_eq!(terminal.kept_images().1, 60 * 55 * 4);
     // Another takes its place, and one a row larger is none.
     terminal.feed(b"\x1b[H\x1b[2J");
@@ -454,6 +454,24 @@ fn an_image_as_large_as_the_memory_shows_in_cells_that_it_does_not_fill() {
     assert_eq!(cursor(&terminal), (0, 0, false));
     terminal.feed(b"\x1bc");
     assert_eq!(terminal.kept_images(), (vec![], 0));
+}
+
+#[test]
+fn many_images_of_a_row_of_pixels_count_the_cells_that_they_are_padded_to() {
+    const MEMORY: usize = 1 << 20;
+    let options = Options {
+        image_memory: MEMORY,
+        ..Options::default()
+    };
+    let mut terminal = Terminal::new(120, 60, options);
+    terminal.set_cell_size(16, 32);
+    // 1024 pixels in a row, of cells of 32 rows: 4 KiB of pixels in 128.
+    for _ in 0..50 {
+        terminal.feed(b"\x1bP7;1;q\"1;1;1024;1#0!1024@\x1b\\\r\n");
+    }
+    let held: usize = kept(&terminal).iter().map(|each| each.pixels.len()).sum();
+    assert_eq!(kept(&terminal).len(), 8);
+    assert_eq!((held, terminal.kept_images().1), (MEMORY, MEMORY));
 }
 
 #[test]
@@ -929,4 +947,54 @@ fn the_parser_stops_within_a_string_whose_repeats_draw_many_pixels() {
     whole.feed(&bytes);
     assert_eq!(kept(&terminal), kept(&whole));
     assert_eq!(kept(&terminal).len(), 1);
+}
+
+#[test]
+fn the_parser_stops_no_more_in_the_light_part_of_a_string_after_a_heavy_one() {
+    let mut bytes = b"\x1bPq\"10;1;1024;60".to_vec();
+    let from = bytes.len() - "\"10;1;1024;60".len();
+    // A kilobyte of repeats, then ten that draw nothing much.
+    bytes.extend(b"#2!1024~$".repeat(120));
+    bytes.extend(b"#3?$".repeat(2560));
+    let mut terminal = made(1 << 26);
+    let stopped = stops(&mut terminal, &bytes);
+    let last = stopped.last().copied().unwrap();
+    assert!(
+        (from + 1024..from + 3 * 1024).contains(&last),
+        "{stopped:?}"
+    );
+}
+
+#[test]
+fn a_mark_after_an_image_that_scrolled_joins_no_character_before_it() {
+    for image in [
+        &b"\x1b_Ga=T,f=32,s=1,v=1,c=2,r=2;/////w==\x1b\\"[..],
+        b"\x1bPq\"1;1;2;2#1B\x1b\\",
+    ] {
+        for after in ["\u{301}", "\x1b[3b"] {
+            // On the last row, so that the rows go up as the image takes
+            // its own, of a text that the cursor stands right after.
+            let mut terminal = made(1 << 26);
+            terminal.feed(&b"\r\n".repeat(4));
+            terminal.feed(b"typed at some length");
+            terminal.feed(image);
+            let shown = |terminal: &Terminal| -> Vec<String> {
+                (0..5)
+                    .map(|y| terminal.row_text(y).trim_end().to_owned())
+                    .collect()
+            };
+            let before = shown(&terminal);
+            assert_eq!(before[3], "typed at some length");
+            terminal.feed(after.as_bytes());
+            let now = shown(&terminal);
+            if after == "\u{301}" {
+                assert_eq!(now, before);
+            } else {
+                // The repeats start where the image left the cursor.
+                let repeated = now.concat();
+                assert!(now.contains(&before[3]), "{now:?}");
+                assert!(repeated.ends_with("hhh"), "{now:?}");
+            }
+        }
+    }
 }
