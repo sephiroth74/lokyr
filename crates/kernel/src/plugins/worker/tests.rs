@@ -109,8 +109,9 @@ fn started_of(app: &mut App, manifest: &str, plugin: Threaded) -> (Plugins, Arc<
     (plugins, wakes)
 }
 
-/// Serves the plugins' threads until no call is under way, for ten seconds
-/// at most: what the turns took, together.
+/// Serves the plugins' threads until no call is under way, for a minute at
+/// most, as a call of a million nodes on a busy machine takes many times its
+/// quarter of a second: what the turns took, together.
 fn served(plugins: &mut Plugins, app: &mut App) -> Served {
     let start = Instant::now();
     let mut all = Served::default();
@@ -122,7 +123,7 @@ fn served(plugins: &mut Plugins, app: &mut App) -> Served {
         if !plugins.waiting() {
             return all;
         }
-        assert!(start.elapsed() < Duration::from_secs(10), "a call hangs");
+        assert!(start.elapsed() < Duration::from_secs(60), "a call hangs");
         std::thread::sleep(Duration::from_millis(1));
     }
 }

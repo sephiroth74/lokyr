@@ -833,7 +833,7 @@ fn collect_while_not(workspace: &mut Workspace, done: impl Fn(&Workspace) -> boo
 
 /// A window of a shell's `script`, which reads a line before each of its
 /// steps, its pane and its tab's title.
-fn stepped(script: &str) -> (Workspace, PaneId, impl Fn(&Workspace) -> String) {
+fn stepped(script: &str) -> (Workspace, PaneId, impl Fn(&Workspace) -> String + use<>) {
     let mut workspace = Workspace::new();
     let window = workspace.open_window(pane(script));
     let id = workspace.active_pane(window).unwrap();
@@ -3913,35 +3913,38 @@ fn the_folders_that_the_shells_tell_are_the_recent_ones_the_latest_first() {
     let real =
         |folder: &std::path::Path| std::fs::canonicalize(folder).unwrap().display().to_string();
     let (one, two, told) = (real(&one), real(&two), real(&told));
-    let mut workspace = Workspace::new();
     // A remote shell's folder is no recent one; the same folder told again
     // goes first once; a folder told where the shell does not work, as a
-    // file shown may print, gives the one where it works. A shell tells its
-    // folder at each prompt, a while apart, as the terminal keeps the last
-    // of a batch.
-    workspace.open_window(pane(&format!(
-        "cd {one:?}; printf '\\033]7;file://%s\\033\\\\' {one:?}; sleep 0.2; \
-         printf '\\033]7;file://elsewhere.example/far\\033\\\\'; sleep 0.2; \
-         cd {two:?}; printf '\\033]7;file://localhost%s\\033\\\\' {two:?}; sleep 0.2; \
-         printf '\\033]7;file://%s\\033\\\\' {told:?}; sleep 0.2; \
-         cd {one:?}; printf '\\033]7;file://%s\\033\\\\' {one:?}; exec sleep 30"
-    )));
-    let start = Instant::now();
-    let mut seen: Vec<String> = Vec::new();
-    while workspace.recent_folders().first() != Some(&one) || workspace.recent_folders().len() < 2 {
-        let ids = workspace.pane_ids();
-        workspace.collect(&ids, Instant::now());
-        workspace.take_events();
-        seen.extend(workspace.recent_folders().iter().cloned());
-        assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "{:?}",
-            workspace.recent_folders()
+    // file shown may print, gives the one where it works. The terminal keeps
+    // the last folder of a batch: each step waits for the one before it to
+    // be collected, as its title tells.
+    let (mut workspace, id, title) = stepped(&format!(
+        "tell() {{ printf '\\033]7;file://%s%s\\033\\\\\\033]2;step %s\\007' \"$1\" \"$2\" \"$3\"; read a; }}; \
+         cd {one:?}; tell '' {one:?} 1; \
+         tell elsewhere.example /far 2; \
+         cd {two:?}; tell localhost {two:?} 3; \
+         tell '' {told:?} 4; \
+         cd {one:?}; tell '' {one:?} 5"
+    ));
+    for (step, recent) in [
+        vec![&one],
+        vec![&one],
+        vec![&two, &one],
+        vec![&two, &one],
+        vec![&one, &two],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let step = format!("step {}", step + 1);
+        collect_while_not(&mut workspace, |workspace| title(workspace) == step);
+        assert_eq!(
+            workspace.recent_folders().iter().collect::<Vec<_>>(),
+            recent,
+            "{step}"
         );
-        std::thread::sleep(Duration::from_millis(10));
+        workspace.pane(id).unwrap().send_text("\n");
     }
-    assert_eq!(workspace.recent_folders(), [one.clone(), two.clone()]);
-    assert!(!seen.contains(&told), "{seen:?}");
     let _ = std::fs::remove_dir_all(&base);
     // Those of a run before come after this run's, each once, 50 at most.
     let before: Vec<String> = (0..60).map(|n| format!("/kept/{n}")).collect();
