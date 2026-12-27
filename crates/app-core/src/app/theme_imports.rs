@@ -3,8 +3,9 @@
 //! the command, of `.itermcolors` and `.toml` files, several chosen at
 //! once; each that holds themes copied into the themes' folder as it is,
 //! never converted, one question for those of a name there already,
-//! Replace or Skip; then one alert of the themes imported and of the files
-//! that were not, as those that hold none.
+//! Replace or Skip; then one alert of the themes imported, of those that
+//! cannot be used yet, as one that extends a theme which is not there, and
+//! of the files that were not, as those that hold none.
 
 use std::fs;
 use std::path::PathBuf;
@@ -13,6 +14,7 @@ use std::time::Instant;
 use lokyr_kernel::l10n::Arg;
 use lokyr_kernel::themes;
 use lokyr_platform_core::{Alert, AlertStyle, Platform};
+use lokyr_ui_core::theme as ui_theme;
 
 use super::App;
 use super::installs::{same_file, shown_path};
@@ -181,7 +183,7 @@ impl<B: Backend> App<B> {
         if copied == 0 && failed.is_empty() {
             return;
         }
-        let (style, message, mut detail) = if copied == 0 {
+        let (mut style, message, mut detail) = if copied == 0 {
             let message = self.texts.text_with(
                 "import-themes-failed",
                 &[("count", Arg::Number(failed.len() as i64))],
@@ -210,6 +212,14 @@ impl<B: Backend> App<B> {
             };
             (style, message, detail)
         };
+        // The themes that cannot be used yet, each of why, as of one that
+        // extends another which is not there.
+        let unusable = self.unusable(&imported);
+        if !unusable.is_empty() {
+            style = AlertStyle::Warning;
+            detail.push_str("\n\n");
+            detail.push_str(&unusable.join("\n"));
+        }
         // The files not imported, each of why, under the themes imported.
         if !failed.is_empty() {
             if !detail.is_empty() {
@@ -229,5 +239,42 @@ impl<B: Backend> App<B> {
         };
         let window = self.acting.or_else(|| platform.focused_window());
         self.show_alert(platform, window, &alert);
+    }
+
+    /// Why each theme of `names`, as the themes' folder has them now,
+    /// cannot be used, once each: the theme that it extends is not there,
+    /// or its file's error.
+    fn unusable(&self, names: &[&str]) -> Vec<String> {
+        let places = self.theme_places();
+        let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
+        let mut told: Vec<String> = Vec::new();
+        for name in names {
+            let Err(error) = places.resolve(name, &builtins) else {
+                continue;
+            };
+            let why = match error.lacks() {
+                Some((by, base)) => self.lacks_text(&by, base),
+                None => self.texts.text_with(
+                    "theme-unusable",
+                    &[
+                        ("name", Arg::Text(name)),
+                        ("error", Arg::Text(&error.message)),
+                    ],
+                ),
+            };
+            if !told.contains(&why) {
+                told.push(why);
+            }
+        }
+        told
+    }
+
+    /// The text of the theme `name` that extends `base`, which is not
+    /// there.
+    pub(super) fn lacks_text(&self, name: &str, base: &str) -> String {
+        self.texts.text_with(
+            "theme-lacks",
+            &[("name", Arg::Text(name)), ("base", Arg::Text(base))],
+        )
     }
 }

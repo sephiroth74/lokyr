@@ -5048,13 +5048,19 @@ fn themes_tree(
                 Some(Data::Text(name)) => Some(name.clone()),
                 _ => None,
             });
-        let names: Vec<&str> = themes
+        let names: Vec<(&str, Option<String>)> = themes
             .iter()
             .flat_map(|themes| &themes.themes)
             .filter(|theme| {
                 theme.variant == variant && (filter.is_empty() || holds(filter, &[&theme.name]))
             })
-            .map(|theme| theme.name.as_str())
+            .map(|theme| {
+                let lacks = theme
+                    .lacks
+                    .as_ref()
+                    .map(|base| message(cx, "themes-lacks", &[("name", base.clone())]));
+                (theme.name.as_str(), lacks)
+            })
             .collect();
         if names.is_empty() && !filter.is_empty() {
             children.push(empty(
@@ -5149,18 +5155,18 @@ fn side_row(cx: &mut Cx<'_>, (word, title, icon): (&str, &str, &str), selected: 
     })
 }
 
-/// The card of the theme `name` of the appearance `variant`, `light` or
-/// `dark`: its preview and its name, of the accent's border where it is
-/// `chosen`, as `[theme]` names it.
-/// The cards of the themes `names` of the appearance `variant`, the one
-/// that `[theme]` names, `chosen`, marked: as many to a row as the page's
+/// The cards of the themes `names` of the appearance `variant`, each with
+/// what it lacks, in words, where it cannot be used, the one that
+/// `[theme]` names, `chosen`, marked: as many to a row as the page's
 /// width takes, of [`CARD_LEAST`] at least, each as wide as the others, a
 /// short last row's too.
-pub fn theme_cards(variant: &str, names: &[&str], chosen: Option<&str>) -> Node {
+pub fn theme_cards(variant: &str, names: &[(&str, Option<String>)], chosen: Option<&str>) -> Node {
     Node::container(
         names
             .iter()
-            .map(|&name| theme_card(variant, name, chosen == Some(name)))
+            .map(|(name, lacks)| {
+                theme_card(variant, (name, lacks.as_deref()), chosen == Some(name))
+            })
             .collect(),
     )
     .key(format!("{THEME_CARDS}{variant}").as_str())
@@ -5173,7 +5179,10 @@ pub fn theme_cards(variant: &str, names: &[&str], chosen: Option<&str>) -> Node 
     })
 }
 
-fn theme_card(variant: &str, name: &str, chosen: bool) -> Node {
+/// The card of the theme `name` of the appearance `variant`, `light` or
+/// `dark`: its preview, or what it `lacks` in its place, and its name, of
+/// the accent's border where it is `chosen`, as `[theme]` names it.
+fn theme_card(variant: &str, (name, lacks): (&str, Option<&str>), chosen: bool) -> Node {
     let border = if chosen {
         Border {
             color: Token::from("accent"),
@@ -5185,12 +5194,16 @@ fn theme_card(variant: &str, name: &str, chosen: bool) -> Node {
             width: 1.0,
         }
     };
-    Node::container(vec![
-        Node::theme_preview(name).layout(Layout {
+    let preview = match lacks {
+        Some(lacks) => theme_lacks(lacks),
+        None => Node::theme_preview(name).layout(Layout {
             width: Length::Fraction(1.0),
             height: Length::Points(PREVIEW_HEIGHT),
             ..Layout::default()
         }),
+    };
+    Node::container(vec![
+        preview,
         Node::text(name).style(small()).layout(Layout {
             lines: Some(1),
             ..Layout::default()
@@ -5212,6 +5225,33 @@ fn theme_card(variant: &str, name: &str, chosen: bool) -> Node {
             background: Some(Token::from("button.hover.bg")),
             ..Hover::default()
         }),
+        ..Style::default()
+    })
+}
+
+/// What shows in the place of the preview of a theme that cannot be used:
+/// a warning's icon over `lacks`, what the theme lacks.
+fn theme_lacks(lacks: &str) -> Node {
+    Node::container(vec![
+        Node::icon(Tone::Warning.icon()).style(Style {
+            color: Some(Tone::Warning.tokens().1.into()),
+            ..Style::default()
+        }),
+        Node::text(lacks).style(small()).layout(wrapped()),
+    ])
+    .layout(Layout {
+        direction: Direction::Column,
+        gap: 6.0,
+        justify: Justify::Center,
+        align: Align::Start,
+        width: Length::Fraction(1.0),
+        height: Length::Points(PREVIEW_HEIGHT),
+        padding: Edges::all(8.0),
+        ..Layout::default()
+    })
+    .style(Style {
+        background: Some(Token::from("field.bg")),
+        radius: 6.0,
         ..Style::default()
     })
 }

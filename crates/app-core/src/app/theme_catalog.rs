@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use lokyr_kernel::config;
-use lokyr_kernel::plugins::host::{ThemeInfo, ThemeOrigin};
+use lokyr_kernel::plugins::host::{ThemeFormat, ThemeInfo, ThemeOrigin};
 use lokyr_kernel::themes::rules::PALETTE;
 use lokyr_kernel::themes::{self, TerminalColors, Theme};
 use lokyr_platform_core::Waker;
@@ -39,9 +39,41 @@ impl Places {
         &self,
         name: &str,
         builtins: &[Theme],
-    ) -> Result<themes::Resolved, config::Error> {
+    ) -> Result<themes::Resolved, themes::ThemeError> {
         themes::resolve(name, self.folder.as_deref(), self.held.as_deref(), builtins)
     }
+
+    /// The theme that the one of `name` lacks, as [`themes::lacking`] finds
+    /// it of these places and of `builtins`.
+    fn lacking(&self, name: &str, builtins: &[Theme]) -> Option<String> {
+        themes::lacking(name, self.folder.as_deref(), self.held.as_deref(), builtins)
+    }
+}
+
+/// The files of the themes' folder `directory` whose change may have the
+/// theme `name`, which `error` refused, resolve: those of its name and of
+/// the theme that it lacks, there or not, of either format, and the one of
+/// the error; none of a name that names no file of the folder.
+pub(crate) fn fixing(
+    directory: Option<&std::path::Path>,
+    name: &str,
+    error: &themes::ThemeError,
+) -> Vec<PathBuf> {
+    let Some(directory) = directory.filter(|_| themes::is_name(name)) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = [Some(name), error.missing.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|name| themes::is_name(name))
+        .flat_map(|name| {
+            themes::EXTENSIONS.map(|extension| directory.join(format!("{name}.{extension}")))
+        })
+        .collect();
+    if error.path.starts_with(directory) {
+        files.push(error.path.clone());
+    }
+    files
 }
 
 /// The themes' colors shown before they are written, as the color panel
@@ -400,6 +432,7 @@ impl ThemeCatalog {
 /// [`PART`] themes at a time, each part sent into `parts` and the main
 /// thread woken of `waker`; it ends as the app no longer takes them.
 fn read(places: &Places, parts: &mpsc::Sender<Part>, waker: &Waker) {
+    let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
     let mut listed: Vec<ThemeInfo> = Vec::new();
     let sources = [
         (places.folder.as_deref(), ThemeOrigin::Folder),
@@ -414,11 +447,16 @@ fn read(places: &Places, parts: &mpsc::Sender<Part>, waker: &Waker) {
             }
         }
     }
+    // The held ones lack none.
+    for theme in &mut listed {
+        if theme.origin == ThemeOrigin::Folder && theme.format == ThemeFormat::Lokyr {
+            theme.lacks = places.lacking(&theme.name, &builtins);
+        }
+    }
     if parts.send(Part::Listed(listed.clone())).is_err() {
         return;
     }
     waker.wake();
-    let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
     for chunk in listed.chunks(PART) {
         let colors = chunk
             .iter()

@@ -3198,6 +3198,7 @@ fn many_themes() -> lokyr_plugin_sdk::host::Themes {
         variant,
         origin,
         format,
+        lacks: None,
     };
     let lokyr = ThemeFormat::Lokyr;
     lokyr_plugin_sdk::host::Themes {
@@ -3318,6 +3319,35 @@ fn the_themes_page_shows_the_themes_of_an_appearance_of_its_sidebar_the_one_in_f
         border(&tree, "theme:light:Lokyr Light").as_deref(),
         Some("accent")
     );
+}
+
+#[test]
+fn a_theme_that_lacks_another_says_so_on_its_card_in_place_of_its_preview() {
+    let (mut host, mut plugin) = host();
+    let mut themes = many_themes();
+    let night = themes
+        .themes
+        .iter_mut()
+        .find(|theme| theme.name == "Night")
+        .unwrap();
+    night.lacks = Some("Harbor".to_owned());
+    host.set_themes(themes);
+    host.set_message(
+        "themes-lacks",
+        &[("name", Data::Text("Harbor".to_owned()))],
+        Some("It extends Harbor"),
+    );
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    let card = find_node(&tree, "theme:dark:Night").expect("Night's card");
+    let shown = snapshot(card);
+    assert!(shown.contains("It extends Harbor"), "{shown}");
+    assert!(!shown.contains("theme-preview"), "{shown}");
+    assert_eq!(card.label.as_deref(), Some("Night"));
+    // The others of their previews.
+    let other = find_node(&tree, "theme:dark:Dracula").unwrap();
+    assert!(matches!(&other.children[0].kind, Kind::ThemePreview(name) if name == "Dracula"));
 }
 
 #[test]

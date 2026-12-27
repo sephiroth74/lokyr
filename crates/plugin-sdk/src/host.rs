@@ -1777,6 +1777,11 @@ pub struct ThemeInfo {
     /// The format of its file, Lokyr's of one of no file.
     #[serde(default)]
     pub format: ThemeFormat,
+    /// The theme that it extends, or that one of those extends, by its
+    /// name, where the app has none of that name: until it does, this one
+    /// cannot be used, nor its preview drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lacks: Option<String>,
 }
 
 impl ThemeInfo {

@@ -38,6 +38,7 @@ pub fn set_value(
         path: path.to_owned(),
         position: None,
         message,
+        missing: None,
     };
     if value.is_none() {
         removable(text, path, name)?;
@@ -170,6 +171,7 @@ fn theme_key(text: &str, path: &Path, key: &str, value: &str) -> Result<String, 
         path: path.to_owned(),
         position: None,
         message,
+        missing: None,
     };
     let mut document: DocumentMut = text
         .parse()
@@ -198,6 +200,7 @@ pub fn removable(text: &str, path: &Path, name: &str) -> Result<(), Error> {
         path: path.to_owned(),
         position: None,
         message,
+        missing: None,
     };
     if rules::PALETTE.contains(&name) {
         return Err(error(format!(

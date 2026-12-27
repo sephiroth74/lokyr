@@ -374,6 +374,11 @@ theme-install-failed = The theme cannot be installed.
 theme-install-no-folder = Lokyr has no config folder to hold its themes.
 theme-install-not-copied = It cannot be copied into { $folder }: { $error }
 
+# A theme's file imported, or about to be, that cannot be used yet: the theme
+# { $name } extends { $base }, which is not there; or the error of its file.
+theme-lacks = “{ $name }” extends the theme “{ $base }”, which Lokyr doesn't have: import that theme's file too, as “{ $name }” can't be used without it.
+theme-unusable = “{ $name }” can't be used: { $error }
+
 # The question of a new theme's name, made of the theme { $name }: the
 # field's first name, the buttons, and why a name given cannot be one.
 new-theme-message = New theme of “{ $name }”

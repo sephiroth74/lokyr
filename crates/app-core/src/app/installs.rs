@@ -12,6 +12,7 @@ use lokyr_kernel::config::{self, AppearanceMode};
 use lokyr_kernel::l10n::Arg;
 use lokyr_kernel::themes::{self, ThemeVariant};
 use lokyr_platform_core::{Alert, AlertStyle, Appearance, Platform};
+use lokyr_ui_core::theme as ui_theme;
 
 use super::App;
 use crate::drawing::Backend;
@@ -85,6 +86,12 @@ impl<B: Backend> App<B> {
             detail.push(' ');
             detail.push_str(&self.texts.text("theme-install-replace"));
         }
+        // One that extends a theme which is not there: it cannot be used
+        // until that one is.
+        if let Some(lacks) = self.lacks_of(&source, names.first().copied()) {
+            detail.push('\n');
+            detail.push_str(&lacks);
+        }
         // A theme of one appearance, which is not the one in force: using
         // it changes nothing that shows, unless the app switches to its
         // appearance, as the question offers.
@@ -133,6 +140,20 @@ impl<B: Backend> App<B> {
                 switch,
             },
         );
+    }
+
+    /// What tells that the theme `name` of the file at `source`, not in
+    /// the themes' folder yet, extends one that is not there, itself or
+    /// through another; none of one that lacks none.
+    fn lacks_of(&self, source: &Path, name: Option<&str>) -> Option<String> {
+        let text = String::from_utf8(themes::read_file(source).ok()?).ok()?;
+        let base = themes::extended(&text, source)?;
+        let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
+        let error = self.theme_places().resolve(&base, &builtins).err()?;
+        Some(match error.lacks() {
+            Some((by, further)) => self.lacks_text(&by, further),
+            None => self.lacks_text(name?, error.missing.as_deref()?),
+        })
     }
 
     /// The answer to the question of `ask`: its `button`, from the first,

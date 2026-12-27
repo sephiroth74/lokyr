@@ -35,6 +35,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Changed
 
 - Files and text that you drop on a pane go to the pane under the pointer, which takes the keyboard, rather than to the pane that has it.
+- Importing a theme that extends one that Lokyr doesn't have says which file to import too, as does the question of a theme that you open with a double click; until then the theme's card on the Themes page shows what it lacks, rather than an empty preview.
 - With `[clipboard] copy-on-select`, what an item of the context menu selects is copied too, as with Select Command Output, Select Block and Select All.
 
 ### Fixed

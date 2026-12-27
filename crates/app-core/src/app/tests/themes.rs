@@ -1001,6 +1001,124 @@ fn a_new_theme_of_an_existing_one_is_written_whole_named_for_its_variant_and_ope
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// A theme's file of the background `#0b1b75` alone, extending `base`.
+fn extending(base: &str) -> String {
+    format!("[theme]\nextends = \"{base}\"\n\n[terminal]\nbackground = \"#0b1b75\"\n")
+}
+
+#[test]
+fn a_theme_imported_without_the_one_it_extends_says_which_file_to_import_too() {
+    let (mut fake, mut app, directory) = with_themes("lacking", "", &[]);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let import = |fake: &mut Fake, app: &mut App, files: &[(&str, &str)]| {
+        fake.send_app(app, AppEvent::Command(IMPORT_THEMES.to_owned()));
+        let paths = files
+            .iter()
+            .map(|(name, text)| downloaded(&directory, name, text))
+            .collect();
+        fake.choose(app, paths);
+        fake.alerts().last().cloned().unwrap().alert
+    };
+    let lacks = |app: &App, name: &str, base: &str| {
+        app.texts.text_with(
+            "theme-lacks",
+            &[("name", Arg::Text(name)), ("base", Arg::Text(base))],
+        )
+    };
+    // Imported still, as the other may come later, and told, once, of the
+    // theme that extends the one that is not there.
+    let told = import(
+        &mut fake,
+        &mut app,
+        &[
+            ("Over.toml", &extending("Base")),
+            ("Top.toml", &extending("Over")),
+        ],
+    );
+    assert_eq!(told.message, "2 themes imported");
+    assert_eq!(told.style, AlertStyle::Warning);
+    let over = lacks(&app, "Over", "Base");
+    assert!(told.detail.ends_with(&format!("\n\n{over}")), "{told:?}");
+    assert_eq!(told.detail.matches(&over).count(), 1, "{told:?}");
+    assert!(directory.join("themes/Over.toml").is_file());
+    // Used, it tells itself at its place, and both formats of the one that
+    // it lacks are watched.
+    let config = directory.join("config.toml");
+    std::fs::write(&config, "[theme]\ndark = \"Over\"\n").unwrap();
+    app.apply(&mut fake, Config::read(&config).unwrap());
+    let shown = app.diagnostics.shown_diagnostic().cloned().unwrap();
+    assert!(
+        shown
+            .text
+            .contains("Over.toml:2:11: it extends `Base`, and there is no theme `Base`"),
+        "{}",
+        shown.text
+    );
+    for file in ["Base.toml", "Base.itermcolors", "Over.toml"] {
+        let file = directory.join("themes").join(file);
+        assert!(
+            app.theme_files.paths.contains(&file),
+            "{:?}",
+            app.theme_files.paths
+        );
+    }
+    // The other imported: nothing more to tell, and the theme in use shows.
+    let told = import(&mut fake, &mut app, &[("Base.toml", &theme("#101012"))]);
+    assert_eq!(told.style, AlertStyle::Informational, "{told:?}");
+    assert!(!told.detail.contains("\n\n"), "{told:?}");
+    assert_eq!(app.diagnostics.shown_diagnostic(), None);
+    assert_eq!(app.theme.dark.colors.background, rgb(0x0b1b75));
+    // Both at once, in either order, lack nothing.
+    let told = import(
+        &mut fake,
+        &mut app,
+        &[
+            ("Upper.toml", &extending("Lower")),
+            ("Lower.toml", &extending("Lokyr Dark")),
+        ],
+    );
+    assert_eq!(told.style, AlertStyle::Informational, "{told:?}");
+    // One of another fault tells its own.
+    let told = import(
+        &mut fake,
+        &mut app,
+        &[("Bare.toml", "[theme]\nname = \"Bare\"\n")],
+    );
+    assert_eq!(told.style, AlertStyle::Warning, "{told:?}");
+    assert!(
+        told.detail.contains("\n\n“Bare” can't be used: "),
+        "{told:?}"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_theme_opened_without_the_one_it_extends_says_so_in_its_question() {
+    let (mut fake, mut app, directory) =
+        with_themes("lacking-opened", "", &[("Middle", &extending("Deep"))]);
+    let lacks = |app: &App, name: &str, base: &str| {
+        app.texts.text_with(
+            "theme-lacks",
+            &[("name", Arg::Text(name)), ("base", Arg::Text(base))],
+        )
+    };
+    let mut asked = |app: &mut App, name: &str, base: &str| {
+        let path = downloaded(&directory, name, &extending(base));
+        fake.send_app(app, AppEvent::OpenFiles(vec![path]));
+        fake.alerts().last().cloned().unwrap().alert.detail
+    };
+    // The one that it extends is not there, or extends one that is not.
+    let detail = asked(&mut app, "Over.toml", "Base");
+    assert!(detail.contains(&lacks(&app, "Over", "Base")), "{detail}");
+    let detail = asked(&mut app, "Upper.toml", "Middle");
+    assert!(detail.contains(&lacks(&app, "Middle", "Deep")), "{detail}");
+    // There, nothing told.
+    let detail = asked(&mut app, "Fine.toml", "Lokyr Dark");
+    assert!(!detail.contains("extends"), "{detail}");
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 #[test]
 fn themes_imported_of_the_open_panel_are_copied_one_question_for_those_there() {
     let paper_text = theme("#ffffff");
@@ -1144,6 +1262,38 @@ fn open_themes_folder_tells_why_it_opens_nothing() {
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].0, message);
     assert!(fake.opened().is_empty());
+}
+
+#[test]
+fn the_themes_list_tells_what_a_theme_lacks_until_its_file_comes() {
+    let (mut fake, mut app, directory) =
+        with_themes("catalog-lacking", "", &[("Over", &extending("Base"))]);
+    let lacks = |fake: &mut Fake, app: &mut App| {
+        let places = app.theme_places();
+        let mut catalog = app.theme_catalog.borrow_mut();
+        let now = std::time::Instant::now();
+        if catalog.listed.is_none() {
+            catalog.refresh(places, app.waker.as_ref(), now);
+        } else {
+            catalog.renew(places, app.waker.as_ref(), now);
+        }
+        drop(catalog);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !app.theme_catalog.borrow().finished() && std::time::Instant::now() < deadline {
+            app.take_themes(fake);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let listed = app.theme_catalog.borrow().listed.clone().unwrap();
+        listed
+            .into_iter()
+            .map(|theme| (theme.name, theme.lacks))
+            .collect::<BTreeMap<_, _>>()
+    };
+    assert_eq!(lacks(&mut fake, &mut app)["Over"].as_deref(), Some("Base"));
+    write(&directory, "Base", &theme("#101012"));
+    let since = lacks(&mut fake, &mut app);
+    assert_eq!((&since["Over"], &since["Base"]), (&None, &None));
+    let _ = std::fs::remove_dir_all(directory);
 }
 
 #[test]

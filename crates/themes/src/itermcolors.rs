@@ -85,6 +85,7 @@ pub fn read(bytes: &[u8], name: &str, path: &Path) -> Result<Vec<Theme>, Error> 
         path: path.to_owned(),
         position: None,
         message,
+        missing: None,
     };
     within_bounds(bytes)
         .map_err(|reason| error(format!("it is no property list of colors: {reason}")))?;

@@ -78,7 +78,7 @@ To start from Lokyr's own values, **New…** on the settings window's Themes pag
 ## Installing and choosing a theme
 
 - **Install** a theme by putting its file in the themes folder; or drop the file on Lokyr's icon in the Dock, or open an `.itermcolors` file with Lokyr, and Lokyr asks whether to install it: **Install** copies it into the folder, **Install and Use** names it in your config for its appearance too, and a checkbox switches Lokyr to that appearance where the theme is of the other one.
-- **Import** themes with View › Import Themes…, or Import… on the settings window's Themes page: the open panel takes several `.itermcolors` and `.toml` files at once, which Lokyr copies into the themes folder as they are, asking once whether to replace those of a name there already.
+- **Import** themes with View › Import Themes…, or Import… on the settings window's Themes page: the open panel takes several `.itermcolors` and `.toml` files at once, which Lokyr copies into the themes folder as they are, asking once whether to replace those of a name there already. It says which theme's file to import too where one extends a theme that Lokyr doesn't have · not released yet.
 - **Choose** a theme with View › Choose Theme…, which lists the themes of the appearance in force and shows each as you move to it: Return keeps it, in your config, and Escape goes back.
 - **Find** a theme on the settings window's Themes page by typing part of its name in the search field at the top, such as `solar`: the page shows the cards of the names that hold every word you type, whatever their case, of the appearance that it shows. The clear button or Escape shows them all again · Since 1.8.1.
 - **Rename** a theme of yours with Rename… in the context menu of its card, on the settings window's Themes page · not released yet: Lokyr renames its file and the name in it, and writes the new name in your config and in your themes that extend it. If you rename the file yourself in the Finder instead, change the name in those places too.
@@ -299,6 +299,8 @@ background = "#0b0e13"
 ```
 
 A theme that extends another takes all of its colors and gives its own over them: the smallest change of a theme that you like is a file of `extends` and the colors that you change. A theme extends eight others at most, one after another, and none of its chain twice.
+
+Whoever you give your theme to needs the one that it extends too, unless it is one of Lokyr's own or of the collection's: as they import the file, Lokyr says which theme it lacks · not released yet. The theme can be used once they import that one's file.
 
 ## How Lokyr reads `.itermcolors`
 
