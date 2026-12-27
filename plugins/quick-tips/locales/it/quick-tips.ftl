@@ -98,6 +98,7 @@ tip-settings-window = Lokyr › Apri la finestra delle impostazioni mostra ogni 
 tip-settings-keys = Nella pagina Tasti della finestra delle impostazioni, scrivi nel filtro per trovare una scorciatoia, fai clic sui suoi tasti e premi quelli nuovi, o Aggiungi una scorciatoia tua: ci sono tutte quelle predefinite, e Ripristina ne rimette una.
 tip-settings-themes = La pagina Temi della finestra delle impostazioni mostra ogni tema con un'anteprima dei suoi colori: un clic lo usa.
 tip-theme-editor = Editor, nella pagina Temi della finestra delle impostazioni, mostra ogni colore di un tema e da dove viene, e modifica i tuoi: fai clic sulla riga di un colore per scriverne il valore, o sul suo campione per sceglierlo nel pannello dei colori. Modifica, nel menu contestuale della scheda di un tema, mostra quel tema lì.
+tip-theme-editor-online = Crea un tema nel browser su lokyr.dev/theme-editor: parti da uno qualsiasi dei temi di Lokyr, cambiane i colori, poi scaricalo e scegli Vista › Importa temi….
 tip-settings-search = Nella finestra delle impostazioni, scrivi nel campo di ricerca in cima alla barra laterale per trovare un'impostazione per nome, per cosa fa o per i tasti di una scorciatoia.
 tip-settings-plugin-on = Attiva o disattiva un plugin incluso, come Blocks, con l'interruttore Attivo in cima alla sua sezione nelle Impostazioni.
 tip-plugins = Lokyr › Plugin… elenca ogni plugin, il suo stato e cosa può fare, lo disattiva, lo aggiorna o lo rimuove, e installa quelli del registro.

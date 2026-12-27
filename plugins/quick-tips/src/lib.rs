@@ -138,7 +138,7 @@ struct Curated {
 
 /// The curated tips, the most useful first: a new action, feature or
 /// shortcut of the app adds its own, its message in every catalog.
-const CURATED: [Curated; 93] = [
+const CURATED: [Curated; 94] = [
     command("palette", "tip-palette", PALETTE, Arg::None),
     plain("agents", "tip-agents"),
     plain("agent-status", "tip-agent-status"),
@@ -330,6 +330,7 @@ const CURATED: [Curated; 93] = [
     plain("settings-keys", "tip-settings-keys"),
     plain("settings-themes", "tip-settings-themes"),
     plain("theme-editor", "tip-theme-editor"),
+    plain("theme-editor-online", "tip-theme-editor-online"),
 ];
 
 /// A command of Blocks, which shows its tips while it runs.

@@ -47,9 +47,9 @@ vtebench_commit := "ead80032e57dee2e75f0b51f2ea67528647d9944"
 # Platform-independent crates, the tools of the terminal's tests and
 # tasks, and Sleip, whose checks the registry's CI runs on Linux, which must
 # keep building, and passing their tests, on Linux.
-portable := "-p lokyr-vt-core -p lokyr-pty -p lokyr-session -p lokyr-search -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
+portable := "-p lokyr-vt-core -p lokyr-pty -p lokyr-session -p lokyr-search -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p lokyr-themes-web -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
 # The platform-independent crates whose tests `check-linux` checks for Linux from any host.
-portable_tests := "-p lokyr-pty -p lokyr-session -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
+portable_tests := "-p lokyr-pty -p lokyr-session -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p lokyr-themes-web -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
 
 # List available commands.
 _default:
@@ -321,6 +321,10 @@ check-config-guide:
 check-theme-guide:
     cargo xtask theme-guide --check
 
+# Check the site's Theme Editor (Node, and Rust's target wasm32-unknown-unknown, `rustup target add wasm32-unknown-unknown`): the app's parser and rules of the themes, built for the browser, against the app, every token of every theme that it holds, whose collection it downloads the first time.
+check-theme-editor:
+    cargo xtask check-theme-editor
+
 # Check that docs/commands.md and the keys of the plugins' tables of commands are the app's commands and default keys (macOS); `cargo xtask docs` writes them.
 check-docs:
     cargo xtask docs --check
@@ -334,7 +338,7 @@ ui-gallery *args:
     cargo run --locked -p lokyr-ui-gallery -- {{args}}
 
 # Run the CI checks locally. Linux is covered by `test-linux`, CI's Linux job in the container of Linux's checks, and `check-linux`, the x86_64 check.
-ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-fuzz check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
+ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-fuzz check-comments check-changelog check-links check-config-guide check-theme-guide check-theme-editor check-docs check-dist check-luau-types build-minimal bundle
 
 # Build target/Lokyr.app from the release binary, signed with the identity that $LOKYR_SIGN_IDENTITY names, or ad hoc, with Sparkle's release and the themes' collection (downloads them the first time); `--features three-drawables` builds it of three drawables a window, and `--no-default-features --features dist-minimal` of the minimal distribution.
 bundle *args:
@@ -352,7 +356,7 @@ dmg: bundle
 release version *args:
     cargo xtask release {{version}} {{args}}
 
-# Build the documentation's site, the public Markdown in the style of lokyr.dev's page, into target/site.
+# Build the documentation's site, the public Markdown in the style of lokyr.dev's page, and what its Theme Editor loads, of Rust's target wasm32-unknown-unknown, into target/site.
 site:
     cargo xtask site
 

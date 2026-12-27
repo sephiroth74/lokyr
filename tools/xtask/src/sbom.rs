@@ -57,16 +57,22 @@ pub(crate) struct Component {
     pub(crate) source: std::path::PathBuf,
 }
 
-/// The crates of other projects that the bundle's binaries hold, by name
-/// and version: those of their normal dependencies, those of
-/// [`COMPILED_IN`] of their build-dependencies, and Rust's standard
-/// library, [`STD`].
+/// The crates of other projects that the bundle's binaries hold, as
+/// [`crates_of`] lists them.
 pub(crate) fn crates(root: &Path) -> Result<Vec<Component>> {
+    crates_of(root, &BINARIES, PLATFORM)
+}
+
+/// The crates of other projects that the binaries of `packages` hold as
+/// they build for `platform`, by name and version: those of their normal
+/// dependencies, those of [`COMPILED_IN`] of their build-dependencies, and
+/// Rust's standard library, [`STD`].
+pub(crate) fn crates_of(root: &Path, packages: &[&str], platform: &str) -> Result<Vec<Component>> {
     let tree = |edges: &str| -> Result<String> {
         let tree = Command::new(env!("CARGO"))
             .args(["tree", "--quiet", "--locked"])
-            .args(BINARIES.iter().flat_map(|binary| ["-p", binary]))
-            .args(["-e", edges, "--target", PLATFORM])
+            .args(packages.iter().flat_map(|package| ["-p", package]))
+            .args(["-e", edges, "--target", platform])
             .args(["--prefix", "none", "--format", "{p}"])
             .current_dir(root)
             .output()

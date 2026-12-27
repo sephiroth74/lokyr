@@ -200,6 +200,16 @@ semicolon_if_nothing_returned = "warn"
 trivially_copy_pass_by_ref = "warn"
 unnested_or_patterns = "warn"
 
+# The site's module of the themes, which every reader of its page downloads:
+# as small as it goes, a panic a trap, as the page makes the module anew.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+debug = false
+split-debuginfo = "off"
+strip = true
+
 [profile.release]
 lto = "fat"
 codegen-units = 1

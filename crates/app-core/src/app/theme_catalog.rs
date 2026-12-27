@@ -271,7 +271,6 @@ pub(crate) fn theme_value(
     name: &str,
     value: Option<&str>,
 ) -> Result<(), String> {
-    use lokyr_kernel::themes::rules;
     let Some(file) = places
         .folder
         .as_deref()
@@ -297,18 +296,7 @@ pub(crate) fn theme_value(
     let resolved = places
         .resolve(theme, &builtins)
         .map_err(|error| error.to_string())?;
-    let given = value
-        .parse()
-        .map_err(|error| format!("`{name}` is left out, as {error}"))?;
-    let before = rules::problems(&resolved.theme.terminal, &resolved.theme.tokens);
-    let mut tokens = resolved.theme.tokens.clone();
-    tokens.insert(name.to_owned(), given);
-    let after = rules::problems(&resolved.theme.terminal, &tokens);
-    match after.into_iter().find(|problem| !before.contains(problem)) {
-        Some((token, why)) if token == name => Err(why.to_string()),
-        Some((token, why)) => Err(format!("`{token}`: {why}")),
-        None => Ok(()),
-    }
+    themes::refused(&resolved.theme, name, value).map_or(Ok(()), Err)
 }
 
 /// A part of a read of the themes.

@@ -42,7 +42,7 @@ This document describes Lokyr as a whole. Each subsystem has its own document wi
 | UI engine | `ui-core`, `text-core`, `render-core` | View tree, layout, widgets, text, display list. Platform-independent |
 | Per-OS backends | `platform-*`, `render-*`, `font-*` | Windows and events, GPU, fonts. One crate per OS and engine, behind the traits of the `*-core` crates |
 | Plugins | `plugin-sdk`, `plugin-host-luau`, `plugins/*` | API and Rust SDK, Luau host, first-party plugins |
-| Packages | `pkg-model`, `themes`, `sleip/*`, `registry/*` | Shared formats, themes' format, package manager, registry |
+| Packages | `pkg-model`, `themes`, `themes-web`, `sleip/*`, `registry/*` | Shared formats, themes' format and its module for the browser, package manager, registry |
 
 ## Kernel data model
 
@@ -138,6 +138,7 @@ lokyr/
 │   ├── plugin-host-luau/  Luau host (mlua): one VM per plugin, the Luau front end, capabilities, limits (behind a feature); `luau/`: the API's types, `lokyr.d.luau`, and the template of `sleip new`
 │   ├── pkg-model/         plugin.toml, plugins.toml/.lock, the store, the archive, index format, dist (shared by app, sleip, registry)
 │   ├── themes/            the themes' native format, its parser and writer, iTerm2's .itermcolors, a theme's resolution (shared by the kernel and sleip)
+│   ├── themes-web/        `themes` built to WebAssembly for the site's Theme Editor, of a C interface that answers in JSON
 │   └── app/               the `lokyr` binary: `main`, the backends for the target, their wiring + distribution
 ├── plugins/               first-party: depend ONLY on plugin-sdk
 │   ├── core-actions/ links/ tabs/ splits/ search/ quick-terminal/
@@ -171,7 +172,7 @@ app ─┬─▶ app-core ─▶ kernel
      ├─▶ plugin-host-luau ─▶ plugin-sdk              (feature `luau-plugins`)
      └─▶ plugins/* ─▶ plugin-sdk                     (selected by dist/*.toml)
 
-sleip/* ─▶ pkg-model, themes   registry/* ─▶ pkg-model
+sleip/* ─▶ pkg-model, themes   registry/* ─▶ pkg-model   themes-web ─▶ themes, plugin-sdk
 ```
 
 ### Dependency rules

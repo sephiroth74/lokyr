@@ -17,7 +17,8 @@ You need:
 - Xcode 26 or later, with its Metal toolchain, a download of its own since Xcode 26, which the renderer's shaders need to build: `xcodebuild -downloadComponent MetalToolchain`;
 - Rust through [rustup](https://rustup.rs): `rust-toolchain.toml` pins the version, which rustup installs at the first build;
 - [`just`](https://github.com/casey/just), which runs the project's recipes: `brew install just`;
-- [`cargo-deny`](https://github.com/EmbarkStudios/cargo-deny), which checks the dependencies' licenses and advisories: `cargo install cargo-deny --locked`.
+- [`cargo-deny`](https://github.com/EmbarkStudios/cargo-deny), which checks the dependencies' licenses and advisories: `cargo install cargo-deny --locked`;
+- for lokyr.dev, whose Theme Editor runs the app's own themes in the browser, Rust's target for it, `rustup target add wasm32-unknown-unknown`, and [Node](https://nodejs.org), which tests its scripts: `brew install node`.
 
 Then:
 
@@ -53,6 +54,7 @@ The updates' public feed is an asset of each release, `appcast.xml`, which `http
 - `cargo xtask check-comments`: no comment names a task, a phase or an ADR;
 - `cargo xtask check-changelog`: `CHANGELOG.md` keeps the format of [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
 - `cargo xtask check-links`: the internal links and anchors of the Markdown files resolve;
+- `cargo xtask check-theme-editor`: the site's Theme Editor gives every theme the colors that the app gives it;
 - `cargo xtask bundle`: the app's bundle, `target/Lokyr.app`, signed with the identity that `LOKYR_SIGN_IDENTITY` names, or ad hoc without it.
 
 CI's macOS job, whose minutes GitHub bills ten times a Linux job's, runs on `main`'s pushes, on pull requests and on the runs that `gh workflow run CI --ref <branch>` asks for, and only of changes beyond documents, Markdown files and `docs/`; a phase's branch, as `f3`, runs its Linux jobs at each push, and the macOS job by hand, as before a release, `just ci` on the Mac covering it meanwhile.
