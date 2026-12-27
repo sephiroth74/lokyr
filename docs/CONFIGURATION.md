@@ -307,6 +307,7 @@ smart-selection = { names = { pattern = '\w+(::\w+)+' } }   # a Rust or C++ name
 
 [plugins.suggestions]
 key-cap = true                       # true | false: the key shown after a suggestion
+replace-zsh-autosuggestions = false  # true | false: in place of zsh-autosuggestions'
 ```
 
 ## `config_version`
@@ -2955,3 +2956,17 @@ Whether the key that accepts a suggestion shows after it, as `→` in a small ke
 - Click the key cap for the suggestion's menu: Forget This Command, Clear Command History… and Turn Off Suggestions are there.
 - With `false`, the suggestion shows alone, and → accepts it as before.
 - It applies at once, as you save the file.
+
+### `replace-zsh-autosuggestions`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether Lokyr's suggestions show in place of those of zsh-autosuggestions, the zsh plugin.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `false` |
+
+- With `false`, zsh-autosuggestions shows its own suggestion after the cursor where you use it, and Lokyr's stays hidden.
+- With `true`, zsh-autosuggestions rests in Lokyr's panes while Lokyr's suggestions are on. Your `~/.zshrc` stays as it is, and so do your other terminals.
+- It applies at each shell's next prompt, and it takes the [shell integration](shell-integration.md). A shell on a host over ssh, or inside tmux, keeps its own suggestions.

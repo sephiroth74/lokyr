@@ -691,6 +691,54 @@ fn each_shell_notes_its_history_and_its_folders_where_they_change() {
 }
 
 #[test]
+fn zsh_autosuggestions_rests_while_the_terminal_s_file_is_there() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        return;
+    };
+    let home = home("rest", &[(".zshrc", "PS1='shell> '\n")]);
+    let file = home.join("a b").join("rest");
+    let mut options = Options::new(
+        Program::command(&zsh, Vec::<String>::new()),
+        "xterm-256color",
+    );
+    options.shell_integration = Some(scripts());
+    options.shell_suggestions = Some(file.clone());
+    let mut shell = Shell::of_options(options, &home);
+    shell.until("shell> ");
+    // Whether the plugin's variable is set, and its value, past the prompt
+    // that follows `line`.
+    let mut after = |line: &str| {
+        shell.run(line);
+        shell.until("shell> ");
+        shell.run("echo \"<${+_ZSH_AUTOSUGGEST_DISABLED}${_ZSH_AUTOSUGGEST_DISABLED-}>\"");
+        let text = shell.until("shell> ").to_owned();
+        let from = text.rfind('<').unwrap() + 1;
+        text[from..].split('>').next().unwrap().to_owned()
+    };
+    assert_eq!(after(":"), "0");
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(after(":"), "1lokyr");
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(after(":"), "0");
+    // One that the user turns on again stays on.
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(after(":"), "1lokyr");
+    assert_eq!(after("unset _ZSH_AUTOSUGGEST_DISABLED"), "0");
+    std::fs::remove_file(&file).unwrap();
+    // One that the user turned off stays off, past the file's end.
+    assert_eq!(after("_ZSH_AUTOSUGGEST_DISABLED=mine"), "1mine");
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(after(":"), "1mine");
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(after(":"), "1mine");
+    // A shell of another terminal inside the pane keeps its own.
+    std::fs::write(&file, "").unwrap();
+    let inside = "unset _ZSH_AUTOSUGGEST_DISABLED; \
+                  LOKYR_SHELL_SUGGESTIONS=\"/dev/none:${LOKYR_SHELL_SUGGESTIONS#*:}\"";
+    assert_eq!(after(inside), "0");
+}
+
+#[test]
 fn a_shell_of_no_token_and_a_host_s_note_nothing() {
     let zsh = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]);
     for path in [zsh, modern_bash()].into_iter().flatten() {

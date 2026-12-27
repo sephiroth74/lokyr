@@ -792,6 +792,7 @@ pub struct FakeHost {
     /// keyboard follows the pointer, as the plugin asked.
     inactive_dim: f32,
     focus_follows_mouse: bool,
+    replaces_shell_suggestions: bool,
     /// How the panes of a tab of more than one show, as the plugin asked.
     pane_look: host::PaneLook,
     /// The plugin's own icons of programs that it gave.
@@ -1000,6 +1001,7 @@ impl FakeHost {
             window_bar_places: BTreeMap::new(),
             inactive_dim: 0.0,
             focus_follows_mouse: false,
+            replaces_shell_suggestions: false,
             pane_look: host::PaneLook::default(),
             program_icons: BTreeMap::new(),
             block_looks: host::BlockLooks::default(),
@@ -1716,6 +1718,11 @@ impl FakeHost {
     /// asked for, and whether the keyboard follows the pointer.
     pub fn pane_looks(&self) -> (f32, bool) {
         (self.inactive_dim, self.focus_follows_mouse)
+    }
+
+    /// Whether the shells' own suggestions rest, as the plugin asked.
+    pub fn replaces_shell_suggestions(&self) -> bool {
+        self.replaces_shell_suggestions
     }
 
     /// How the panes of a tab of more than one show, as the plugin asked:
@@ -2880,6 +2887,7 @@ impl FakeHost {
             Request::SetPaneLook(look) => self.pane_look = *look,
             Request::SetProgramIcons(icons) => self.program_icons.clone_from(icons),
             Request::SetFocusFollowsMouse(on) => self.focus_follows_mouse = *on,
+            Request::ReplaceShellSuggestions(on) => self.replaces_shell_suggestions = *on,
             Request::SetBlockLooks(looks) => self.block_looks = *looks,
             Request::SelectBlock { pane, command } => match command {
                 Some(command) => {
@@ -5863,6 +5871,7 @@ impl Calling<'_> {
                 Response::Done
             }
             Request::SetFocusFollowsMouse(_)
+            | Request::ReplaceShellSuggestions(_)
             | Request::SetPaneLook(_)
             | Request::SetBlockLooks(_) => Response::Done,
             Request::SetProgramIcons(icons) => {

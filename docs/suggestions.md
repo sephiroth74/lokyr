@@ -68,28 +68,24 @@ enabled = false
 
 Lokyr then keeps no more commands, unless another plugin follows them. The ones that it kept stay for when you turn the suggestions on again: choose Clear Command History… in the command palette to remove them.
 
-## Use Lokyr's suggestions in place of a zsh plugin's
+## Use Lokyr's suggestions in place of zsh-autosuggestions
 
-zsh-autosuggestions draws its own suggestion after the cursor, and Lokyr's waits behind it. To see Lokyr's, load the plugin in other terminals alone. In your `~/.zshrc`, put a condition around the line that loads it, such as:
+zsh-autosuggestions draws its own suggestion after the cursor, and Lokyr's waits behind it. To see Lokyr's instead, set in your config:
 
-```zsh
-if [[ $TERM_PROGRAM != lokyr ]]; then
-    source ~/.zsh/zsh-autosuggestions/zsh-autosuggestions.zsh
-fi
+```toml
+[plugins.suggestions]
+replace-zsh-autosuggestions = true
 ```
 
-Then open a new tab. Inside tmux the plugin loads again, as tmux sets a name of its own in `TERM_PROGRAM`, and Lokyr doesn't suggest there.
+From each shell's next prompt, zsh-autosuggestions rests in Lokyr's panes. Your `~/.zshrc` stays as it is, and so do your other terminals. When you turn Lokyr's suggestions off, zsh-autosuggestions is back at the next prompt.
 
-To try it first in one pane alone, run this there:
-
-```zsh
-typeset -g _ZSH_AUTOSUGGEST_DISABLED
-```
+It needs the [shell integration](shell-integration.md). A shell inside tmux, or on a host over ssh, keeps its own suggestions.
 
 ## Settings
 
 - [`enabled`](CONFIGURATION.md#pluginssuggestions): whether Lokyr suggests commands.
 - [`key-cap`](CONFIGURATION.md#key-cap): whether the key that accepts a suggestion shows after it.
+- [`replace-zsh-autosuggestions`](CONFIGURATION.md#replace-zsh-autosuggestions): whether zsh-autosuggestions rests while Lokyr suggests.
 
 The faint text takes the opacity of the terminal's faint text, [`[text] faint-opacity`](CONFIGURATION.md#faint-opacity).
 
@@ -113,7 +109,7 @@ The suggestion takes as many rows as it needs below the cursor's, where they are
 ## Limits
 
 - **fish** suggests commands by itself, so Lokyr shows no suggestion in it.
-- **A shell that shows a suggestion of its own**, such as zsh with zsh-autosuggestions, hides Lokyr's while its own shows after the cursor. [Use Lokyr's in its place](#use-lokyrs-suggestions-in-place-of-a-zsh-plugins).
+- **A shell that shows a suggestion of its own**, such as zsh with zsh-autosuggestions, hides Lokyr's while its own shows after the cursor. [Use Lokyr's in its place](#use-lokyrs-suggestions-in-place-of-zsh-autosuggestions).
 - **A shell without marks** shows none: Lokyr needs the [shell integration](shell-integration.md), which macOS's own `/bin/bash` gets only when you add it by hand.
 - **No suggestion shows** while the shell hides what you type, such as a password, while an input method composes a character, while you are scrolled back, in copy mode, or in a read-only pane.
 - **A command that failed** can still come from your shell's own history file, which doesn't say how a command ended, when you ran it outside Lokyr.
@@ -134,7 +130,7 @@ The suggestion takes as many rows as it needs below the cursor's, where they are
 
 **Why**: another binding of yours, or your shell's own suggestion, has the key: the text after the cursor is the shell's.
 
-**Fix**: look for `"right"` in the `[keys]` of your config. With a zsh plugin that suggests commands, use its own key, or [use Lokyr's suggestions in its place](#use-lokyrs-suggestions-in-place-of-a-zsh-plugins).
+**Fix**: look for `"right"` in the `[keys]` of your config. With a zsh plugin that suggests commands, use its own key, or [use Lokyr's suggestions in its place](#use-lokyrs-suggestions-in-place-of-zsh-autosuggestions).
 
 **Check**: the suggestion has a key cap at its end, which only Lokyr's shows.
 

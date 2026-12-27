@@ -124,6 +124,9 @@ pub struct Environment {
     /// The directory of the shells' integration, which the user's shell
     /// loads, if the config has it.
     pub shell_integration: Option<PathBuf>,
+    /// The file that is there while the suggestions of a plugin show in
+    /// place of the shells' own, which the shells' integration looks for.
+    pub shell_suggestions: Option<PathBuf>,
     /// What the pane shows before its program's first output, as a pane
     /// that opens again shows what it showed as the app quit; none of a
     /// new pane.
@@ -144,6 +147,7 @@ impl Default for Environment {
             directory: None,
             version: env!("CARGO_PKG_VERSION").to_owned(),
             shell_integration: None,
+            shell_suggestions: None,
             restored: None,
             variables: Vec::new(),
         }
@@ -423,6 +427,8 @@ fn pty_options(
     pty.version.clone_from(&environment.version);
     pty.shell_integration
         .clone_from(&environment.shell_integration);
+    pty.shell_suggestions
+        .clone_from(&environment.shell_suggestions);
     pty.env = environment
         .variables
         .iter()
@@ -3141,6 +3147,7 @@ mod tests {
             shell_integration: Some(
                 "/Applications/Lokyr.app/Contents/Resources/shell-integration".into(),
             ),
+            shell_suggestions: Some("/state/rest".into()),
             restored: None,
         };
         let grid = Grid {
@@ -3159,6 +3166,7 @@ mod tests {
         assert_eq!(options.version, "1.2.3-20261101");
         assert_eq!(options.env, [("EDITOR".into(), "vim".into())]);
         assert_eq!(options.shell_integration, environment.shell_integration);
+        assert_eq!(options.shell_suggestions, environment.shell_suggestions);
         assert_eq!(Settings::default().term, "xterm-256color");
         assert_eq!(options.size, grid.size());
     }

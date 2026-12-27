@@ -1368,6 +1368,10 @@ type Cx = {
     -- is hidden, composed or read-only, while the view is scrolled back, nor in a shell that suggests its own, as fish
     -- · not released yet.
     suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (boolean, Error?),
+    -- The shells' own suggestions rest while the plugin runs, as any plugin asks, so that the plugin's show in their
+    -- place: zsh-autosuggestions' in zsh, from each shell's next prompt on, and back at the next one once no plugin asks
+    -- it. The shells' integration does it, in the panes' own shells alone, of no file of theirs changed · not released yet.
+    replace_shell_suggestions: (on: boolean) -> (boolean, Error?),
     -- The view, as its last frame showed it, which "viewport-changed" tells the changes of; no capability, as it tells
     -- no text.
     viewport: (pane: PaneId) -> (Viewport?, Error?),

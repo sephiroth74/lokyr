@@ -1377,6 +1377,10 @@ fn tabs(world: &World) -> Scenario {
                 (Request::SetFocusFollowsMouse(true), Response::Done),
                 (Request::SetInactiveDim(0.0), Response::Done),
                 (Request::SetFocusFollowsMouse(false), Response::Done),
+                // The plugin's suggestions in place of the shells' own, and
+                // the shells' back.
+                (Request::ReplaceShellSuggestions(true), Response::Done),
+                (Request::ReplaceShellSuggestions(false), Response::Done),
                 // The panes' look, plain, and back to cards.
                 (
                     Request::SetPaneLook(lokyr_plugin_sdk::host::PaneLook::Plain),

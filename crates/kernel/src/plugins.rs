@@ -878,6 +878,8 @@ struct State {
     /// and whether it asked that the keyboard follow the pointer.
     dim: f32,
     follows: bool,
+    /// Whether it asked that the shells' own suggestions rest.
+    replaces_suggestions: bool,
     /// How it asked that the panes of a tab of more than one show.
     look: host::PaneLook,
     /// Its own icons of programs, by their names in lowercase.
@@ -2091,6 +2093,7 @@ impl Plugins {
                 window_places: BTreeMap::new(),
                 dim: 0.0,
                 follows: false,
+                replaces_suggestions: false,
                 look: host::PaneLook::default(),
                 program_icons: BTreeMap::new(),
                 block_looks: host::BlockLooks::default(),
@@ -3044,6 +3047,14 @@ impl Plugins {
         self.entries
             .iter()
             .any(|entry| entry.state.status == Status::Active && entry.state.follows)
+    }
+
+    /// Whether the shells' own suggestions rest, as an active plugin, whose
+    /// suggestions show in their place, asked.
+    pub fn replaces_shell_suggestions(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.state.status == Status::Active && entry.state.replaces_suggestions)
     }
 
     /// The side of the status bar where the view of `plugin` goes: the one
@@ -5193,6 +5204,7 @@ fn stop(
     state.window_places.clear();
     state.dim = 0.0;
     state.follows = false;
+    state.replaces_suggestions = false;
     if let Runner::Worker(_) = entry.runner {
         entry.runner = Runner::Stopped;
     }
@@ -5858,6 +5870,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::SetPaneLook(look) => state.look = look,
             Asked::SetProgramIcons(icons) => state.program_icons = icons,
             Asked::SetFocusFollowsMouse(on) => state.follows = on,
+            Asked::ReplaceShellSuggestions(on) => state.replaces_suggestions = on,
             Asked::SetBlockLooks(looks) => state.block_looks = looks,
             Asked::SelectBlock { pane, command } => match command {
                 Some(command) => {

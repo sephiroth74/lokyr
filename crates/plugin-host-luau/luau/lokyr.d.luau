@@ -122,6 +122,7 @@ export type Cx = {
     typed_line: (pane: PaneId) -> (TypedLine?, string?, number?),
     past_commands: (pane: PaneId, start: string, limit: number) -> (number?, string?, number?),
     suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (true?, string?, number?),
+    replace_shell_suggestions: (on: boolean) -> (true?, string?, number?),
     run_line: (pane: PaneId, line: string) -> (true?, string?, number?),
     scroll: (pane: PaneId, scroll: Scroll) -> (true?, string?, number?),
     font_size: () -> (number?, string?, number?),

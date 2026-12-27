@@ -2946,6 +2946,7 @@ fn a_call_is_its_own_plugin_s() {
             look: host::PaneLook::default(),
             program_icons: BTreeMap::new(),
             follows: false,
+            replaces_suggestions: false,
             block_looks: host::BlockLooks::default(),
             suggestions: BTreeMap::new(),
             selected_blocks: BTreeMap::new(),

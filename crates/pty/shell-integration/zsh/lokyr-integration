@@ -50,6 +50,31 @@ _lokyr_note() {
     builtin print -nr -- $'\e]133;E'"$_lokyr_told;pid=$$$told"$'\a'
 }
 
+# Whether the suggestions of zsh-autosuggestions rest here, while the
+# terminal shows its own in their place, as a file tells by being there: the
+# one that the variable names after the terminal of the pane's own shell, so
+# that a shell of a terminal inside, as tmux's, keeps its suggestions. The
+# plugin looks for its variable alone, set, whatever its value, and before
+# it loads too; one that the user set stays theirs, and so does one that
+# they unset, which the value of ours tells.
+builtin typeset -gi _lokyr_suggests=0
+_lokyr_suggestions() {
+    builtin emulate -L zsh
+    builtin local told="${LOKYR_SHELL_SUGGESTIONS-}"
+    if [[ -n "${TTY-}" && "$told" == "$TTY:"?* && -e "${told#*:}" ]]; then
+        if (( ! _lokyr_suggests )); then
+            _lokyr_suggests=1
+            (( ${+_ZSH_AUTOSUGGEST_DISABLED} )) ||
+                builtin typeset -g _ZSH_AUTOSUGGEST_DISABLED=lokyr
+        fi
+    elif (( _lokyr_suggests )); then
+        _lokyr_suggests=0
+        [[ "${_ZSH_AUTOSUGGEST_DISABLED-}" == lokyr ]] &&
+            builtin unset _ZSH_AUTOSUGGEST_DISABLED
+    fi
+    builtin return 0
+}
+
 # As a line is entered: whether it starts with a space, by which its user
 # leaves it out of the history, and which `hist_reduce_blanks` takes away
 # before the line reaches `_lokyr_preexec`.
@@ -76,6 +101,7 @@ _lokyr_precmd() {
     _lokyr_report_cwd
     # {{ The app's own panes alone, which a host's integration leaves out.
     _lokyr_note
+    _lokyr_suggestions
     # }}
     builtin local start=$'%{\e]133;A;cl=line'"$_lokyr_told"$'\a%}'
     builtin local input=$'%{\e]133;B'"$_lokyr_told"$'\a%}'

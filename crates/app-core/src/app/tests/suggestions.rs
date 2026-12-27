@@ -558,6 +558,41 @@ fn a_client_of_accessibility_reads_the_line_suggested_and_its_key() {
 }
 
 #[test]
+fn a_file_rests_the_shells_own_suggestions_while_the_plugin_s_take_their_place() {
+    let base = real_directory("suggestions-rest");
+    let (state, file) = (base.join("state"), base.join("config.toml"));
+    // Left by a run before, of a config that no longer asks it.
+    let rest = state.join(super::super::suggestions::REST);
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(&rest, "").unwrap();
+    std::fs::write(&file, "").unwrap();
+    let mut app = App::new(None, Config::default(), Some(file.clone()))
+        .with_program(shell("read -r line"))
+        .with_state(Some(state));
+    assert_eq!(
+        app.environment.shell_suggestions.as_deref(),
+        Some(rest.as_path())
+    );
+    let mut fake = Fake::default();
+    fake.start(&mut app);
+    assert!(!rest.exists());
+    let on = "[plugins.suggestions]\nreplace-zsh-autosuggestions = true\n";
+    for (text, rests) in [
+        (on.to_owned(), true),
+        // The plugin off, the shells suggest again.
+        (format!("{on}enabled = false\n"), false),
+        (on.to_owned(), true),
+        (String::new(), false),
+    ] {
+        std::fs::write(&file, &text).unwrap();
+        app.reload(&mut fake);
+        run_until(&mut fake, &mut app, |_, _| rest.exists() == rests);
+    }
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
 fn a_click_on_the_key_opens_the_suggestion_s_menu_which_takes_forgets_and_turns_off() {
     let base = real_directory("suggestions");
     let (state, file) = (base.join("state"), base.join("config.toml"));

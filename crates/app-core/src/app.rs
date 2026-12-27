@@ -945,6 +945,9 @@ pub struct App<B: Backend> {
     /// last window that closed, and the windows open as the app quits;
     /// `None` keeps nothing, as in the tests.
     state: Option<PathBuf>,
+    /// Whether the file that rests the shells' own suggestions is there, as
+    /// the app last left it; `None` before it looked.
+    shell_suggestions_rest: Option<bool>,
     /// The terminals' window that took the focus last, which is the one in
     /// front as the app quits, though the app is not active, or behind the
     /// settings' window of their own, which has no directory.
@@ -1405,6 +1408,7 @@ impl<B: Backend> App<B> {
             notified_last: 0,
             opened_one: false,
             state: None,
+            shell_suggestions_rest: None,
             front: None,
             diagnostics: Diagnostics::default(),
             secure_chosen: false,
@@ -1853,6 +1857,8 @@ impl<B: Backend> App<B> {
     /// that the shells ran.
     pub fn with_state(mut self, state: Option<PathBuf>) -> Self {
         self.history = lokyr_kernel::history::History::new(state.as_deref());
+        self.environment.shell_suggestions =
+            state.as_ref().map(|state| state.join(suggestions::REST));
         self.state = state;
         self
     }
@@ -4994,6 +5000,7 @@ impl<B: Backend> App<B> {
             }
             self.request_frames(platform);
         }
+        self.settle_shell_suggestions();
         // The same of the lines typed at the prompts.
         let listeners = self.plugins.listeners(plugins::LINE_CHANGED);
         if listeners != self.line_listeners {

@@ -114,6 +114,15 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         .and_then(|_| shell_token());
     if let Some(token) = &shell_token {
         env.insert(SHELL_TOKEN.into(), token.into());
+        // The file of the suggestions, after the shell's own terminal, by
+        // which a shell of another terminal inside this one, as tmux's,
+        // finds that it is none of its own.
+        if let Some(file) = &options.shell_suggestions {
+            let mut told = tty.clone().into_os_string();
+            told.push(":");
+            told.push(file);
+            env.insert(SHELL_SUGGESTIONS.into(), told);
+        }
     }
     let (program, args, arg0) = command_line(&options.program, &account, &injection.args);
     let spawn_error = |source| Error::Spawn {
@@ -2075,10 +2084,20 @@ fn quoted(text: &OsStr) -> Vec<u8> {
 /// The variables that describe the terminal that started this one, which
 /// the program must not see: `TERMINFO` would send it to another
 /// terminal's description, `COLUMNS` and `LINES` to another size.
-const LEFT_OUT: [&str; 4] = ["TERMINFO", "COLUMNS", "LINES", SHELL_TOKEN];
+const LEFT_OUT: [&str; 5] = [
+    "TERMINFO",
+    "COLUMNS",
+    "LINES",
+    SHELL_TOKEN,
+    SHELL_SUGGESTIONS,
+];
 
 /// The variable of the shell's token, as [`Pty::shell_token`] tells.
 const SHELL_TOKEN: &str = "LOKYR_SHELL_TOKEN";
+
+/// The variable of the shell's terminal and of the file of
+/// [`Options::shell_suggestions`], a colon between them.
+const SHELL_SUGGESTIONS: &str = "LOKYR_SHELL_SUGGESTIONS";
 
 /// A new token for a shell, of 16 random bytes of the system's, in
 /// hexadecimal; `None` where the system gives none.

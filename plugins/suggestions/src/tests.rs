@@ -176,3 +176,17 @@ fn its_key_shows_as_the_config_says_at_once() {
     host.deliver(&mut plugin).unwrap();
     assert!(plugin.panes.is_empty());
 }
+
+#[test]
+fn the_shells_own_suggestions_rest_as_the_config_says_at_once() {
+    let (mut host, mut plugin) = host(&["make all"]);
+    assert!(!host.replaces_shell_suggestions());
+    for on in [true, false] {
+        host.set_config(Data::Map(BTreeMap::from([(
+            "replace-zsh-autosuggestions".to_owned(),
+            Data::Boolean(on),
+        )])));
+        host.deliver(&mut plugin).unwrap();
+        assert_eq!(host.replaces_shell_suggestions(), on);
+    }
+}

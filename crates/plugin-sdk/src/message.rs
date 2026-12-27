@@ -926,6 +926,12 @@ pub enum Request {
         /// The suggestion, or none.
         suggestion: Option<crate::host::Suggestion>,
     },
+    /// Has the panes' shells rest the suggestions of their own, in place of
+    /// which the plugin's show, while the plugin runs, as any plugin asks
+    /// it: zsh-autosuggestions' in zsh, from a shell's next prompt on, and
+    /// back at the next one once no plugin asks it. The shells' integration
+    /// does it in the panes' own shells, of no file of the user's changed.
+    ReplaceShellSuggestions(bool),
     /// Runs a command line in a pane's shell, at its prompt: while the
     /// shell edits an empty command line there, as a read of the edited
     /// line tells it, the host pastes `line`, bracketed as the program
@@ -1828,6 +1834,7 @@ impl Request {
             | Self::MarkGutter { .. }
             | Self::UnmarkGutter { .. }
             | Self::SuggestLine { .. }
+            | Self::ReplaceShellSuggestions(_)
             | Self::ShowMatches { .. }
             | Self::ShowCursor { .. } => Some(Capability::Decorate),
             // The reads of the workspace, the plugin's own UI, its
@@ -2019,6 +2026,7 @@ impl Request {
             | Self::SetBlockLooks(_)
             | Self::SelectBlock { .. }
             | Self::SuggestLine { .. }
+            | Self::ReplaceShellSuggestions(_)
             | Self::ActivateTab(_)
             | Self::FocusPane(_)
             | Self::MoveTab { .. }
@@ -2835,6 +2843,7 @@ impl Request {
             | Self::SetBlockLooks { .. }
             | Self::SelectBlock { .. }
             | Self::SuggestLine { .. }
+            | Self::ReplaceShellSuggestions { .. }
             | Self::SetWindowTabBarPlace { .. }
             | Self::ActivateTab { .. }
             | Self::FocusPane { .. }

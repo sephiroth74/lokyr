@@ -1461,6 +1461,15 @@ impl<'a> Cx<'a> {
         self.done(Request::SuggestLine { pane, suggestion })
     }
 
+    /// Has the panes' shells rest the suggestions of their own, in place of
+    /// which the plugin's show, or not, as this call returns, while the
+    /// plugin runs: zsh-autosuggestions' in zsh, from each shell's next
+    /// prompt on, and back at the next one once no plugin asks it. Requires
+    /// `decorate`.
+    pub fn replace_shell_suggestions(&mut self, on: bool) -> Result<(), Error> {
+        self.done(Request::ReplaceShellSuggestions(on))
+    }
+
     /// Runs `line` in `pane`'s shell, as this call returns: pasted at its
     /// prompt, bracketed as the program asks, and Return, while the shell
     /// edits an empty command line; `unavailable` otherwise, now. Requires

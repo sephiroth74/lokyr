@@ -23,11 +23,13 @@ lokyr_plugin_sdk::export_plugin!(Suggestions);
 /// refuse its line, as one of a character that hides, the next.
 const ASKED: usize = 4;
 
-/// The plugin: whether the key shows after a suggestion, and the lines
-/// typed at the panes' prompts.
+/// The plugin: whether the key shows after a suggestion, whether the
+/// suggestions of zsh-autosuggestions rest, and the lines typed at the
+/// panes' prompts.
 #[derive(Debug)]
 pub struct Suggestions {
     key_cap: bool,
+    replaces: bool,
     panes: BTreeMap<PaneId, Typing>,
 }
 
@@ -35,6 +37,7 @@ impl Default for Suggestions {
     fn default() -> Self {
         Self {
             key_cap: true,
+            replaces: false,
             panes: BTreeMap::new(),
         }
     }
@@ -76,12 +79,22 @@ impl Found {
 }
 
 impl Suggestions {
-    /// Takes the config's section.
+    /// Takes the config's section, and tells the host whether the shells'
+    /// own suggestions rest; gives whether the suggestions show anew.
     fn configure(&mut self, cx: &mut Cx<'_>) -> Result<bool, Error> {
-        let key_cap = match cx.config()? {
-            Data::Map(config) => !matches!(config.get("key-cap"), Some(Data::Boolean(false))),
-            _ => true,
+        let config = cx.config()?;
+        let given = |key: &str| match &config {
+            Data::Map(config) => match config.get(key) {
+                Some(Data::Boolean(on)) => Some(*on),
+                _ => None,
+            },
+            _ => None,
         };
+        let replaces = given("replace-zsh-autosuggestions").unwrap_or(false);
+        if std::mem::replace(&mut self.replaces, replaces) != replaces {
+            cx.replace_shell_suggestions(replaces)?;
+        }
+        let key_cap = given("key-cap").unwrap_or(true);
         Ok(std::mem::replace(&mut self.key_cap, key_cap) != key_cap)
     }
 

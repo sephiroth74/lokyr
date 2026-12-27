@@ -13,6 +13,7 @@ card-never = Don't show again
 # The tips of a command's keys, as the keymap binds them now: `$keys`.
 tip-palette = Press { $keys } for the command palette, which runs any command or menu item by its name, as Split Right.
 tip-suggestions = As you type a command, the rest of one that you ran before shows after the cursor, this folder's first: press the key at its end to accept it, or click that key to forget the command or turn the suggestions off.
+tip-zsh-autosuggestions = If you use zsh-autosuggestions, set [plugins.suggestions] replace-zsh-autosuggestions = true in the config to see Lokyr's suggestions in its place, with no change to your zsh files.
 tip-command-history = Type a space before a command, such as one that holds a password, and Lokyr never keeps nor suggests it; Clear Command History… in the command palette forgets every one that it kept.
 tip-search = Press { $keys } to find text in the pane, its scrollback with it.
 tip-find-all = Press { $keys } to search every tab's panes at once, and go to the match that you choose.

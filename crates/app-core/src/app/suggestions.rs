@@ -35,6 +35,11 @@ pub(super) const CONTEXT: &str = "suggestion";
 /// The item of the menu that turns off the plugin which suggests.
 const TURN_OFF: &str = "suggestion:turn-off";
 
+/// The file of the app's state that is there while a plugin's suggestions
+/// show in place of the shells' own, which rest: the shells' integration
+/// looks for it before each prompt.
+pub(super) const REST: &str = "shell-suggestions-rest";
+
 /// How long what the user typed counts before the line shows it: past it,
 /// the line is what shows, as of keys that the shell made something else
 /// of.
@@ -322,6 +327,34 @@ impl<B: Backend> App<B> {
         self.typed_into(window);
         platform.request_frame(window);
         Ok(())
+    }
+
+    /// Has the shells' own suggestions rest, or come back, from each
+    /// shell's next prompt on, as the plugins ask it now.
+    pub(super) fn settle_shell_suggestions(&mut self) {
+        let rest = self.plugins.replaces_shell_suggestions();
+        let Some(file) = self
+            .environment
+            .shell_suggestions
+            .as_ref()
+            .filter(|_| self.shell_suggestions_rest != Some(rest) && !self.benched)
+        else {
+            return;
+        };
+        self.shell_suggestions_rest = Some(rest);
+        let done = if rest {
+            file.parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(file, ""))
+        } else {
+            match std::fs::remove_file(file) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                done => done,
+            }
+        };
+        if let Err(error) = done {
+            eprintln!("lokyr: {}: {error}", file.display());
+        }
     }
 
     /// A press of `button` at `position` in `window` over the key caps of
