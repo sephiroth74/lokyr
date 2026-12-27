@@ -909,6 +909,9 @@ impl Terminal {
         let Some((mut source, (columns, mut rows))) = self.sized(id, &placing, screen) else {
             return false;
         };
+        // What comes after the image joins no character before it, whose row
+        // may have gone up.
+        self.moved();
         let start = self.cursor();
         let margins = self.margins;
         // A scroll of the whole screen, of a region from its first row too,

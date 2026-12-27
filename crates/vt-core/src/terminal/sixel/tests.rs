@@ -948,3 +948,53 @@ fn the_parser_stops_within_a_string_whose_repeats_draw_many_pixels() {
     assert_eq!(kept(&terminal), kept(&whole));
     assert_eq!(kept(&terminal).len(), 1);
 }
+
+#[test]
+fn the_parser_stops_no_more_in_the_light_part_of_a_string_after_a_heavy_one() {
+    let mut bytes = b"\x1bPq\"10;1;1024;60".to_vec();
+    let from = bytes.len() - "\"10;1;1024;60".len();
+    // A kilobyte of repeats, then ten that draw nothing much.
+    bytes.extend(b"#2!1024~$".repeat(120));
+    bytes.extend(b"#3?$".repeat(2560));
+    let mut terminal = made(1 << 26);
+    let stopped = stops(&mut terminal, &bytes);
+    let last = stopped.last().copied().unwrap();
+    assert!(
+        (from + 1024..from + 3 * 1024).contains(&last),
+        "{stopped:?}"
+    );
+}
+
+#[test]
+fn a_mark_after_an_image_that_scrolled_joins_no_character_before_it() {
+    for image in [
+        &b"\x1b_Ga=T,f=32,s=1,v=1,c=2,r=2;/////w==\x1b\\"[..],
+        b"\x1bPq\"1;1;2;2#1B\x1b\\",
+    ] {
+        for after in ["\u{301}", "\x1b[3b"] {
+            // On the last row, so that the rows go up as the image takes
+            // its own, of a text that the cursor stands right after.
+            let mut terminal = made(1 << 26);
+            terminal.feed(&b"\r\n".repeat(4));
+            terminal.feed(b"typed at some length");
+            terminal.feed(image);
+            let shown = |terminal: &Terminal| -> Vec<String> {
+                (0..5)
+                    .map(|y| terminal.row_text(y).trim_end().to_owned())
+                    .collect()
+            };
+            let before = shown(&terminal);
+            assert_eq!(before[3], "typed at some length");
+            terminal.feed(after.as_bytes());
+            let now = shown(&terminal);
+            if after == "\u{301}" {
+                assert_eq!(now, before);
+            } else {
+                // The repeats start where the image left the cursor.
+                let repeated = now.concat();
+                assert!(now.contains(&before[3]), "{now:?}");
+                assert!(repeated.ends_with("hhh"), "{now:?}");
+            }
+        }
+    }
+}
