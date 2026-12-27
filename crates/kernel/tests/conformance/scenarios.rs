@@ -3083,6 +3083,12 @@ fn capabilities(world: &World) -> Scenario {
                 Request::Subscribe(vec!["line-changed".to_owned()]),
                 lacks("terminal-read"),
             ),
+            // The commands run before, and what has Lokyr keep them.
+            (past_commands(world.pane, "git "), lacks("history-read")),
+            (
+                Request::Subscribe(vec!["past-commands".to_owned()]),
+                lacks("history-read"),
+            ),
             (
                 Request::Viewport(world.pane),
                 Response::Viewport(world.viewport.clone()),
@@ -4292,6 +4298,15 @@ fn app_requests(world: &World) -> Scenario {
     }
 }
 
+/// An ask of the commands run before that start with `start`, of `pane`.
+fn past_commands(pane: PaneId, start: &str) -> Request {
+    Request::PastCommands {
+        pane,
+        start: start.to_owned(),
+        limit: 10,
+    }
+}
+
 /// What every plugin meets of its state and of the reads of rows: a state
 /// kept, which a read of the same call does not see, and one refused; a
 /// read of rows, whose rows come as an event; the styles of a row that the
@@ -4351,6 +4366,26 @@ fn state_and_rows(world: &World) -> Scenario {
                         wrapped: false,
                     }],
                     complete: true,
+                }],
+            },
+            // The commands run before, of a pane whose shell shows no prompt
+            // that it types at: none, and no answer to the ask of the pane
+            // before the last.
+            Step {
+                wait: 0,
+                asks: vec![
+                    (past_commands(world.pane, "git "), Response::Reading(0)),
+                    (past_commands(world.pane, ""), Response::Reading(0)),
+                    (
+                        past_commands(NO_PANE, ""),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                ],
+                posts: Vec::new(),
+                heard: vec![Event::PastCommands {
+                    id: 0,
+                    pane: world.pane,
+                    commands: Vec::new(),
                 }],
             },
             // A search of the pane's terminal, whose one match, of the

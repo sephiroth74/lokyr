@@ -41,8 +41,8 @@ use lokyr_plugin_sdk::host::MOST_WRITES;
 pub use lokyr_plugin_sdk::image;
 pub use lokyr_plugin_sdk::message::Event;
 pub use lokyr_plugin_sdk::message::{
-    COMMAND_ENDED, COMMAND_STARTED, Data, KEYS_CHANGED, LINE_CHANGED, Mods, POINTER, SAVING,
-    VIEWPORT_CHANGED, WINDOW_FOCUS,
+    COMMAND_ENDED, COMMAND_STARTED, Data, KEYS_CHANGED, LINE_CHANGED, Mods, PAST_COMMANDS, POINTER,
+    SAVING, VIEWPORT_CHANGED, WINDOW_FOCUS,
 };
 use lokyr_plugin_sdk::message::{Call, Effect, Request as Asked, Response, within_depth};
 pub use lokyr_plugin_sdk::plugin::{Catalogs, Cx, Plugin, Registration, built_in};
@@ -691,6 +691,9 @@ pub struct Context<'a> {
     pub session_folders: &'a crate::session_folders::Cache,
     /// The tailnet's hosts, as a thread of their own looks at them on ask.
     pub tailnet: &'a crate::tailnet::Cache,
+    /// The commands that the panes' shells ran, as a thread of their own
+    /// looks through them.
+    pub history: &'a crate::history::History,
     /// The user's ssh folder, `~/.ssh`, whose config's hosts a read takes
     /// of [`Context::ssh_hosts`]; none of no home.
     pub ssh_folder: Option<&'a std::path::Path>,
@@ -1408,7 +1411,7 @@ struct Outbox {
     requests: Vec<Request>,
     /// Each event, with the plugin that it goes to alone, if it is one's.
     events: Vec<(Option<String>, Event)>,
-    /// The reads of rows under way, whose rows come as events.
+    /// The reads under way, whose rows or commands come as events.
     reads: Vec<Read>,
     /// Whether a call wrote to the kernel's state since the last look, as
     /// what the windows show may have changed.
@@ -1438,14 +1441,61 @@ impl Outbox {
     }
 }
 
-/// A read of a pane's rows, on a thread of the host's.
+/// A read on a thread of the host's, of a plugin.
 struct Read {
     id: u64,
     plugin: String,
     pane: host::PaneId,
-    rows: mpsc::Receiver<(Vec<host::Line>, bool)>,
-    /// What stops its thread at its next part, as the read goes.
-    _cancel: Cancel,
+    of: Reading,
+}
+
+/// What a read is of, which its thread gives as it ends.
+enum Reading {
+    /// A pane's rows, with what stops its thread at its next part, as the
+    /// read goes.
+    Rows(
+        mpsc::Receiver<(Vec<host::Line>, bool)>,
+        #[expect(dead_code)] Cancel,
+    ),
+    /// The commands run before.
+    Past(crate::history::Asked),
+}
+
+impl Read {
+    /// The event of the read, once its thread gave what it read; none while
+    /// it reads.
+    fn take(&self) -> Option<Event> {
+        let (id, pane) = (self.id, self.pane);
+        match &self.of {
+            Reading::Rows(rows, _) => {
+                let (lines, complete) = match rows.try_recv() {
+                    Ok(read) => read,
+                    Err(mpsc::TryRecvError::Empty) => return None,
+                    // The read's thread did not start, or broke.
+                    Err(mpsc::TryRecvError::Disconnected) => (Vec::new(), false),
+                };
+                Some(Event::Lines {
+                    id,
+                    pane,
+                    lines,
+                    complete,
+                })
+            }
+            Reading::Past(asked) => {
+                asked
+                    .take()
+                    .map(|commands| Event::PastCommands { id, pane, commands })
+            }
+        }
+    }
+
+    /// Whether `later`, a read that its plugin asked for after it, takes its
+    /// place: of the commands run before, as it is, in the same pane.
+    fn gives_way_to(&self, later: &Read) -> bool {
+        matches!((&self.of, &later.of), (Reading::Past(_), Reading::Past(_)))
+            && self.pane == later.pane
+            && self.plugin == later.plugin
+    }
 }
 
 /// What stops a read's thread at its next part once dropped, as its plugin
@@ -3921,7 +3971,7 @@ impl Plugins {
             .push((Some(name.to_owned()), Event::PanelClosed(id.clone())));
     }
 
-    /// Takes the reads of rows that ended, and the searches' parts that
+    /// Takes the reads that ended, and the searches' parts that
     /// came, as events to their plugins.
     fn take_reads(&mut self) {
         // The searches' parts that came, to their plugins.
@@ -3957,18 +4007,19 @@ impl Plugins {
             .collect();
         let Outbox { reads, events, .. } = &mut self.out;
         reads.retain(|read| active.contains(read.plugin.as_str()));
+        // Of the asks of the commands run before in a pane, the last of its
+        // plugin alone has an answer.
+        for at in (0..reads.len()).rev() {
+            if reads[at + 1..]
+                .iter()
+                .any(|later| reads[at].gives_way_to(later))
+            {
+                reads.remove(at);
+            }
+        }
         reads.retain(|read| {
-            let (lines, complete) = match read.rows.try_recv() {
-                Ok(read) => read,
-                Err(mpsc::TryRecvError::Empty) => return true,
-                // The read's thread did not start, or broke.
-                Err(mpsc::TryRecvError::Disconnected) => (Vec::new(), false),
-            };
-            let event = Event::Lines {
-                id: read.id,
-                pane: read.pane,
-                lines,
-                complete,
+            let Some(event) = read.take() else {
+                return true;
             };
             events.push((Some(read.plugin.clone()), event));
             false
@@ -7072,8 +7123,20 @@ impl Host<'_, '_> {
                     id,
                     plugin: self.state.name.clone(),
                     pane,
-                    rows,
-                    _cancel: Cancel(cancel),
+                    of: Reading::Rows(rows, Cancel(cancel)),
+                });
+                Response::Reading(id)
+            }
+            Asked::PastCommands { pane, start, limit } => {
+                let place = self.pane(pane)?.history_place();
+                let id = new_id();
+                let plugin = self.state.name.clone();
+                let asked = self.context.history.ask(place, &start, limit);
+                self.out.reads.push(Read {
+                    id,
+                    plugin,
+                    pane,
+                    of: Reading::Past(asked),
                 });
                 Response::Reading(id)
             }

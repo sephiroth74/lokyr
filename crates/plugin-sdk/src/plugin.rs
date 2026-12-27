@@ -1428,6 +1428,24 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Looks for the commands that were run before on the machine whose
+    /// shell shows `pane`'s prompt, on a thread of the host's: returns the
+    /// ask's id, and they come to [`on_event`](Plugin::on_event) as an
+    /// [`Event::PastCommands`] of that id, `limit` of them at most, whose
+    /// lines start with `start`: those of the shell's folder first, then
+    /// those of others, then those of the shell's own history, the latest
+    /// first in each. A new ask of the same pane takes the place of the one
+    /// before, which has no answer then. While a plugin subscribes to
+    /// `past-commands`, Lokyr keeps the commands that the shells run.
+    /// Requires `history-read`.
+    pub fn past_commands(&mut self, pane: PaneId, start: &str, limit: usize) -> Result<u64, Error> {
+        let start = start.to_owned();
+        match self.request(Request::PastCommands { pane, start, limit }) {
+            Response::Reading(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
     /// Runs `line` in `pane`'s shell, as this call returns: pasted at its
     /// prompt, bracketed as the program asks, and Return, while the shell
     /// edits an empty command line; `unavailable` otherwise, now. Requires

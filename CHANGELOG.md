@@ -31,6 +31,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The plugin API draws a slider, the node `slider`, whose `slide` event tells each value as its knob moves, and asks for a file that you choose in the open panel, `cx.choose_file`, which needs no permission as you choose the file, and its event `file-chosen`.
 - The plugin API shows a file or a folder in the Finder, `cx.reveal_file`, of `open`.
 - The plugin API tells the line that you type at the prompt, around the cursor, `cx.typed_line`, and its changes, the event `line-changed`, of `terminal-read`; and the test host types one, `set_typed_line`.
+- The plugin API finds the commands run before that go on after what you type, `cx.past_commands`, of `history-read`, with its answer, the event `past-commands`: those of the same folder first, then the others, then those of zsh's or bash's own history file, and on a host over ssh that host's alone. While a plugin that follows them is on, Lokyr keeps the commands that you run, never one that starts with a space, in a file that only your account reads; Clear Command History… in the command palette empties it. The test host gives them, `set_past_commands`.
 - Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
 
 ### Changed

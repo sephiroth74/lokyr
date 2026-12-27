@@ -73,6 +73,7 @@ mod folders;
 pub(crate) mod frame;
 mod gateway;
 mod held_views;
+mod history;
 pub(crate) mod images;
 pub(crate) mod inline_images;
 mod input;
@@ -291,6 +292,12 @@ const INSTALL_HOST: &str = "pane.install-host-integration";
 /// the ssh session of the pane with the keyboard, in a popup as the
 /// install's.
 const REMOVE_HOST: &str = "pane.remove-host-integration";
+/// The command that forgets the commands of its `line`, which the history
+/// of the shells' commands gives no more until it is run again.
+const FORGET_COMMAND: &str = "history.forget";
+/// The command that forgets every command that the history keeps, once the
+/// user confirms it.
+const CLEAR_HISTORY: &str = "history.clear";
 
 /// Shows the cursor guide, the band across the cursor's row, or hides it,
 /// in every window, until the config's `[cursor] guide` changes.
@@ -712,6 +719,10 @@ pub struct App<B: Backend> {
     /// The ssh config's hosts, as a thread of their own reads them on a
     /// plugin's ask.
     ssh_hosts: lokyr_kernel::ssh::config::Cache,
+    /// The commands that the panes' shells ran, kept in the state's folder
+    /// while a plugin follows them, and looked through on a thread of
+    /// their own.
+    history: lokyr_kernel::history::History,
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
@@ -1162,6 +1173,9 @@ pub struct App<B: Backend> {
     tab_drag: Option<tab_drag::TabDrag<B>>,
     /// The question before quitting, while it waits for its answer.
     quit_ask: Option<AlertId>,
+    /// The question before the commands' history is cleared, while it waits
+    /// for its answer.
+    history_ask: Option<AlertId>,
     /// The alerts of no window, each on its own, until their answers.
     lone_alerts: BTreeSet<AlertId>,
     /// Whether the config in force is the defaults, as the start's file did
@@ -1290,6 +1304,7 @@ impl<B: Backend> App<B> {
             tailnet: lokyr_kernel::tailnet::Cache::default(),
             ssh_folder: std::env::home_dir().map(|home| home.join(".ssh")),
             ssh_hosts: lokyr_kernel::ssh::config::Cache::default(),
+            history: lokyr_kernel::history::History::default(),
             cursor_guide: config.cursor.guide,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
@@ -1449,6 +1464,7 @@ impl<B: Backend> App<B> {
             tmux_places: BTreeMap::new(),
             tab_drag: None,
             quit_ask: None,
+            history_ask: None,
             lone_alerts: BTreeSet::new(),
             config_fell_back: false,
             config_error: None,
@@ -1826,8 +1842,10 @@ impl<B: Backend> App<B> {
     }
 
     /// The app, which keeps the directory of the last window that closed in
-    /// `state`, its state's directory, for the next start.
+    /// `state`, its state's directory, for the next start, and the commands
+    /// that the shells ran.
     pub fn with_state(mut self, state: Option<PathBuf>) -> Self {
+        self.history = lokyr_kernel::history::History::new(state.as_deref());
         self.state = state;
         self
     }
@@ -3455,6 +3473,7 @@ impl<B: Backend> App<B> {
     /// whose input ends would take that end as its file's.
     fn leave(&mut self, platform: &mut dyn Platform) {
         self.plugins.empty_temporary();
+        self.finish_history();
         self.taildrop.stop_all();
         platform.quit();
     }
@@ -3671,6 +3690,7 @@ impl<B: Backend> App<B> {
         self.forget_agents(panes);
         self.forget_ssh(panes);
         for &pane in panes {
+            self.history.pane_closed(pane.get());
             self.pane_wakes.remove(&pane);
             self.scripts.remove(&pane);
             self.tmux_places.remove(&pane);
@@ -4041,6 +4061,11 @@ impl<B: Backend> App<B> {
                     Ok(())
                 }
                 POPUP => self.open_popup(platform, &args),
+                FORGET_COMMAND => self.forget_command(&args),
+                CLEAR_HISTORY => {
+                    self.ask_clear_history(platform);
+                    Ok(())
+                }
                 INSTALL_HOST | REMOVE_HOST => {
                     self.on_host(platform, name == REMOVE_HOST);
                     Ok(())
@@ -4153,6 +4178,8 @@ impl<B: Backend> App<B> {
         // send it messages, which the turns take.
         let waker = platform.waker();
         self.waker = Some(waker.clone());
+        let wakes = waker.clone();
+        self.history.set_wake(move || wakes.wake());
         self.plugins.set_wake(move || waker.wake());
         // Their states and their sections of the config, which their
         // activation reads, the installed plugins' too. A bench's plugins
@@ -4380,6 +4407,7 @@ impl<B: Backend> App<B> {
             tailnet: &self.tailnet,
             ssh_folder: self.ssh_folder.as_deref(),
             ssh_hosts: &self.ssh_hosts,
+            history: &self.history,
             menu_bar: &menu_bar,
             plugins: &plugin_infos,
             config: &self.config,
@@ -5325,6 +5353,7 @@ impl<B: Backend> App<B> {
         self.take_packages(platform);
         // The saves' files written, for their plugins.
         self.take_written(platform);
+        self.settle_history(platform);
         let served = if self.plugins.waiting() {
             self.with_plugins(platform, Plugins::serve)
         } else {
@@ -5438,6 +5467,7 @@ impl<B: Backend> App<B> {
                     pane,
                     event: vt::Event::CommandStarted(command),
                 } => {
+                    self.keep_started(pane);
                     self.plugins.post(plugins::Event::CommandStarted {
                         pane: host::PaneId(pane.get()),
                         command,
@@ -5450,6 +5480,7 @@ impl<B: Backend> App<B> {
                     status,
                     took,
                 } => {
+                    self.keep_ended(pane, command, status);
                     self.plugins.post(plugins::Event::CommandEnded {
                         pane: host::PaneId(pane.get()),
                         command,
@@ -7194,6 +7225,8 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             Category::Panes,
         ),
         (REMOVE_HOST, "pane-remove-host-integration", Category::Panes),
+        (FORGET_COMMAND, "history-forget", Category::Edit),
+        (CLEAR_HISTORY, "history-clear", Category::Edit),
         (CURSOR_GUIDE, "window-toggle-cursor-guide", Category::View),
         (OPACITY, "window-toggle-opacity", Category::View),
         (QUIT, "app-quit", Category::App),
@@ -7227,6 +7260,12 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
                     default: None,
                 })
                 .to_vec()
+        } else if name == FORGET_COMMAND {
+            vec![Param {
+                name: "line".to_owned(),
+                kind: Kind::String,
+                default: None,
+            }]
         } else if name == SWITCH_SESSION || name == OPEN_LAYOUT {
             vec![Param {
                 name: "name".to_owned(),
@@ -7302,13 +7341,14 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
 /// does more than its capabilities allow: the workspace's writes of the
 /// windows, tabs, panes, sessions and the quit; with the programs' input
 /// too, of a layout's commands, a popup's and the broadcast; a pane's and
-/// a window's looks; the appearance; the themes' files; what opens in
+/// a window's looks; the appearance; the themes' files; the history of the
+/// commands, as a plugin that reads it forgets one; what opens in
 /// another app; and the user's own, of the system and the integrations,
 /// which a plugin runs as the user's alone. The user's keys, menus and
 /// palette take none.
 fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
     use lokyr_kernel::commands::Capability::{
-        AppearanceWrite, Config, Open, PaneView, PtyWrite, TerminalRead, UserCommands,
+        AppearanceWrite, Config, HistoryRead, Open, PaneView, PtyWrite, TerminalRead, UserCommands,
         WorkspaceWrite,
     };
     if name == OPEN_LAYOUT
@@ -7337,6 +7377,7 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
             vec![PaneView]
         }
         NEW_THEME | IMPORT_THEMES => vec![Config],
+        FORGET_COMMAND | CLEAR_HISTORY => vec![HistoryRead],
         SETTINGS | OPEN_THEMES | REPORT_ISSUE => vec![Open],
         SEARCH_WEB => vec![Open, TerminalRead],
         DEFAULT_TERMINAL | INSTALL_TOOLS | INSTALL_CLAUDE_CODE | INSTALL_HOST | REMOVE_HOST

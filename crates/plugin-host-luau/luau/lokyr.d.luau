@@ -120,6 +120,7 @@ export type Cx = {
     press_key: (pane: PaneId, keys: string) -> (true?, string?, number?),
     edited_line: (pane: PaneId) -> (string?, string?, number?),
     typed_line: (pane: PaneId) -> (TypedLine?, string?, number?),
+    past_commands: (pane: PaneId, start: string, limit: number) -> (number?, string?, number?),
     run_line: (pane: PaneId, line: string) -> (true?, string?, number?),
     scroll: (pane: PaneId, scroll: Scroll) -> (true?, string?, number?),
     font_size: () -> (number?, string?, number?),
@@ -233,6 +234,7 @@ export type Event =
     | { kind: "window-focus", window: WindowId, focused: boolean }
     | { kind: "viewport-changed", pane: PaneId, viewport: Viewport }
     | { kind: "line-changed", pane: PaneId, line: TypedLine? }
+    | { kind: "past-commands", id: number, pane: PaneId, commands: { PastCommand } }
     | { kind: "command-started", pane: PaneId, command: number }
     | { kind: "command-ended", pane: PaneId, command: number, status: number? }
     | { kind: "tab-bar-resized", width: number }
@@ -404,6 +406,10 @@ export type TestHost = {
     -- Gives the pane the line `line` typed at its prompt, as a read of it
     -- gives it, or none, and tells it as `line-changed`.
     set_typed_line: (line: TypedLine?) -> (),
+    -- Gives the history of the pane's shell the commands `commands`, in the
+    -- order that `past_commands` gives those that match, each of its line
+    -- as a whole.
+    set_past_commands: (commands: { PastCommand }) -> (),
     -- The PNG on the clipboard, if the plugin put one there.
     clipboard_image: () -> string?,
     -- The saves whose panels show, in the order of their ids.
@@ -1024,6 +1030,12 @@ export type ParamKind =
     | "integer"
     | "number"
     | "boolean"
+
+export type PastCommand = {
+    line: string,
+    here: boolean?,
+    time: number?,
+}
 
 export type PluginInfo = {
     name: string,

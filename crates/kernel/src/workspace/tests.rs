@@ -1142,6 +1142,105 @@ fn a_typed_line_tells_the_machine_of_its_shell_and_none_of_a_program_s_output() 
 }
 
 #[test]
+fn the_commands_that_start_are_told_of_their_machine_and_none_of_a_program_s_marks() {
+    use crate::history::{Machine, ShellFile, ShellKind};
+    use crate::ssh::Seen;
+    // The marks of a command of `line`, whose start tells `token`, then a
+    // prompt of `ls` typed, of a shell in `folder`.
+    let command = |folder: &str, line: &str, token: &str| {
+        format!(
+            "\\033]7;file://{folder}\\007\\033]133;A{token}\\007$ \\033]133;B\\007{line}\\r\\n\
+             \\033]133;C{token}\\007\\033]133;D;0\\007\\033]133;A{token}\\007$ \\033]133;B\\007ls"
+        )
+    };
+    let own = ";lokyr_token=t";
+    let note = "\\033]133;E;lokyr_token=t;pid=1;shell=zsh;histfile_url=/home/me/.zsh\\007";
+    let script = format!(
+        "stty -icanon -echo; read line; printf '{}{note}'; read line; printf '{}'; read line; \
+         printf '{}'; read line",
+        command("/here", " make  test", own),
+        command("/here", "a file", ""),
+        command("far.example/srv", "uptime", ""),
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&script));
+    let id = workspace.active_pane(window).unwrap();
+    let pane = workspace.pane_mut(id).unwrap();
+    pane.terminal().unwrap().set_shell_token(Some("t"));
+    pane.set_tells_entered(true);
+    assert_eq!(pane.history_place(), None);
+    let commands = |pane: &Pane| {
+        pane.terminal()
+            .unwrap()
+            .commands_meeting(-1000, 1000)
+            .iter()
+            .filter(|command| command.output.is_some())
+            .count()
+    };
+    let at_ls = |pane: &Pane| {
+        let line = pane.terminal().unwrap().typed_line();
+        line.is_some_and(|line| line.before == "ls")
+    };
+    let next = |pane: &Pane| {
+        let (start, before) = (Instant::now(), commands(pane));
+        pane.text("\n");
+        while commands(pane) == before || !at_ls(pane) {
+            assert!(start.elapsed() < Duration::from_secs(10), "a command");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    next(pane);
+    let started = pane.take_started();
+    let [make] = &started[..] else {
+        panic!("one command: {started:?}");
+    };
+    assert_eq!(make.line, " make  test");
+    assert_eq!(make.run.pane, id.get());
+    assert_eq!(make.machine, None);
+    assert_eq!(make.folder.as_deref(), Some("/here"));
+    assert_eq!(pane.take_started(), []);
+    let place = pane.history_place().unwrap();
+    assert_eq!((place.machine, place.folder), (None, Some("/here".into())));
+    assert_eq!(
+        place.shell,
+        Some(ShellFile {
+            path: "/home/me/.zsh".into(),
+            kind: ShellKind::Zsh
+        })
+    );
+    // Marks of no token, as of a file's output.
+    next(pane);
+    assert_eq!(pane.take_started(), []);
+    // The same, over an `ssh`.
+    let ssh = Seen {
+        program: "/usr/bin/ssh".into(),
+        args: vec!["me@box".to_owned()],
+        directory: None,
+    };
+    workspace.set_pane_ssh(id, Some(ssh));
+    let pane = workspace.pane_mut(id).unwrap();
+    next(pane);
+    let started = pane.take_started();
+    let [uptime] = &started[..] else {
+        panic!("one command: {started:?}");
+    };
+    let away = Machine {
+        ssh: Some("box".to_owned()),
+        host: Some("far.example".to_owned()),
+    };
+    assert_eq!(uptime.line, "uptime");
+    assert_eq!(uptime.machine.as_ref(), Some(&away));
+    assert_eq!(uptime.folder.as_deref(), Some("/srv"));
+    let place = pane.history_place().unwrap();
+    assert_eq!(place.machine, Some(away));
+    assert_eq!(place.folder.as_deref(), Some("/srv"));
+    assert_eq!(place.shell, None);
+    // Unasked, the pane keeps none.
+    pane.set_tells_entered(false);
+    assert_eq!(pane.take_started(), []);
+}
+
+#[test]
 fn a_typed_line_of_a_source_s_pane_is_its_terminal_s_machine_s() {
     let (mut pane, source) = Pane::of_source(
         PaneId::new(),

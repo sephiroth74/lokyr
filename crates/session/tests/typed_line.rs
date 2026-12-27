@@ -272,3 +272,57 @@ fn fish_s_line_follows_its_keys() {
     let mut shell = Shell::start("fish", &path, ".config/fish/config.fish", FISH);
     shell.follows_the_line();
 }
+
+#[test]
+fn the_lines_that_zsh_and_bash_run_are_told_as_they_were_typed() {
+    let zsh = found(&["/bin/zsh", "/usr/bin/zsh"]).map(|path| ("zsh", path, ".zshrc", ZSH));
+    let bash = found(&[
+        "/opt/homebrew/bin/bash",
+        "/usr/bin/bash",
+        "/usr/local/bin/bash",
+    ])
+    .map(|path| ("bash", path, ".bashrc", BASH));
+    for (name, path, file, text) in [zsh, bash].into_iter().flatten() {
+        let mut shell = Shell::start(&format!("runs-{name}"), &path, file, text);
+        shell.session.lock().set_tells_entered(true);
+        let long = format!("echo {} >/dev/null", "wraps ".repeat(20));
+        for line in [
+            "cd alpha",
+            " echo spaced",
+            "clear; echo \"caffè | 日\"",
+            &long,
+            "false # the last",
+        ] {
+            shell.session.send(line);
+            shell.shows("the line", &typed(line, ""));
+            shell.session.send("\r");
+            shell.shows("the prompt after it", &typed("", ""));
+        }
+        let entered = shell.session.lock().take_entered();
+        let lines: Vec<&str> = entered
+            .iter()
+            .map(|entered| entered.line.as_str())
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "cd alpha",
+                " echo spaced",
+                "clear; echo \"caffè | 日\"",
+                &long,
+                "false # the last"
+            ],
+            "{name}"
+        );
+        assert!(entered.iter().all(|entered| entered.own), "{name}");
+        // Each in the folder that it started in.
+        let folders: Vec<bool> = entered
+            .iter()
+            .map(|entered| {
+                let folder = entered.folder.as_ref().expect("a folder");
+                folder.path.ends_with("/alpha")
+            })
+            .collect();
+        assert_eq!(folders, [false, true, true, true, true], "{name}");
+    }
+}

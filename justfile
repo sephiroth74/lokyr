@@ -537,6 +537,10 @@ e2e *args: bundle
 bench-search:
     cargo test --locked --release -p lokyr-kernel --lib -- --ignored --nocapture the_search_of_100k_lines
 
+# Measure the commands' history of 10 000 commands, and a shell's own history file of as many lines: their first read, then a look for what goes on after a typed line, the median of five, of a release build; on an idle machine.
+bench-history:
+    cargo test --locked --release -p lokyr-kernel --lib -- --ignored --nocapture the_history_of_10k_commands
+
 # Measure a Luau plugin's activation, its compilation within, and its VM's heap once active, of the template that `sleip new` makes and of a plugin of 2000 lines, in both executions, of a release build; on an idle machine.
 bench-luau:
     cargo test --locked --release -p lokyr-plugin-host-luau --test budgets -- --ignored --nocapture

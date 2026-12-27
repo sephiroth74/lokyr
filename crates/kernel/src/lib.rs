@@ -12,6 +12,7 @@ pub mod commands;
 pub mod config;
 pub mod diagnostics;
 mod git;
+pub mod history;
 pub mod keymap;
 pub mod l10n;
 pub mod layouts;

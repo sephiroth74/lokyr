@@ -1173,6 +1173,25 @@ pub struct TypedLine {
     pub host: Option<String>,
 }
 
+/// The most commands that a read of the commands run before gives.
+pub const MOST_PAST_COMMANDS: usize = 256;
+
+/// A command that was run before, of this run of Lokyr's or of an earlier
+/// one, or that the shell's own history holds: a line to run again.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastCommand {
+    /// Its line, of no line break nor control character.
+    pub line: String,
+    /// Whether it ran in the folder that the pane's shell is in; false of
+    /// the shell's own history, which tells no folder.
+    #[serde(default)]
+    pub here: bool,
+    /// When it started last, in seconds since 1970-01-01, in UTC; none of
+    /// the shell's own history.
+    #[serde(default)]
+    pub time: Option<u64>,
+}
+
 /// A command that the shell marked, as its integration tells it (OSC 133),
 /// as a read of a pane's commands gives it: its id, the cell of each of its
 /// marks, by its column and its row's number, if its row is in the pane

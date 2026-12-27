@@ -811,6 +811,10 @@ export type TestHost = {
     -- Gives the pane the line `line` typed at its prompt, as a read of it
     -- gives it, or none, and tells it as `line-changed`.
     set_typed_line: (line: TypedLine?) -> (),
+    -- Gives the history of the pane's shell the commands `commands`, in the
+    -- order that `past_commands` gives those that match, each of its line
+    -- as a whole.
+    set_past_commands: (commands: { PastCommand }) -> (),
     -- The PNG on the clipboard, if the plugin put one there.
     clipboard_image: () -> string?,
     -- The saves whose panels show, in the order of their ids.

@@ -36,6 +36,7 @@ mod folders;
 mod frame;
 mod gateway;
 mod held;
+mod history;
 mod images;
 mod input;
 mod installed;

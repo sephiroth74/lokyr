@@ -293,6 +293,9 @@ pub struct Pane {
     /// Whether its terminal's snapshots take the line typed at the prompt,
     /// as the app asked last.
     tells_line: bool,
+    /// Whether its terminal keeps the lines of the commands that start, as
+    /// the app asked last.
+    tells_entered: bool,
     /// The line typed at the prompt as the last frame that changed it
     /// showed it, and as `line-changed` told it.
     line_seen: Option<terminal::TypedLine>,
@@ -618,6 +621,7 @@ impl Pane {
             slices: 0,
             told_viewport: None,
             tells_line: false,
+            tells_entered: false,
             line_seen: None,
             line_told: None,
             sticky_prompts: false,
@@ -927,6 +931,109 @@ impl Pane {
             session.lock().set_snapshots_typed_line(on);
             self.tells_line = on;
         }
+    }
+
+    /// Has its terminal keep the line of each command that starts, or not,
+    /// for [`Pane::take_started`], as [`Terminal::set_tells_entered`] does:
+    /// of the terminal's lock only as the ask changes.
+    pub fn set_tells_entered(&mut self, on: bool) {
+        if self.tells_entered == on {
+            return;
+        }
+        if let Some(session) = &self.session {
+            session.lock().set_tells_entered(on);
+            self.tells_entered = on;
+        }
+    }
+
+    /// The commands that started since the last call, for the history of
+    /// them, while [`Pane::set_tells_entered`] asks for them: those of its
+    /// own shell, of this machine, and, while an `ssh` is in its foreground,
+    /// as [`Pane::ssh`] keeps it, the others, of its host. None of any other
+    /// marks, as a program's output may hold them.
+    pub fn take_started(&self) -> Vec<crate::history::Started> {
+        if !self.tells_entered {
+            return Vec::new();
+        }
+        let Some(session) = &self.session else {
+            return Vec::new();
+        };
+        let entered = session.lock().take_entered();
+        if entered.is_empty() {
+            return Vec::new();
+        }
+        let ssh = self.ssh_destination().map(|destination| destination.host);
+        let here = lokyr_pty::host_name();
+        entered
+            .into_iter()
+            .filter_map(|entered| {
+                let away = !entered.own;
+                if away && ssh.is_none() {
+                    return None;
+                }
+                let (host, folder) = self.told_place(entered.folder.as_deref(), &here);
+                let is_there = host.is_some() == away;
+                Some(crate::history::Started {
+                    run: crate::history::Run {
+                        pane: self.id.get(),
+                        command: entered.id,
+                    },
+                    line: entered.line,
+                    folder: folder.filter(|_| is_there),
+                    machine: away.then(|| crate::history::Machine {
+                        ssh: ssh.clone(),
+                        host,
+                    }),
+                    time: entered.started,
+                })
+            })
+            .collect()
+    }
+
+    /// The machine that `told`, a folder of OSC 7, is of, by its name, none
+    /// of this one, whose name is `here`; and its path.
+    fn told_place(
+        &self,
+        told: Option<&terminal::WorkingDirectory>,
+        here: &str,
+    ) -> (Option<String>, Option<String>) {
+        let Some(told) = told else {
+            return (None, None);
+        };
+        let host = (!self.is_here(&told.host, here)).then(|| told.host.clone());
+        (host, Some(told.path.clone()))
+    }
+
+    /// Where the shell at its prompt is, as the history of the commands
+    /// looks for them: its machine, the folder that it told, and the file of
+    /// its own history, of the pane's own shell, as it noted it. None of a
+    /// pane that shows no prompt, as [`Pane::typed_line`] tells it.
+    pub fn history_place(&self) -> Option<crate::history::Place> {
+        use crate::history::{Machine, Place, ShellFile, ShellKind};
+        let (line, told, note) = {
+            let terminal = self.session.as_ref()?.lock();
+            (
+                terminal.typed_line()?,
+                terminal.working_directory().cloned(),
+                terminal.shell_note(),
+            )
+        };
+        let away = self.of_line(line)?.host.is_some();
+        let (host, folder) = self.told_place(told.as_ref(), &lokyr_pty::host_name());
+        let is_there = host.is_some() == away;
+        Some(Place {
+            machine: away.then(|| Machine {
+                ssh: self.ssh_destination().map(|destination| destination.host),
+                host,
+            }),
+            folder: folder.filter(|_| is_there),
+            shell: note.filter(|_| !away).and_then(|note| {
+                Some(ShellFile {
+                    kind: ShellKind::of_name(&note.shell)?,
+                    path: PathBuf::from(note.history.as_ref()?),
+                })
+            }),
+        })
     }
 
     /// Matches each line of its program's output against `triggers` from

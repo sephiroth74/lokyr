@@ -32,8 +32,10 @@ pub const RESERVED_NAMES: &[&str] = &[
     "blocks",
     "command-header",
     "command-palette",
+    "completions",
     "copy-mode",
     "core-actions",
+    "history",
     "keymap-macos",
     "links",
     "lokyr",
@@ -47,6 +49,7 @@ pub const RESERVED_NAMES: &[&str] = &[
     "settings",
     "sleip",
     "splits",
+    "suggestions",
     "tabs",
     "window",
 ];

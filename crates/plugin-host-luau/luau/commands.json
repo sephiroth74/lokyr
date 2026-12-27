@@ -561,6 +561,34 @@
   },
   {
     "capabilities": [
+      "history-read"
+    ],
+    "category": "edit",
+    "name": "history.clear",
+    "params": [],
+    "plugin": null,
+    "title": "Clear Command History…",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "history-read"
+    ],
+    "category": "edit",
+    "name": "history.forget",
+    "params": [
+      {
+        "default": null,
+        "kind": "string",
+        "name": "line"
+      }
+    ],
+    "plugin": null,
+    "title": "Forget Command",
+    "when": null
+  },
+  {
+    "capabilities": [
       "terminal-read",
       "process-read",
       "clipboard-write"

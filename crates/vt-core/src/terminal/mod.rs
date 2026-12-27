@@ -15,6 +15,7 @@ mod desktop_notifications;
 mod drags;
 mod drops;
 mod edit;
+mod entered;
 mod erase;
 mod escape;
 mod events;
@@ -85,6 +86,9 @@ unstable! {
 pub use images::{IMAGE_MEMORY, Image, ImageFormat, MOST_PIXELS, Part, Placed, Side, Source};
 unstable! {
     pub use images::{MOST_PLACEMENTS, Placing, dimensions};
+}
+unstable! {
+    pub use entered::{Entered, MOST_ENTERED, ShellNote};
 }
 pub use keyboard::KeyboardFlags;
 pub use kitty::{ImageFile, ImageMedium};
@@ -645,6 +649,9 @@ pub struct Terminal {
     /// [`Terminal::take_own_prompt_note`] reads them at that mark, so that
     /// a line feed reads nothing of it.
     own_prompt_note: Option<PinId>,
+    /// The commands' lines that wait for the embedder, and the own shell's
+    /// notes of itself, which RIS keeps.
+    entering: entered::Entering,
     /// The theme's colors, which the resets bring back, and the colors
     /// now, which programs can change.
     default_colors: Colors,
@@ -900,6 +907,7 @@ impl Terminal {
             shell_token: None,
             shell_told_token: false,
             own_prompt_note: None,
+            entering: entered::Entering::default(),
             default_colors: Colors::default(),
             colors: Colors::default(),
             cell_size: None,

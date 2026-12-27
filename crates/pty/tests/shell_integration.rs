@@ -627,6 +627,130 @@ fn each_shell_tells_its_token_in_its_marks_and_so_does_one_started_again_in_its_
     }
 }
 
+/// The note that the shell's integration tells of itself, `E`, in `text`:
+/// its options past the token's.
+fn note_of<'a>(text: &'a str, told: &str) -> &'a str {
+    let start = format!("\x1b]133;E{told};");
+    let at = text
+        .find(&start)
+        .unwrap_or_else(|| panic!("no note in {text:?}"));
+    text[at + start.len()..].split('\x07').next().unwrap()
+}
+
+#[test]
+fn each_shell_notes_its_history_and_its_folders_where_they_change() {
+    let zsh = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]);
+    for path in [zsh, modern_bash()].into_iter().flatten() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        // A nested shell of no name of its own, of the same files.
+        let home = home(
+            &format!("note-{name}"),
+            &[
+                (
+                    ".zshrc",
+                    "PS1='note> '\nHISTFILE=\"$HOME/a b/history\"\nPATH=\"/opt/x y:$PATH\"\n",
+                ),
+                (".bashrc", "PS1='note> '\nPATH=\"/opt/x y:$PATH\"\n"),
+            ],
+        );
+        let mut shell = Shell::start(&path, &home);
+        let told = shell.told();
+        let first = note_of(shell.until("note> "), &told).to_owned();
+        let pid = first.split(';').next().unwrap().to_owned();
+        assert!(pid.starts_with("pid="), "{first:?}");
+        let folder = url_path(&home);
+        // The history of bash is its own, not the one of the POSIX mode
+        // that it starts in.
+        let history = if name == "zsh" {
+            format!("{folder}/a%20b/history")
+        } else {
+            format!("{folder}/.bash_history")
+        };
+        assert!(
+            first.starts_with(&format!(
+                "{pid};shell={name};histfile_url={history};path_url=/opt/x%20y:"
+            )),
+            "{first:?}"
+        );
+        assert_eq!(first.contains(";fpath_url=/"), name == "zsh", "{first:?}");
+        // Nothing changed: its process alone.
+        shell.run("true");
+        assert_eq!(note_of(shell.until("note> \x1b]133;B"), &told), pid);
+        // Its folders changed: whole again.
+        shell.run("PATH=\"/new:$PATH\"");
+        let changed = note_of(shell.until("note> \x1b]133;B"), &told).to_owned();
+        assert!(
+            changed.contains(";path_url=/new:/opt/x%20y:"),
+            "{changed:?}"
+        );
+        // A line that keeps no history.
+        shell.run("unset HISTFILE");
+        let none = note_of(shell.until("note> \x1b]133;B"), &told).to_owned();
+        assert!(none.contains(";histfile_url=;path_url=/new:"), "{none:?}");
+    }
+}
+
+#[test]
+fn a_shell_of_no_token_and_a_host_s_note_nothing() {
+    let zsh = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]);
+    for path in [zsh, modern_bash()].into_iter().flatten() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let home = home(
+            &format!("no-note-{name}"),
+            &[
+                (
+                    ".zshrc",
+                    "PS1='none> '\nunset LOKYR_SHELL_TOKEN _lokyr_token\n",
+                ),
+                (
+                    ".bashrc",
+                    "PS1='none> '\nunset LOKYR_SHELL_TOKEN _lokyr_token\n",
+                ),
+            ],
+        );
+        let mut shell = Shell::start(&path, &home);
+        shell.until("none> \x1b]133;B");
+        shell.run("true");
+        let text = shell.until("none> \x1b]133;B");
+        assert!(text.contains("\x1b]133;D;0"), "{text:?}");
+        assert!(!text.contains("\x1b]133;E"), "{text:?}");
+    }
+    // What a host gets of the integration has no word of it.
+    for script in [
+        lokyr_pty::host_integration::zsh(),
+        lokyr_pty::host_integration::bash(),
+        lokyr_pty::host_integration::fish(),
+    ] {
+        assert!(!script.contains("133;E"), "{script}");
+        assert!(!script.contains("_lokyr_note"), "{script}");
+        assert!(!script.contains("_lokyr_spaced"), "{script}");
+    }
+}
+
+#[test]
+fn zsh_tells_a_line_s_first_space_that_its_options_take_away() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        eprintln!("no zsh here");
+        return;
+    };
+    let home = home(
+        "zsh-space",
+        &[(
+            ".zshrc",
+            "PS1='space> '\nHISTSIZE=100\nsetopt hist_ignore_space hist_reduce_blanks\n",
+        )],
+    );
+    let mut shell = Shell::start(&zsh, &home);
+    let told = shell.told();
+    shell.until("space> ");
+    shell.run(" echo  a");
+    shell.until(&format!("\x1b]133;C;cmdline_url=%20echo%20a{told}\x07"));
+    shell.until("space> \x1b]133;B");
+    // The next line's is its own.
+    shell.run("echo b");
+    shell.until(&format!("\x1b]133;C;cmdline_url=echo%20b{told}\x07"));
+}
+
 #[test]
 fn a_shell_s_token_is_its_own_where_it_loads_the_integration_alone() {
     let shell = |args: &[&str], integrated: bool| {

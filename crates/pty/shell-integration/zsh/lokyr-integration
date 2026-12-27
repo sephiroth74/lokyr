@@ -28,6 +28,39 @@ _lokyr_report_cwd() {
     builtin print -nr -- $'\e]7;file://'"${HOST}${url}"$'\a'
 }
 
+# {{ The app's own panes alone, which a host's integration leaves out.
+# What the shell notes of itself before each prompt, of its token: its
+# process, and, where they changed since its last note, the file of its
+# history and the folders of its programs and of its functions, `PATH` and
+# `FPATH`, their bytes but letters, digits and `/._~:-` escaped. Its
+# process alone gives its last note back, as after another shell that it
+# started.
+builtin typeset -g _lokyr_noted=""
+_lokyr_note() {
+    [[ -n "${_lokyr_token-}" ]] || builtin return 0
+    builtin emulate -L zsh -o extended_glob -o no_multibyte
+    builtin local now="${HISTFILE-}"$'\n'"$PATH"$'\n'"$FPATH" told=""
+    if [[ "$now" != "$_lokyr_noted" ]]; then
+        _lokyr_noted="$now"
+        told=";shell=zsh"
+        told+=";histfile_url=${${HISTFILE-}//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
+        told+=";path_url=${PATH//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
+        told+=";fpath_url=${FPATH//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
+    fi
+    builtin print -nr -- $'\e]133;E'"$_lokyr_told;pid=$$$told"$'\a'
+}
+
+# As a line is entered: whether it starts with a space, by which its user
+# leaves it out of the history, and which `hist_reduce_blanks` takes away
+# before the line reaches `_lokyr_preexec`.
+builtin typeset -gi _lokyr_spaced=0
+_lokyr_addhistory() {
+    _lokyr_spaced=0
+    [[ "$1" == ' '* ]] && _lokyr_spaced=1
+    builtin return 0
+}
+# }}
+
 # Before each prompt: the last command's end, of its status, the folder,
 # and the prompt's marks in PS1 and RPROMPT, which a theme may have set
 # anew; the prompt's start announces that ZLE moves its cursor by the left
@@ -41,6 +74,9 @@ _lokyr_precmd() {
         _lokyr_running=0
     fi
     _lokyr_report_cwd
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    _lokyr_note
+    # }}
     builtin local start=$'%{\e]133;A;cl=line'"$_lokyr_told"$'\a%}'
     builtin local input=$'%{\e]133;B'"$_lokyr_told"$'\a%}'
     builtin local right=$'%{\e]133;P;k=r\a%}'
@@ -67,6 +103,10 @@ _lokyr_preexec() {
     # expanded, in its place; either without the line feed that ends it.
     builtin local typed="${1:-$3}"
     typed="${typed%$'\n'}"
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    (( _lokyr_spaced )) && [[ "$typed" != ' '* ]] && typed=" $typed"
+    _lokyr_spaced=0
+    # }}
     builtin local line="${typed//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
     builtin print -nr -- $'\e]133;C;cmdline_url='"${line}${_lokyr_told}"$'\a'
     _lokyr_running=1
@@ -99,6 +139,7 @@ _lokyr_deferred() {
     precmd_functions=(${precmd_functions:#_lokyr_precmd} _lokyr_precmd)
     preexec_functions=(${preexec_functions:#_lokyr_preexec} _lokyr_preexec)
     # {{ The app's own panes alone, which a host's integration leaves out.
+    zshaddhistory_functions=(${zshaddhistory_functions:#_lokyr_addhistory} _lokyr_addhistory)
     # ssh, unless the user has a function of that name. An alias of theirs
     # runs as they wrote it, and the ssh that it calls is this one; a global
     # alias, which would expand in the definition itself, leaves ssh alone.

@@ -133,6 +133,10 @@ pub struct FakePane {
     /// gives it, whose change a test tells with a `line-changed` event:
     /// none by default.
     pub typed_line: Option<host::TypedLine>,
+    /// The commands run before on the machine of its shell, in the order
+    /// that an ask of them gives them in, of which the ask takes those that
+    /// start as it says: none by default.
+    pub past_commands: Vec<host::PastCommand>,
     /// Its view, as a read of it gives it; of none, its screen, the last
     /// of its rows held, as many as its grid's, of no scrollback above
     /// them.
@@ -345,6 +349,7 @@ impl Default for FakePane {
             command_lines: BTreeMap::new(),
             edited_line: None,
             typed_line: None,
+            past_commands: Vec::new(),
             viewport: None,
             cursor: (0, 0),
             held_cursor: None,
@@ -2226,6 +2231,7 @@ impl FakeHost {
             let taken = matches!(
                 event,
                 Event::Lines { .. }
+                    | Event::PastCommands { .. }
                     | Event::Searched { .. }
                     | Event::PanelClosed(_)
                     | Event::PageShown(_)
@@ -5325,6 +5331,27 @@ impl Calling<'_> {
                     pane,
                     lines,
                     complete: true,
+                });
+                Response::Reading(id)
+            }
+            Request::PastCommands { pane, start, limit } => {
+                let commands = host
+                    .held(*pane)?
+                    .past_commands
+                    .iter()
+                    .filter(|past| past.line.len() > start.len() && past.line.starts_with(start))
+                    .take((*limit).min(host::MOST_PAST_COMMANDS))
+                    .cloned()
+                    .collect();
+                let (asked, id) = (*pane, self.host.next_id());
+                // The ask of the same pane before it has no answer.
+                self.host.owed.retain(
+                    |event| !matches!(event, Event::PastCommands { pane, .. } if *pane == asked),
+                );
+                self.host.owed.push(Event::PastCommands {
+                    id,
+                    pane: asked,
+                    commands,
                 });
                 Response::Reading(id)
             }

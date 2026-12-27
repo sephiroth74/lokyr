@@ -27,9 +27,9 @@ use crate::command::{Args, Capability, Command, Error};
 use crate::event::WorkspaceEvent;
 use crate::host::{
     BarPlace, Binding, Bytes, Color, CommandInfo, Current, DecorationLook, Direction, Edge, Found,
-    GroupId, GroupInfo, Layout, Line, LineText, PaneId, ScreenPoint, Scroll, SearchMatch,
-    SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId,
-    TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
+    GroupId, GroupInfo, Layout, Line, LineText, PaneId, PastCommand, ScreenPoint, Scroll,
+    SearchMatch, SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side, StyleRun,
+    TabId, TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
 };
 use crate::ui::{PanelId, PanelOptions, ViewId};
 use crate::view::Key;
@@ -886,6 +886,29 @@ pub enum Request {
     /// of a shell on another machine that marks its prompts, over the
     /// `ssh` in the pane's foreground, its own.
     TypedLine(PaneId),
+    /// Looks for the commands that were run before on the machine whose
+    /// shell shows a pane's prompt, on a thread of the host's: the host
+    /// answers with the ask's id, and the commands come as an
+    /// [`Event::PastCommands`] of that id, to the plugin alone. Those whose
+    /// lines start with `start` and go on after it, or all of an empty one:
+    /// first those that ran in the folder that the shell is in, however
+    /// long ago, then those that ran elsewhere, then those that the shell's
+    /// own history alone holds, the latest first in each, a line once. None
+    /// that failed, but one that Control-C ended, nor one typed after a
+    /// space, of several lines, or while the shell hid it; of a shell on
+    /// another machine, over `ssh`, those that ran there alone, and none of
+    /// a pane that shows no prompt. A new ask of the same pane takes the
+    /// place of the plugin's last one, which has no answer then.
+    PastCommands {
+        /// The pane.
+        pane: PaneId,
+        /// What their lines start with, as the line typed before the
+        /// cursor.
+        start: String,
+        /// How many, [`MOST_PAST_COMMANDS`](crate::host::MOST_PAST_COMMANDS)
+        /// at most.
+        limit: usize,
+    },
     /// Runs a command line in a pane's shell, at its prompt: while the
     /// shell edits an empty command line there, as a read of the edited
     /// line tells it, the host pastes `line`, bracketed as the program
@@ -1579,6 +1602,12 @@ impl Request {
                     // them.
                     needed.push(Capability::HistoryRead);
                 }
+                // The commands that Lokyr keeps for the plugin.
+                if names.iter().any(|name| name == PAST_COMMANDS)
+                    && !needed.contains(&Capability::HistoryRead)
+                {
+                    needed.push(Capability::HistoryRead);
+                }
                 if names
                     .iter()
                     .any(|name| name == POINTER || name == CLICK || name == PROMPT_ROWS_MENU)
@@ -1693,6 +1722,7 @@ impl Request {
             | Self::CommandLine { .. }
             | Self::ShellCommand { .. }
             | Self::CommandAt { .. }
+            | Self::PastCommands { .. }
             | Self::SelectedBlock(_) => Some(Capability::HistoryRead),
             Self::OpenQuickWindow { .. } | Self::ShowQuickWindow { .. } => {
                 Some(Capability::GlobalHotkey)
@@ -1870,6 +1900,7 @@ impl Request {
             | Self::CommandAt { .. }
             | Self::EditedLine(_)
             | Self::TypedLine(_)
+            | Self::PastCommands { .. }
             | Self::SelectedBlock(_)
             | Self::Viewport(_)
             | Self::CursorCell(_)
@@ -2057,7 +2088,7 @@ pub enum Response {
     Boolean(bool),
     /// The text's size, in points.
     FontSize(f32),
-    /// A read's id, whose rows come as an event.
+    /// A read's id, whose rows, or whose commands, come as an event.
     Reading(u64),
     /// A search's id, whose matches come as events.
     Searching(u64),
@@ -2179,6 +2210,10 @@ pub const VIEWPORT_CHANGED: &str = "viewport-changed";
 /// The name of [`Event::LineChanged`], as a plugin subscribes to it.
 pub const LINE_CHANGED: &str = "line-changed";
 
+/// The name of [`Event::PastCommands`], as a plugin subscribes to it, for
+/// which Lokyr keeps the commands that the panes' shells run.
+pub const PAST_COMMANDS: &str = "past-commands";
+
 /// The name of [`Event::CommandStarted`], as a plugin subscribes to it.
 pub const COMMAND_STARTED: &str = "command-started";
 
@@ -2213,6 +2248,7 @@ pub fn is_event_name(name: &str) -> bool {
             WINDOW_FOCUS,
             VIEWPORT_CHANGED,
             LINE_CHANGED,
+            PAST_COMMANDS,
             COMMAND_STARTED,
             COMMAND_ENDED,
             PLUGINS_CHANGED,
@@ -2359,6 +2395,20 @@ pub enum Event {
         /// The line, as [`Request::TypedLine`] gives it; none once the
         /// shell edits none, as a command runs.
         line: Option<TypedLine>,
+    },
+    /// The commands run before that the plugin asked for, to it alone,
+    /// whether it subscribed to them or not, as
+    /// [`Request::PastCommands`] tells them. Lokyr keeps the commands that
+    /// the panes' shells run, for this run and the next ones, while a
+    /// plugin that runs subscribes to this event: of none, a plugin finds
+    /// those that it kept before, and those of the shell's own history.
+    PastCommands {
+        /// The ask's id.
+        id: u64,
+        /// The pane.
+        pane: PaneId,
+        /// The commands, the first the one to suggest.
+        commands: Vec<PastCommand>,
     },
     /// A command that the shell marked started in a pane, as its output's
     /// mark came, of its id among the pane's commands, as a read of them
@@ -2608,6 +2658,7 @@ impl Event {
             Self::WindowFocus { .. } => WINDOW_FOCUS,
             Self::ViewportChanged { .. } => VIEWPORT_CHANGED,
             Self::LineChanged { .. } => LINE_CHANGED,
+            Self::PastCommands { .. } => PAST_COMMANDS,
             Self::CommandStarted { .. } => COMMAND_STARTED,
             Self::CommandEnded { .. } => COMMAND_ENDED,
             Self::ConfigChanged => "config-changed",
@@ -2816,7 +2867,7 @@ impl Request {
             Self::FocusedWindow { .. } | Self::OpenQuickWindow { .. } => "window",
             Self::FocusedPane { .. } | Self::Split { .. } | Self::OpenPopup { .. } => "pane",
             Self::LineText { .. } => "line",
-            Self::ReadLines { .. } => "reading",
+            Self::ReadLines { .. } | Self::PastCommands { .. } => "reading",
             Self::Search { .. } => "searching",
             Self::CursorCell { .. } => "cell",
             Self::SearchMatches { .. } => "matches",

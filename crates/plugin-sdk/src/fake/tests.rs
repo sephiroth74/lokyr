@@ -573,6 +573,41 @@ fn a_read_of_rows_gives_every_row_held_from_the_first_a_blank_one_empty() {
 }
 
 #[test]
+fn an_ask_of_past_commands_gives_those_that_go_on_and_takes_the_earlier_ones_place() {
+    let past = |line: &str| host::PastCommand {
+        line: line.to_owned(),
+        here: true,
+        time: None,
+    };
+    let mut host = FakeHost::new("acme/probe");
+    for id in [1, 2] {
+        host.pane(PaneId(id)).past_commands =
+            ["make", "make test", "ls", "make lint"].map(past).to_vec();
+    }
+    let mut probe = Probe::new(|cx, _| {
+        cx.past_commands(PaneId(1), "l", 10)?;
+        cx.past_commands(PaneId(2), "make", 1)?;
+        cx.past_commands(PaneId(1), "make", 10).map(|_| ())
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let owed = std::mem::take(&mut host.owed);
+    let found: Vec<(u64, Vec<&str>)> = owed
+        .iter()
+        .map(|event| match event {
+            Event::PastCommands { pane, commands, .. } => {
+                let lines = commands.iter().map(|past| past.line.as_str());
+                (pane.0, lines.collect())
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [(2, vec!["make test"]), (1, vec!["make test", "make lint"])]
+    );
+}
+
+#[test]
 fn a_read_of_commands_gives_those_that_meet_its_rows_and_the_view_its_screen() {
     let mut host = FakeHost::new("acme/probe");
     let pane = host.pane(PaneId(1));

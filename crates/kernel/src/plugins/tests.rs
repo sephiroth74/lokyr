@@ -227,6 +227,8 @@ pub(super) struct App {
     pub(super) ssh_folder: Option<std::path::PathBuf>,
     /// The ssh config's hosts.
     pub(super) ssh_hosts: crate::ssh::config::Cache,
+    /// The commands run before, in memory alone.
+    pub(super) history: crate::history::History,
 }
 
 /// The themes of an app of the tests: the built-in ones, dark in force.
@@ -279,6 +281,7 @@ impl App {
             tailnet: &self.tailnet,
             ssh_folder: self.ssh_folder.as_deref(),
             ssh_hosts: &self.ssh_hosts,
+            history: &self.history,
             menu_bar: &Vec::new,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -3574,6 +3577,94 @@ fn a_plugin_s_reads_of_rows_are_a_few_at_a_time() {
     plugins.entries[0].state.status = Status::Disabled;
     plugins.take_reads();
     assert!(plugins.out.reads.is_empty());
+}
+
+#[test]
+fn a_plugin_finds_the_commands_run_before_of_its_last_ask_of_a_pane() {
+    let mut app = App::default();
+    // A shell at its prompt in `/here`, of `git ` typed.
+    let window = window(
+        &mut app,
+        concat!(
+            "stty -icanon -echo; ",
+            r"printf '\033]7;file:///here\007\033]133;A\007$ \033]133;B\007git '; ",
+            "read line",
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    let start = Instant::now();
+    let at_prompt = |app: &App| app.workspace.pane(pane).unwrap().typed_line().is_some();
+    while !at_prompt(&app) {
+        assert!(start.elapsed() < Duration::from_secs(10), "no prompt");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for (command, line, folder) in [(1, "git fetch", "/here"), (2, "git push", "/there")] {
+        app.history.started(crate::history::Started {
+            run: crate::history::Run { pane: 1, command },
+            line: line.to_owned(),
+            folder: Some(folder.to_owned()),
+            machine: None,
+            time: std::time::UNIX_EPOCH + Duration::from_secs(command),
+        });
+    }
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new((Vec::new(), Vec::new())));
+    let (asked, heard) = (Rc::clone(&log), Rc::clone(&log));
+    plugins
+        .add(
+            "asker",
+            Box::new(Scripted {
+                activate: Box::new(|cx| {
+                    cx.register_command(command("asker.ask"))?;
+                    cx.register_command(command("asker.fail"))
+                }),
+                on_command: Box::new(move |cx, name, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    if name == "asker.fail" {
+                        cx.past_commands(pane, "never", 10)?;
+                        return Err(Error::new(Code::Failed, "after its ask"));
+                    }
+                    let line = cx.typed_line(pane)?.unwrap().before;
+                    for start in ["", "git p", &line] {
+                        let id = cx.past_commands(pane, start, 10)?;
+                        asked.borrow_mut().0.push(id);
+                    }
+                    Ok(())
+                }),
+                on_event: Some(Box::new(move |_, events| {
+                    heard.borrow_mut().1.extend(events.iter().cloned());
+                    Ok(())
+                })),
+            }),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    plugins
+        .run("asker.ask", Args::new(), &mut app.context())
+        .unwrap();
+    // Another call's ask, which fails, takes the place of none.
+    plugins
+        .run("asker.fail", Args::new(), &mut app.context())
+        .unwrap_err();
+    while plugins.waiting() || plugins.has_events() {
+        assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let (asked, heard) = &*log.borrow();
+    let past = |line: &str, here: bool, time: u64| host::PastCommand {
+        line: line.to_owned(),
+        here,
+        time: Some(time),
+    };
+    assert_eq!(
+        *heard,
+        [Event::PastCommands {
+            id: asked[2],
+            pane: pane.into(),
+            commands: vec![past("git fetch", true, 1), past("git push", false, 2)],
+        }]
+    );
 }
 
 #[test]

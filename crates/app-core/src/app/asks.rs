@@ -290,6 +290,12 @@ impl<B: Backend> App<B> {
                 .map(str::to_owned);
             self.show_title(platform, window);
         }
+        if self.history_ask == Some(alert) {
+            self.history_ask = None;
+            if button == 0 {
+                self.history.clear();
+            }
+        }
         if self.quit_ask == Some(alert) {
             self.quit_ask = None;
             let system = std::mem::take(&mut self.system_quit);

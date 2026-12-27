@@ -484,6 +484,8 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("app.settings", "Settings…", Category::App),
             ("app.settings-window", "Open Settings Window", Category::App),
+            ("history.clear", "Clear Command History…", Category::Edit),
+            ("history.forget", "Forget Command", Category::Edit),
             ("pane.annotate", "Annotate…", Category::Edit),
             ("pane.edit-annotation", "Edit Annotation…", Category::Edit),
             ("pane.float", "Float Pane", Category::Panes),
