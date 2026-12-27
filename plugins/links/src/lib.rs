@@ -307,11 +307,13 @@ impl Plugin for Links {
                 Category::Edit,
                 Some(Capability::PaneView),
             ),
+            // A page loads with no question: the user's own keys and menus,
+            // and a plugin that runs commands as the user does, alone.
             (
                 QUICK_LOOK,
                 "Quick Look",
                 Category::View,
-                Some(Capability::Open),
+                Some(Capability::UserCommands),
             ),
             (
                 REVEAL,
@@ -1236,7 +1238,7 @@ impl Links {
         let Some((pane, at)) = cell else {
             return Ok(Previewed::Nothing);
         };
-        let remote = remote_of(cx, pane);
+        let remote = machine_of(cx, pane);
         let mut elsewhere = None;
         for (target, ..) in self.candidates(cx, pane, at, remote.is_some())? {
             if remote.is_some() && names_file(&target) {
@@ -1427,6 +1429,18 @@ fn remote_of(cx: &mut Cx<'_>, pane: PaneId) -> Option<Remote> {
     Some(Remote {
         host: label.host?,
         folder: label.folder,
+    })
+}
+
+/// The other machine whose files the paths in `pane` name: the one that its
+/// shell tells, as [`remote_of`] gives it, or the one that the `ssh` in it
+/// connects to, of no folder, where no shell there tells one.
+fn machine_of(cx: &mut Cx<'_>, pane: PaneId) -> Option<Remote> {
+    remote_of(cx, pane).or_else(|| {
+        Some(Remote {
+            host: cx.pane_label(pane).ok()?.ssh_host?,
+            folder: None,
+        })
     })
 }
 

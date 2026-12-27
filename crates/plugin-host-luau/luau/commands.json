@@ -705,7 +705,7 @@
     "capabilities": [
       "terminal-read",
       "process-read",
-      "open"
+      "user-commands"
     ],
     "category": "view",
     "name": "links.quick-look",

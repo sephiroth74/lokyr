@@ -146,6 +146,7 @@ impl Preview {
         if loaded.is_null() {
             return None;
         }
+        sweep();
         let class = AnyClass::get(PANEL)?;
         // SAFETY: the class's method, of a panel or none, on the main
         // thread.
@@ -451,12 +452,40 @@ fn is_clicked() -> bool {
     })
 }
 
+/// Removes, on a thread of its own, the files that a Lokyr which ended
+/// before it could left in the temporary folder.
+fn sweep() {
+    // Of no thread, they go at another start, or as the system empties the
+    // folder.
+    let _ = std::thread::Builder::new()
+        .name("lokyr-sweep".to_owned())
+        .spawn(|| lokyr_platform_core::sweep_previews(&std::env::temp_dir(), runs));
+}
+
+/// Whether a process of `id` runs, of whatever account.
+fn runs(id: u32) -> bool {
+    let Ok(id) = libc::pid_t::try_from(id) else {
+        return false;
+    };
+    // SAFETY: the signal 0 is none: the call tells whether there is a
+    // process to send one to.
+    let there = unsafe { libc::kill(id, 0) } == 0;
+    there || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+
 /// A bookmark of the page at `url`, a file that the panel shows the page
-/// of, named as its host.
+/// of, named as its host: the host that the system finds in the URL, and
+/// the URL as the system reads it, so that the name is the one of the site
+/// that the page comes from. None of a URL without a host.
 fn bookmark_of(url: &str) -> std::io::Result<PreviewFile> {
-    PreviewFile::new(format!("{}.webloc", name_of(url)).as_ref(), |file| {
-        let page =
-            NSDictionary::from_slices(&[&*NSString::from_str("URL")], &[&*NSString::from_str(url)]);
+    let url = NSURL::URLWithString(&NSString::from_str(url));
+    let address = url.as_ref().and_then(|url| url.absoluteString());
+    let host = url.and_then(|url| url.host()).map(|host| host.to_string());
+    let (Some(address), Some(host)) = (address, host.filter(|host| !host.is_empty())) else {
+        return Err(std::io::Error::other("it names no site"));
+    };
+    PreviewFile::new(format!("{}.webloc", name_of(&host)).as_ref(), |file| {
+        let page = NSDictionary::from_slices(&[&*NSString::from_str("URL")], &[&*address]);
         // SAFETY: a dictionary of strings alone, which a property list
         // holds.
         unsafe { page.writeToURL_error(&*file_url(file)?) }
@@ -468,27 +497,22 @@ fn file_url(path: &Path) -> std::io::Result<Retained<NSURL>> {
     open::file_url(path).ok_or_else(|| std::io::Error::other("it has no path"))
 }
 
-/// The name of the bookmark of the page at `url`: its host, as a file's
-/// name can hold it.
-fn name_of(url: &str) -> String {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority.rsplit('@').next().unwrap_or_default();
-    // An IPv6 address has colons of its own, in its brackets.
-    let host = match host.rsplit_once(':') {
-        Some((host, port)) if port.bytes().all(|byte| byte.is_ascii_digit()) => host,
-        _ => host,
-    };
-    let name: String = host
+/// The name of the bookmark of a page of `host`, as a file's name can hold
+/// it: of a long one its end, which tells whose site it is.
+fn name_of(host: &str) -> String {
+    let name: Vec<char> = host
         .trim_start_matches('.')
         .chars()
         .filter(|&c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        .take(LONGEST_NAME)
         .collect();
     if name.is_empty() {
-        "Page".to_owned()
-    } else {
-        name
+        return "Page".to_owned();
+    }
+    match name.len().checked_sub(LONGEST_NAME) {
+        None | Some(0) => name.into_iter().collect(),
+        Some(past) => std::iter::once('…')
+            .chain(name.into_iter().skip(past + 1))
+            .collect(),
     }
 }
 
@@ -500,19 +524,55 @@ mod tests {
     fn a_page_is_named_as_its_host() {
         for (url, name) in [
             ("https://example.com/a/b?c#d", "example.com"),
+            ("HTTPS://example.com/", "example.com"),
             ("http://me:secret@example.com:8080/", "example.com"),
             ("https://localhost:3000", "localhost"),
             ("https://example.com?a=b", "example.com"),
             ("http://[::1]:80/", "1"),
             ("https://../../etc", "Page"),
-            ("https:///x", "Page"),
+            // Another site's name before its own, or after it.
+            ("https://example.com@other.example/", "other.example"),
+            ("https://other.example/://example.com/x", "other.example"),
+            ("https://other.example/@example.com", "other.example"),
+            ("https://other.example#@example.com/", "other.example"),
+            // A Cyrillic letter that looks as a Latin one.
+            ("https://ex\u{430}mple.com/", "xn--exmple-4nf.com"),
         ] {
-            assert_eq!(name_of(url), name, "{url}");
+            let bookmark = bookmark_of(url).unwrap();
+            let expected = format!("{name}.webloc");
+            assert_eq!(bookmark.path().file_name().unwrap(), &*expected, "{url}");
         }
-        assert_eq!(
-            name_of(&format!("https://{}/", "a".repeat(300))).len(),
-            LONGEST_NAME
-        );
+    }
+
+    #[test]
+    fn a_url_without_a_host_has_no_page() {
+        for url in [
+            "https:///x",
+            "https:/other.example/://example.com/x",
+            "https:example.com",
+            "https:",
+            "http://",
+        ] {
+            assert!(bookmark_of(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_long_host_s_name_is_its_end() {
+        let host = format!("example.com.{}.other.example", "a".repeat(300));
+        let name = name_of(&host);
+        assert_eq!(name.chars().count(), LONGEST_NAME);
+        assert!(name.starts_with("…aaa") && name.ends_with("a.other.example"));
+        let whole = "a".repeat(LONGEST_NAME);
+        assert_eq!(name_of(&whole), whole);
+    }
+
+    #[test]
+    fn this_process_runs_and_one_of_no_such_id_does_not() {
+        assert!(runs(std::process::id()));
+        // The first process, of another account.
+        assert!(runs(1));
+        assert!(!runs(u32::MAX) && !runs(99_999_999));
     }
 
     #[test]
@@ -521,7 +581,7 @@ mod tests {
         assert_eq!(bookmark.path().file_name().unwrap(), "example.com.webloc");
         let text = std::fs::read_to_string(bookmark.path()).unwrap();
         assert!(
-            text.contains("<string>https://example.com/a?b=&lt;c&gt;&amp;d</string>"),
+            text.contains("<string>https://example.com/a?b=%3Cc%3E&amp;d</string>"),
             "{text}"
         );
     }

@@ -166,7 +166,7 @@ fn the_commands_of_a_cell_register_open_s_bound_to_cmd_click() {
             (
                 QUICK_LOOK,
                 Category::View,
-                of(&["terminal-read", "process-read", "open"])
+                of(&["terminal-read", "process-read", "user-commands"])
             ),
             (
                 REVEAL,
@@ -718,38 +718,47 @@ fn quick_look_of_a_match_that_opens_a_url_shows_its_page() {
 fn quick_look_shows_no_file_of_another_machine_s_shell_and_tells_where_it_is() {
     // `/etc/hosts` from the cell 4, the URL from 15.
     let line = "see /etc/hosts https://lokyr.dev/x";
-    let remote = || {
-        let mut host = screen(&[line]);
-        host.pane(PANE).program = Some("ssh".to_owned());
-        host.pane(PANE).host = Some("box".to_owned());
-        host
-    };
-    let mut host = remote();
-    let (applies, asks) = asked(&mut host, QUICK_LOOK, (6, 0));
-    assert!(!applies);
-    assert!(!asks.iter().any(|r| matches!(r, Request::QuickLook(_))));
-    let told = &host.notices().last().expect("a notice").text;
-    assert!(
-        told.contains("`/etc/hosts`") && told.contains("box"),
-        "{told}"
-    );
-    // A `file:` URL names a file there too, of whatever host.
-    for target in ["file://box/etc/hosts", "file:///etc/hosts"] {
+    // Of a shell that tells its machine, and of one that does not, which
+    // the `ssh` that connects to it tells.
+    for told in [true, false] {
+        let remote = || {
+            let mut host = screen(&[line]);
+            let pane = host.pane(PANE);
+            pane.program = Some("ssh".to_owned());
+            if told {
+                pane.host = Some("box".to_owned());
+            } else {
+                pane.ssh_host = Some("box".to_owned());
+            }
+            host
+        };
         let mut host = remote();
-        for column in 0..4 {
-            host.pane(PANE).links.insert((column, 0), target.to_owned());
-        }
-        let (applies, asks) = asked(&mut host, QUICK_LOOK, (1, 0));
+        let (applies, asks) = asked(&mut host, QUICK_LOOK, (6, 0));
         assert!(!applies);
         assert!(!asks.iter().any(|r| matches!(r, Request::QuickLook(_))));
+        let told = &host.notices().last().expect("a notice").text;
+        assert!(
+            told.contains("`/etc/hosts`") && told.contains("box"),
+            "{told}"
+        );
+        // A `file:` URL names a file there too, of whatever host.
+        for target in ["file://box/etc/hosts", "file:///etc/hosts"] {
+            let mut host = remote();
+            for column in 0..4 {
+                host.pane(PANE).links.insert((column, 0), target.to_owned());
+            }
+            let (applies, asks) = asked(&mut host, QUICK_LOOK, (1, 0));
+            assert!(!applies);
+            assert!(!asks.iter().any(|r| matches!(r, Request::QuickLook(_))));
+        }
+        // The page is the same from here.
+        let mut host = remote();
+        assert_eq!(
+            asked(&mut host, QUICK_LOOK, (20, 0)),
+            (true, previewed("https://lokyr.dev/x"))
+        );
+        assert!(host.notices().is_empty());
     }
-    // The page is the same from here.
-    let mut host = remote();
-    assert_eq!(
-        asked(&mut host, QUICK_LOOK, (20, 0)),
-        (true, previewed("https://lokyr.dev/x"))
-    );
-    assert!(host.notices().is_empty());
 }
 
 #[test]
