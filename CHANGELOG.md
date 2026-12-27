@@ -30,6 +30,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - On the settings window's Settings page, a slider sets the values that go up to 1, such as the window's opacity and the background image's, faint text's or the cursor's length, beside the field that takes the number.
 - The plugin API draws a slider, the node `slider`, whose `slide` event tells each value as its knob moves, and asks for a file that you choose in the open panel, `cx.choose_file`, which needs no permission as you choose the file, and its event `file-chosen`.
 - The plugin API shows a file or a folder in the Finder, `cx.reveal_file`, of `open`.
+- The plugin API tells the line that you type at the prompt, around the cursor, `cx.typed_line`, and its changes, the event `line-changed`, of `terminal-read`; and the test host types one, `set_typed_line`.
 - Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
 
 ### Changed

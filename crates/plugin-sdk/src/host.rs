@@ -1153,6 +1153,26 @@ pub struct Found {
 /// oldest going first.
 pub const MOST_COMMANDS: usize = 10_000;
 
+/// The line that a pane's shell edits at its prompt, as its cells show it,
+/// around the cursor: what a suggestion follows, and what a completion
+/// takes the word of. Of the line's first line alone, whose cursor is in it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypedLine {
+    /// Its text before the cursor, the spaces before it too; empty of
+    /// nothing typed.
+    pub before: String,
+    /// Its text from the cursor on, without the spaces that end it: of the
+    /// line, or of a suggestion that the shell shows after it.
+    pub after: String,
+    /// Whether the shell shows more lines under it: a completions' list, a
+    /// search of its history, or the rest of a command of several lines.
+    pub below: bool,
+    /// The machine that the shell runs on, as over `ssh`, by its name; none
+    /// of this one.
+    #[serde(default)]
+    pub host: Option<String>,
+}
+
 /// A command that the shell marked, as its integration tells it (OSC 133),
 /// as a read of a pane's commands gives it: its id, the cell of each of its
 /// marks, by its column and its row's number, if its row is in the pane

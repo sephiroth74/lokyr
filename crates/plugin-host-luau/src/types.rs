@@ -808,6 +808,9 @@ export type TestHost = {
     -- first, as the reads of the commands tell them, their rows the
     -- screen's from 0, as `set_screen` gives them.
     set_commands: (commands: { ShellCommand }) -> (),
+    -- Gives the pane the line `line` typed at its prompt, as a read of it
+    -- gives it, or none, and tells it as `line-changed`.
+    set_typed_line: (line: TypedLine?) -> (),
     -- The PNG on the clipboard, if the plugin put one there.
     clipboard_image: () -> string?,
     -- The saves whose panels show, in the order of their ids.

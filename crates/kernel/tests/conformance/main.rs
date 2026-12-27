@@ -352,6 +352,10 @@ impl Symbols {
                 pane: self.pane(pane),
                 viewport,
             },
+            Event::LineChanged { pane, line } => Event::LineChanged {
+                pane: self.pane(pane),
+                line,
+            },
             Event::CommandStarted { pane, command } => Event::CommandStarted {
                 pane: self.pane(pane),
                 command,
@@ -1294,11 +1298,12 @@ fn kind(request: &Request) -> usize {
         Request::RevealFile(_) => 178,
         Request::QuickLook(_) => 179,
         Request::RenameTheme(_) => 180,
+        Request::TypedLine(_) => 181,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 181;
+const KINDS: usize = 182;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

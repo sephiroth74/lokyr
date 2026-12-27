@@ -129,6 +129,10 @@ pub struct FakePane {
     /// it gives it, and as a run of a line needs it empty: none by
     /// default, as of a shell that marks no prompt.
     pub edited_line: Option<String>,
+    /// The line that its shell edits around the cursor, as a read of it
+    /// gives it, whose change a test tells with a `line-changed` event:
+    /// none by default.
+    pub typed_line: Option<host::TypedLine>,
     /// Its view, as a read of it gives it; of none, its screen, the last
     /// of its rows held, as many as its grid's, of no scrollback above
     /// them.
@@ -340,6 +344,7 @@ impl Default for FakePane {
             commands: Vec::new(),
             command_lines: BTreeMap::new(),
             edited_line: None,
+            typed_line: None,
             viewport: None,
             cursor: (0, 0),
             held_cursor: None,
@@ -5550,6 +5555,9 @@ impl Calling<'_> {
                 Response::Text(host.held(*pane)?.command_lines.get(command).cloned())
             }
             Request::EditedLine(pane) => Response::Text(host.held(*pane)?.edited_line.clone()),
+            Request::TypedLine(pane) => {
+                Response::TypedLine(host.held(*pane)?.typed_line.clone().map(Box::new))
+            }
             Request::SelectedBlock(pane) => {
                 let reads = host.reads_processes();
                 let held = host.held(*pane)?;

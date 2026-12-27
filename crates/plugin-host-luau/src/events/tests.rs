@@ -1,6 +1,6 @@
 use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::{
-    Edge, GroupId, Line, PaneId, SearchMatch, SessionId, TabId, Viewport, WindowId,
+    Edge, GroupId, Line, PaneId, SearchMatch, SessionId, TabId, TypedLine, Viewport, WindowId,
 };
 use lokyr_plugin_sdk::message::{Data, Mods};
 use lokyr_plugin_sdk::ui::{PanelId, ViewId};
@@ -208,6 +208,16 @@ fn every() -> Vec<Event> {
         Event::SettingsChanged,
         Event::ThemesChanged,
         Event::ThemeChanged,
+        Event::LineChanged {
+            pane,
+            line: Some(TypedLine {
+                before: "git ".to_owned(),
+                after: String::new(),
+                below: false,
+                host: Some("server".to_owned()),
+            }),
+        },
+        Event::LineChanged { pane, line: None },
         Event::Click { pane, at: (4, -2) },
         Event::PromptRowsMenu {
             pane,
@@ -288,6 +298,10 @@ fn every_event_is_a_flat_table_of_its_kind_and_its_fields_both_ways() {
         assert(cut.kind == "popup-closed" and cut.pane == 8 and cut.status == nil)
         local folder = events[43]
         assert(folder.kind == "folder-chosen" and folder.id == 14 and folder.path == "/Users/me/src")
+        local typed, none = events[#events - 6], events[#events - 5]
+        assert(typed.kind == "line-changed" and typed.line.before == "git ")
+        assert(typed.line.below == false and typed.line.host == "server")
+        assert(none.kind == "line-changed" and none.pane == typed.pane and none.line == nil)
         "#,
     )
     .exec()

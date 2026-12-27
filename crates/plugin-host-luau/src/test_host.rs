@@ -544,6 +544,22 @@ fn functions(lua: &Lua, hosted: &Arc<Mutex<Hosted>>) -> mlua::Result<Table> {
     )?;
     let hosted = of();
     table.raw_set(
+        "set_typed_line",
+        lua.create_function(move |_, line: Value| {
+            let line: Option<lokyr_plugin_sdk::host::TypedLine> =
+                shape::from_lua(line).map_err(mlua::Error::runtime)?;
+            with(&hosted, |Hosted { host, plugin }| {
+                host.pane(PaneId(1)).typed_line.clone_from(&line);
+                host.post(lokyr_plugin_sdk::message::Event::LineChanged {
+                    pane: PaneId(1),
+                    line,
+                });
+                host.deliver(plugin).map_err(|error| failed(&error))
+            })
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
         "clipboard_image",
         lua.create_function(move |lua, ()| {
             let image = with(&hosted, |Hosted { host, .. }| {

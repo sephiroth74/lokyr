@@ -889,6 +889,9 @@ impl<B: Backend> App<B> {
         // The panes' views that changed, for the plugins that follow them.
         let tells_viewports = self.plugins.subscribes(plugins::VIEWPORT_CHANGED);
         let mut viewports = Vec::new();
+        // The lines typed at their prompts that changed, likewise.
+        let tells_lines = self.plugins.subscribes(plugins::LINE_CHANGED);
+        let mut lines = Vec::new();
         // The half of a pane that a tab's drag lights up.
         let lit = self.lit_half(window);
         // A window of no pane, as of the settings tab, draws its chrome and
@@ -1128,10 +1131,12 @@ impl<B: Backend> App<B> {
             if view.pane != active {
                 pane.set_sticky_prompts(sticky);
                 pane.set_sticky_while_running(while_running);
+                pane.set_tells_line(tells_lines);
                 let share = pane.snapshot().fraction();
                 let updated = pane.update();
                 images_due = sooner(images_due, pane.images_due());
                 viewports.extend(pane.viewport_changed().map(|now| (view.pane, now)));
+                lines.extend(pane.line_changed().map(|line| (view.pane, line)));
                 others |= updated;
                 split_output |= updated && Some(view.pane) == split;
                 if updated && Some(view.pane) != split && pane.runs_program() {
@@ -1162,11 +1167,13 @@ impl<B: Backend> App<B> {
         // Output starts the cursor blinking again, on, as a key does.
         pane.set_sticky_prompts(sticky);
         pane.set_sticky_while_running(while_running);
+        pane.set_tells_line(tells_lines);
         let share = pane.snapshot().fraction();
         let output = pane.update();
         images_due = sooner(images_due, pane.images_due());
         self.pointer_shifted |= shifted_under(self.pointer_told, active, pane, share);
         viewports.extend(pane.viewport_changed().map(|now| (active, now)));
+        lines.extend(pane.line_changed().map(|line| (active, line)));
         if tells_viewports {
             for (pane, viewport) in viewports {
                 self.plugins.post(plugins::Event::ViewportChanged {
@@ -1174,6 +1181,12 @@ impl<B: Backend> App<B> {
                     viewport,
                 });
             }
+        }
+        for (pane, line) in lines {
+            self.plugins.post(plugins::Event::LineChanged {
+                pane: plugins::host::PaneId(pane.get()),
+                line,
+            });
         }
         self.pointer_text_changed |= output && text_changed_under(self.pointer_told, active, pane);
         let copied = started.map(|_| Instant::now());

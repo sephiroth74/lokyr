@@ -5,7 +5,7 @@ use super::folds::{FoldMark, ShownRow, ViewMap};
 use super::{
     Annotated, BlockMark, Colors, Cursor, CursorStyle, Decorated, GutterKind, GutterMark,
     Highlighted, InputModes, KeyboardFlags, Origin, Selected, StickyWhileRunning, Terminal,
-    ViewRow,
+    TypedLine, ViewRow,
 };
 use crate::page::{Cell, Content, ListRow, Page, RowFlag, Style, StyleId};
 use crate::unicode::Widths;
@@ -67,6 +67,8 @@ pub struct Snapshot {
     /// The prompt rows of the block whose rows the view's top shows,
     /// pinned over the view's first rows, as a snapshot of their own.
     sticky: Option<Box<Snapshot>>,
+    /// The line typed at the shell's prompt, while the embedder asks for it.
+    typed_line: Option<TypedLine>,
     /// The command of the pinned rows, the number of its prompt's row and
     /// of the first pinned row, and the epoch of the rows' numbers that they
     /// were copied of, with how many.
@@ -277,6 +279,15 @@ impl Snapshot {
     /// text shows whole, on the alternate screen, or of no command.
     pub fn sticky(&self) -> Option<&Snapshot> {
         self.sticky.as_deref()
+    }
+    }
+
+    unstable! {
+    /// The line typed at the shell's prompt, as [`Terminal::typed_line`]
+    /// gave it at the last update, while
+    /// [`Terminal::set_snapshots_typed_line`] asks for it.
+    pub fn typed_line(&self) -> Option<&TypedLine> {
+        self.typed_line.as_ref()
     }
     }
 
@@ -779,6 +790,10 @@ impl Terminal {
         snapshot.matches_shown = self.matches_shown();
         snapshot.images = self.images_view(&map, &snapshot.lines);
         self.sticky_view(snapshot, &map);
+        snapshot.typed_line = self
+            .snapshots_typed_line
+            .then(|| self.typed_line())
+            .flatten();
         snapshot.view = view;
     }
 
@@ -1108,6 +1123,7 @@ pub(super) fn copy_of(terminal: &Terminal) -> Snapshot {
         matches_shown: terminal.matches_shown(),
         images: Vec::new(),
         sticky: None,
+        typed_line: None,
         sticky_of: None,
         sticky_pushed: false,
         view: Vec::new(),

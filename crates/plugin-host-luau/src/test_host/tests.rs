@@ -717,6 +717,65 @@ fn a_test_gives_the_pane_its_commands_and_reads_a_block_s_rows() {
 }
 
 #[test]
+fn a_test_types_a_line_at_the_pane_s_prompt() {
+    // A plugin that copies each line as it changes, and the same line as it
+    // reads it.
+    const ENTRY: &str = r#"
+    return {
+        activate = function(cx)
+            assert(cx.subscribe({ "line-changed" }))
+        end,
+        on_event = function(cx, events)
+            for _, event in events do
+                if event.kind == "line-changed" then
+                    local read = assert(cx.focused_pane())
+                    local line = cx.typed_line(read)
+                    local told = event.line
+                    local text = "none"
+                    if told and line then
+                        assert(line.before == told.before)
+                        text = `{told.before}|{told.after}|{told.below}|{told.host or "here"}`
+                    end
+                    assert(cx.set_clipboard_text(text))
+                end
+            end
+        end,
+    }
+    "#;
+    const TEST: &str = r#"
+    return {
+        hears_the_line = function(host)
+            host.activate()
+            host.set_typed_line({ before = "git ", after = "st", below = false })
+            assert(host.clipboard() == "git |st|false|here", host.clipboard())
+            host.set_typed_line({ before = "ls", after = "", below = true, host = "server" })
+            assert(host.clipboard() == "ls||true|server", host.clipboard())
+            host.set_typed_line(nil)
+            assert(host.clipboard() == "none", host.clipboard())
+        end,
+    }
+    "#;
+    let package = Package::new([
+        ("src/init.luau".to_owned(), ENTRY.to_owned()),
+        ("tests/line.luau".to_owned(), TEST.to_owned()),
+    ]);
+    let ran = run_within(
+        &Plugin {
+            name: "acme/line",
+            capabilities: &[Capability::TerminalRead, Capability::ClipboardWrite],
+            uses: &[],
+            slots: &[],
+            package: &package,
+            messages: &[],
+            execution: Execution::Native,
+        },
+        DEADLINE,
+    );
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0].failure, None, "{ran:?}");
+}
+
+#[test]
 fn a_test_reads_a_temporary_file_and_gives_a_folder_its_branch() {
     // A plugin that writes the screen's text as a temporary file, and the
     // branch of the pane's folder.

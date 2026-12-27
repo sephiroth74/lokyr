@@ -106,7 +106,7 @@ unstable! {
 }
 pub use osc::{Event, Progress, WorkingDirectory};
 unstable! {
-    pub use prompt_click::{PromptClick, PromptClicks};
+    pub use prompt_click::{PromptClick, PromptClicks, PromptShell, TypedLine};
 }
 unstable! {
     pub use selection::{
@@ -759,6 +759,9 @@ pub struct Terminal {
     line_text: line_ends::LineText,
     /// The folds of the primary screen, in their rows' order.
     folds: Vec<folds::Fold>,
+    /// Whether the snapshot takes the line typed at the shell's prompt, as
+    /// an embedder asks, which RIS keeps.
+    snapshots_typed_line: bool,
     /// Whether the snapshot pins the prompt rows of the block whose output
     /// the view's top shows, as an embedder asks, which RIS keeps.
     sticky_prompts: bool,
@@ -945,6 +948,7 @@ impl Terminal {
             line_end_rows: 0,
             line_text: line_ends::LineText::default(),
             folds: Vec::new(),
+            snapshots_typed_line: false,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,

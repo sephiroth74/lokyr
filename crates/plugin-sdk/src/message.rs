@@ -29,7 +29,7 @@ use crate::host::{
     BarPlace, Binding, Bytes, Color, CommandInfo, Current, DecorationLook, Direction, Edge, Found,
     GroupId, GroupInfo, Layout, Line, LineText, PaneId, ScreenPoint, Scroll, SearchMatch,
     SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId,
-    TabInfo, Viewport, WindowId, WindowInfo,
+    TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
 };
 use crate::ui::{PanelId, PanelOptions, ViewId};
 use crate::view::Key;
@@ -878,6 +878,14 @@ pub enum Request {
     /// shell marks no prompt, or a program other than a shell is in the
     /// pane's foreground, whose output may hold a prompt's marks of its own.
     EditedLine(PaneId),
+    /// The line that a pane's shell edits at its prompt around the cursor,
+    /// if it edits one and the cursor is in its first line, as
+    /// [`Event::LineChanged`] tells its changes. None as for
+    /// [`Request::EditedLine`], and while the shell's line editor draws
+    /// over its prompt, as readline does through a search of its history;
+    /// of a shell on another machine that marks its prompts, over the
+    /// `ssh` in the pane's foreground, its own.
+    TypedLine(PaneId),
     /// Runs a command line in a pane's shell, at its prompt: while the
     /// shell edits an empty command line there, as a read of the edited
     /// line tells it, the host pastes `line`, bracketed as the program
@@ -1577,6 +1585,10 @@ impl Request {
                 {
                     needed.push(Capability::PointerRead);
                 }
+                // The text typed at the prompt, as its read tells it.
+                if names.iter().any(|name| name == LINE_CHANGED) {
+                    needed.push(Capability::TerminalRead);
+                }
                 // The plugins, as their read of `packages` tells them.
                 if names.iter().any(|name| name == PLUGINS_CHANGED) {
                     needed.push(Capability::Packages);
@@ -1667,7 +1679,8 @@ impl Request {
             | Self::SelectionCells(_)
             | Self::ScreenCells(_)
             | Self::RowCells { .. }
-            | Self::EditedLine(_) => Some(Capability::TerminalRead),
+            | Self::EditedLine(_)
+            | Self::TypedLine(_) => Some(Capability::TerminalRead),
             Self::WorkingDirectory(_)
             | Self::Agents
             | Self::SessionFolders
@@ -1856,6 +1869,7 @@ impl Request {
             | Self::ShellCommand { .. }
             | Self::CommandAt { .. }
             | Self::EditedLine(_)
+            | Self::TypedLine(_)
             | Self::SelectedBlock(_)
             | Self::Viewport(_)
             | Self::CursorCell(_)
@@ -2096,6 +2110,8 @@ pub enum Response {
     /// A pane's command, or none, boxed, as it is larger than the other
     /// answers.
     ShellCommand(Option<Box<ShellCommand>>),
+    /// The line that a pane's shell edits, or none, boxed as a command is.
+    TypedLine(Option<Box<TypedLine>>),
     /// A pane's view.
     Viewport(Viewport),
     /// A cell, by its column and its row's number, or none.
@@ -2160,6 +2176,9 @@ pub const WINDOW_FOCUS: &str = "window-focus";
 /// The name of [`Event::ViewportChanged`], as a plugin subscribes to it.
 pub const VIEWPORT_CHANGED: &str = "viewport-changed";
 
+/// The name of [`Event::LineChanged`], as a plugin subscribes to it.
+pub const LINE_CHANGED: &str = "line-changed";
+
 /// The name of [`Event::CommandStarted`], as a plugin subscribes to it.
 pub const COMMAND_STARTED: &str = "command-started";
 
@@ -2193,6 +2212,7 @@ pub fn is_event_name(name: &str) -> bool {
             KEYS_CHANGED,
             WINDOW_FOCUS,
             VIEWPORT_CHANGED,
+            LINE_CHANGED,
             COMMAND_STARTED,
             COMMAND_ENDED,
             PLUGINS_CHANGED,
@@ -2329,6 +2349,16 @@ pub enum Event {
         pane: PaneId,
         /// Its view.
         viewport: Viewport,
+    },
+    /// The line typed at a pane's prompt changed, or the cursor moved in
+    /// it, as a frame showed it: once a frame at most, of the panes that
+    /// show, to a plugin of `terminal-read`.
+    LineChanged {
+        /// The pane.
+        pane: PaneId,
+        /// The line, as [`Request::TypedLine`] gives it; none once the
+        /// shell edits none, as a command runs.
+        line: Option<TypedLine>,
     },
     /// A command that the shell marked started in a pane, as its output's
     /// mark came, of its id among the pane's commands, as a read of them
@@ -2577,6 +2607,7 @@ impl Event {
             Self::KeysChanged => KEYS_CHANGED,
             Self::WindowFocus { .. } => WINDOW_FOCUS,
             Self::ViewportChanged { .. } => VIEWPORT_CHANGED,
+            Self::LineChanged { .. } => LINE_CHANGED,
             Self::CommandStarted { .. } => COMMAND_STARTED,
             Self::CommandEnded { .. } => COMMAND_ENDED,
             Self::ConfigChanged => "config-changed",
@@ -2765,6 +2796,7 @@ impl Request {
             Self::Now { .. } => "now",
             Self::Agents { .. } => "agents",
             Self::SessionFolders => "session-folders",
+            Self::TypedLine { .. } => "typed-line",
             Self::TailnetHosts => "tailnet-hosts",
             Self::SshHosts => "ssh-hosts",
             Self::PaneLabel { .. } => "pane-label",

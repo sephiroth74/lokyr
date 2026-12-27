@@ -909,6 +909,8 @@ pub struct App<B: Backend> {
     /// The fingerprint of the plugins that follow the panes' views, as
     /// [`Plugins::listeners`] gives it, as they were last told them.
     viewport_listeners: u64,
+    /// The same of the plugins that follow the lines typed at the prompts.
+    line_listeners: u64,
     /// Whether the frame drawn changed the text under the pointer that the
     /// plugins were told of, as its row changed or its pane scrolled under
     /// it, of which they are told again.
@@ -1366,6 +1368,7 @@ impl<B: Backend> App<B> {
             pointer_told: None,
             pointer_mods: lokyr_platform_core::Modifiers::NONE,
             viewport_listeners: 0,
+            line_listeners: 0,
             pointer_text_changed: false,
             pointer_shifted: false,
             title_timer: None,
@@ -4950,6 +4953,15 @@ impl<B: Backend> App<B> {
             self.viewport_listeners = listeners;
             for pane in self.workspace.panes_mut() {
                 pane.tell_viewport_again();
+            }
+            self.request_frames(platform);
+        }
+        // The same of the lines typed at the prompts.
+        let listeners = self.plugins.listeners(plugins::LINE_CHANGED);
+        if listeners != self.line_listeners {
+            self.line_listeners = listeners;
+            for pane in self.workspace.panes_mut() {
+                pane.tell_line_again();
             }
             self.request_frames(platform);
         }

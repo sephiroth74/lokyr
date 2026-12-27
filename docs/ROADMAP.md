@@ -250,9 +250,9 @@ Planned for 1.8, then put off, of no version yet: a `localhost` link that a serv
 
 **1.9.1**: fixes, of a triage of the known issues; tmux's tabs telling a session that ended, keeping a small pane's size and hiding a password's prompt; a swipe kept on its pane; the find bar across a full-screen program's screens and what was printed since; composed text and Indic scripts in the cells that the shells count; and a third-party plugin's typed keys held within its own panel.
 
-**1.10, the command line's suggestions**, beside F5c's graphics and feel, to be studied first, as the line that you type at the prompt is the shell's own, of each shell's line editor:
-- **A suggestion of the history**: the rest of a command that you ran before, dimmed after the cursor, of a key cap at the line's end that names the key that takes it, → by default. Off in a shell that shows its own suggestions, and never while the input is hidden, such as a password's.
-- **A completion popup**: below the cursor as you type, or as you ask for it, a list of the folders and files of the pane's folder, the commands of your `PATH`, the history, and the options and subcommands that the shell's own completion knows.
+**1.10, the command line's suggestions**, beside F5c's graphics and feel, by two plugins in the app, `suggestions` and `completions`, over requests of the public plugin API:
+- **A suggestion of the history**, on by default: the rest of a command that you ran before, dimmed after the cursor, first the last one that you ran in the pane's folder, then the last one anywhere, of a key cap at the line's end that names the key that takes it, → by default. It comes from the commands that Lokyr keeps, with their folder, and from the shell's history file. Off in a shell that shows its own suggestions, and never while the input is hidden, such as a password's.
+- **A completion popup**: below the cursor as you ask for it, with ⌃Space or ⌥Esc, or as you type where you turn that on, a list of the folders and files of the pane's folder, the commands of your `PATH`, the history, and, in zsh, the options and subcommands that its own completion knows.
 
 **1.11, profiles and encodings**, planned for 1.8, then for 1.9 and 1.10, and put off to 1.11, their purpose and their features to be studied first:
 - **Profiles**: profiles with automatic switching, by directory or by host, the host that the shell reports or that `ssh` reaches, of a pane's colors, its tab's color and its encoding.

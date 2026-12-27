@@ -30,8 +30,9 @@ use lokyr_plugin_sdk::host::{
     MOST_TEMPORARY_BYTES, MOST_TIMERS, MOST_WRITES, MenuBarItem, MenuItem, MenuPlace, Modifier,
     MouseButton, MouseDoes, MouseInput, Packages, PaneId, PluginInfo, PluginState, QuickLength,
     QuickPlace, ScreenPoint, Scroll, SearchMatch, SearchQuery, SelectionKind, SessionFolders,
-    SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId, TabInfo, TextStyle, Underline,
-    Viewport, WindowId, WindowInfo, check_extensions, check_file_name, check_start_folder,
+    SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId, TabInfo, TextStyle, TypedLine,
+    Underline, Viewport, WindowId, WindowInfo, check_extensions, check_file_name,
+    check_start_folder,
 };
 use lokyr_plugin_sdk::image::{
     CellRow, IMAGES_BOUND, Image, ImageBackground, ImageSpec, MOST_IMAGES,
@@ -3076,6 +3077,12 @@ fn capabilities(world: &World) -> Scenario {
                 Request::Subscribe(vec!["viewport-changed".to_owned()]),
                 Response::Done,
             ),
+            // The line typed at the prompt, and its event.
+            (Request::TypedLine(world.pane), lacks("terminal-read")),
+            (
+                Request::Subscribe(vec!["line-changed".to_owned()]),
+                lacks("terminal-read"),
+            ),
             (
                 Request::Viewport(world.pane),
                 Response::Viewport(world.viewport.clone()),
@@ -3181,6 +3188,19 @@ fn commands_and_viewport(world: &World) -> Scenario {
             pane: world.pane,
             viewport: world.viewport.clone(),
         },
+        Event::LineChanged {
+            pane: world.pane,
+            line: Some(TypedLine {
+                before: "git ch".to_owned(),
+                after: "eckout".to_owned(),
+                below: false,
+                host: None,
+            }),
+        },
+        Event::LineChanged {
+            pane: world.pane,
+            line: None,
+        },
         Event::CommandStarted {
             pane: world.pane,
             command: second,
@@ -3196,6 +3216,7 @@ fn commands_and_viewport(world: &World) -> Scenario {
         capabilities: None,
         subscriptions: vec![
             "viewport-changed".to_owned(),
+            "line-changed".to_owned(),
             "command-started".to_owned(),
             "command-ended".to_owned(),
         ],
@@ -3303,6 +3324,11 @@ fn commands_and_viewport(world: &World) -> Scenario {
                     (Request::EditedLine(world.pane), Response::Text(None)),
                     (
                         Request::EditedLine(NO_PANE),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                    (Request::TypedLine(world.pane), Response::TypedLine(None)),
+                    (
+                        Request::TypedLine(NO_PANE),
                         failed(Code::NotFound, "there is no pane 999999"),
                     ),
                     (

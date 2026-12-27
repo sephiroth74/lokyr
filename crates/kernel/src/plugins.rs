@@ -41,8 +41,8 @@ use lokyr_plugin_sdk::host::MOST_WRITES;
 pub use lokyr_plugin_sdk::image;
 pub use lokyr_plugin_sdk::message::Event;
 pub use lokyr_plugin_sdk::message::{
-    COMMAND_ENDED, COMMAND_STARTED, Data, KEYS_CHANGED, Mods, POINTER, SAVING, VIEWPORT_CHANGED,
-    WINDOW_FOCUS,
+    COMMAND_ENDED, COMMAND_STARTED, Data, KEYS_CHANGED, LINE_CHANGED, Mods, POINTER, SAVING,
+    VIEWPORT_CHANGED, WINDOW_FOCUS,
 };
 use lokyr_plugin_sdk::message::{Call, Effect, Request as Asked, Response, within_depth};
 pub use lokyr_plugin_sdk::plugin::{Catalogs, Cx, Plugin, Registration, built_in};
@@ -7325,6 +7325,9 @@ impl Host<'_, '_> {
                 Response::ShellCommand(command.map(|command| Box::new(folder_for(command, reads))))
             }
             Asked::EditedLine(pane) => Response::Text(self.pane(pane)?.edited_command_line()),
+            Asked::TypedLine(pane) => {
+                Response::TypedLine(self.pane(pane)?.typed_line().map(Box::new))
+            }
             Asked::SelectedBlock(pane) => {
                 let reads = self.state.reads_processes();
                 let found = self.pane(pane)?;

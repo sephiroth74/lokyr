@@ -214,6 +214,7 @@ impl Terminal {
         );
         let (window, display_size) = (self.window, self.display_size);
         let given_cols = self.given_cols;
+        let snapshots_typed_line = self.snapshots_typed_line;
         let (sticky_prompts, sticky_while_running) =
             (self.sticky_prompts, self.sticky_while_running);
         let (block_spacing, reading_archive) = (self.block_spacing, self.reading_archive);
@@ -260,6 +261,7 @@ impl Terminal {
             (bells, replies, reply_bytes, cell_size);
         (self.window, self.display_size) = (window, display_size);
         self.given_cols = given_cols;
+        self.snapshots_typed_line = snapshots_typed_line;
         (self.sticky_prompts, self.sticky_while_running) = (sticky_prompts, sticky_while_running);
         (self.block_spacing, self.reading_archive) = (block_spacing, reading_archive);
         (self.shell_token, self.shell_told_token) = (shell_token, shell_told_token);

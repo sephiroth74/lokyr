@@ -17,13 +17,13 @@ use lokyr_vt_core::page::Style;
 use lokyr_vt_core::page::{Rgb, Scrollback};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
-    self, ClipboardRequest, Colors, FoldMark, InputModes, Look, Origin, RowCells, Scroll, Selected,
-    SelectedCells, SelectionShape, SelectionUnit, Snapshot, StickyWhileRunning, Terminal,
-    WORD_SEPARATORS,
+    self, ClipboardRequest, Colors, FoldMark, InputModes, Look, Origin, PromptShell, RowCells,
+    Scroll, Selected, SelectedCells, SelectionShape, SelectionUnit, Snapshot, StickyWhileRunning,
+    Terminal, WORD_SEPARATORS,
 };
 use lokyr_vt_core::unicode::{Normalization, Tables, Widths};
 
-use lokyr_plugin_sdk::host::{ShellCommand, ViewFold, Viewport};
+use lokyr_plugin_sdk::host::{ShellCommand, TypedLine, ViewFold, Viewport};
 
 use super::agent::{Agent, Told};
 use super::gateway::{Gateway, Promise};
@@ -290,6 +290,13 @@ pub struct Pane {
     /// The view that a frame showed as it was last told, whose change
     /// tells `viewport-changed`.
     told_viewport: Option<Viewport>,
+    /// Whether its terminal's snapshots take the line typed at the prompt,
+    /// as the app asked last.
+    tells_line: bool,
+    /// The line typed at the prompt as the last frame that changed it
+    /// showed it, and as `line-changed` told it.
+    line_seen: Option<terminal::TypedLine>,
+    line_told: Option<TypedLine>,
     /// Whether its terminal pins the prompt rows of the block at the view's
     /// top, as the app asked last.
     sticky_prompts: bool,
@@ -610,6 +617,9 @@ impl Pane {
             progress: None,
             slices: 0,
             told_viewport: None,
+            tells_line: false,
+            line_seen: None,
+            line_told: None,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
@@ -902,6 +912,20 @@ impl Pane {
         if let Some(session) = &self.session {
             session.lock().set_sticky_prompts(on);
             self.sticky_prompts = on;
+        }
+    }
+
+    /// Has its terminal's snapshots take the line typed at the prompt, or
+    /// not, for [`Pane::line_changed`], as
+    /// [`Terminal::set_snapshots_typed_line`] does: of the terminal's lock
+    /// only as the ask changes.
+    pub fn set_tells_line(&mut self, on: bool) {
+        if self.tells_line == on {
+            return;
+        }
+        if let Some(session) = &self.session {
+            session.lock().set_snapshots_typed_line(on);
+            self.tells_line = on;
         }
     }
 
@@ -1490,6 +1514,78 @@ impl Pane {
     /// views hears it.
     pub fn tell_viewport_again(&mut self) {
         self.told_viewport = None;
+    }
+
+    /// The line typed at the prompt as the last frame showed it, or none
+    /// once the shell edits none, if it changed since the last time that
+    /// this told it, which it notes, while [`Pane::set_tells_line`] asks
+    /// for it. The processes are looked at only as the line changes, and
+    /// only of a shell that its token does not tell for the pane's own.
+    pub fn line_changed(&mut self) -> Option<Option<TypedLine>> {
+        if self.snapshot.typed_line() == self.line_seen.as_ref() {
+            return None;
+        }
+        self.line_seen = self.snapshot.typed_line().cloned();
+        let line = self.line_seen.clone().and_then(|line| self.of_line(line));
+        if line == self.line_told {
+            return None;
+        }
+        self.line_told.clone_from(&line);
+        Some(line)
+    }
+
+    /// Forgets the line that [`Pane::line_changed`] told, so that the next
+    /// frame tells the one that shows, as a plugin that starts following
+    /// the lines hears it.
+    pub fn tell_line_again(&mut self) {
+        self.line_seen = None;
+        self.line_told = None;
+    }
+
+    /// The line typed at the prompt now, as [`Terminal::typed_line`] gives
+    /// it; none while the pane hides what is typed, nor of a program's
+    /// output that holds a prompt's marks.
+    pub fn typed_line(&self) -> Option<TypedLine> {
+        let line = self.session.as_ref()?.lock().typed_line()?;
+        self.of_line(line)
+    }
+
+    /// `line` of its terminal, of the machine whose shell shows it; none of
+    /// a program's output rather than a shell's, of a pane that hides what
+    /// is typed, or of one whose program ended.
+    fn of_line(&self, line: terminal::TypedLine) -> Option<TypedLine> {
+        if self.ended.is_some() || self.hides_input() {
+            return None;
+        }
+        Some(TypedLine {
+            host: self.prompt_host(line.shell)?,
+            before: line.before,
+            after: line.after,
+            below: line.below,
+        })
+    }
+
+    /// The machine whose shell shows the prompt, a shell of `shell`: this
+    /// one, `Some(None)`, of the pane's own shell; another, by its name,
+    /// while the pane's foreground reaches it, as [`Pane::remote`] tells,
+    /// or as tmux's pane told its folder there. None of a prompt that no
+    /// shell is known to show, as of a file's output that holds its marks.
+    fn prompt_host(&self, shell: PromptShell) -> Option<Option<String>> {
+        if shell == PromptShell::Own {
+            return Some(None);
+        }
+        if self.runs_elsewhere() {
+            let told = self.session.as_ref()?.lock().working_directory().cloned();
+            let away = told.filter(|told| !self.is_here(&told.host, &lokyr_pty::host_name()));
+            return match away {
+                Some(told) => Some(Some(told.host)),
+                None => self.source_terminal.is_some().then_some(None),
+            };
+        }
+        if let Some(remote) = self.remote() {
+            return remote.names().next().map(|name| Some(name.to_owned()));
+        }
+        (shell == PromptShell::Untold && self.shell_in_front()).then_some(None)
     }
 
     /// The commands that the shell marked whose rows meet the rows

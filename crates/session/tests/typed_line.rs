@@ -1,0 +1,269 @@
+//! The line typed at the prompt of zsh, bash and fish, of Lokyr's shell
+//! integration, as the terminal's snapshots take it: around the cursor,
+//! none of a command that runs, nor of the line editor's own drawing over
+//! its prompt.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use lokyr_pty::{Program, Size};
+use lokyr_session::{Options, Session};
+use lokyr_vt_core::terminal::{PromptShell, Snapshot, TypedLine};
+
+fn found(paths: &[&str]) -> Option<PathBuf> {
+    paths.iter().map(PathBuf::from).find(|path| path.is_file())
+}
+
+/// A shell and the snapshot that takes its line.
+struct Shell {
+    session: Session,
+    snapshot: Snapshot,
+    home: PathBuf,
+}
+
+impl Shell {
+    /// The shell at `path`, of Lokyr's integration, in a home of its own
+    /// that holds the file `file` of `text`, and two folders whose names
+    /// start alike, at its first prompt, `> `.
+    fn start(test: &str, path: &Path, file: &str, text: &str) -> Self {
+        let home = std::env::temp_dir().join(format!("lokyr-typed-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        for folder in ["alpha", "alphabet"] {
+            std::fs::create_dir_all(home.join(folder)).unwrap();
+        }
+        let config = home.join(file);
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(config, text).unwrap();
+        let mut pty = lokyr_pty::Options::new(
+            Program::command(path, Vec::<String>::new()),
+            "xterm-256color",
+        );
+        pty.shell_integration =
+            Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../pty/shell-integration"));
+        pty.working_directory = Some(home.clone());
+        pty.size = Size {
+            cols: 60,
+            rows: 20,
+            ..Size::default()
+        };
+        pty.env = vec![
+            ("HOME".into(), home.clone().into()),
+            ("BASH_SILENCE_DEPRECATION_WARNING".into(), "1".into()),
+            ("ZDOTDIR".into(), home.clone().into()),
+        ];
+        let session = Session::spawn(&Options::new(pty), || {}).unwrap();
+        session.lock().set_snapshots_typed_line(true);
+        let mut shell = Self {
+            session,
+            snapshot: Snapshot::default(),
+            home,
+        };
+        shell.shows("its first prompt", &typed("", ""));
+        shell
+    }
+
+    /// Waits until a snapshot's line makes `done` hold, for ten seconds at
+    /// most.
+    fn until(&mut self, what: &str, done: impl Fn(Option<&TypedLine>) -> bool) {
+        let start = Instant::now();
+        loop {
+            self.session.snapshot(&mut self.snapshot, Instant::now());
+            let line = self.snapshot.typed_line();
+            if done(line) {
+                return;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "{what} never came: {line:?} of {:?}",
+                {
+                    let terminal = self.session.lock();
+                    (0..terminal.rows())
+                        .map(|y| terminal.row_text(y).trim_end().to_owned())
+                        .filter(|row| !row.is_empty())
+                        .collect::<Vec<_>>()
+                }
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Waits until the line is `line`.
+    fn shows(&mut self, what: &str, line: &TypedLine) {
+        self.until(what, |shown| shown == Some(line));
+    }
+
+    /// Waits until a row of the screen is `text`.
+    fn prints(&mut self, text: &str) {
+        let start = Instant::now();
+        while !{
+            let terminal = self.session.lock();
+            (0..terminal.rows()).any(|y| terminal.row_text(y).trim_end() == text)
+        } {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "`{text}` never came"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Takes the line away, as Control-C does.
+    fn clears(&mut self) {
+        self.session.send("\x03");
+        self.shows("an empty line", &typed("", ""));
+    }
+
+    /// What every shell's line shows alike.
+    fn follows_the_line(&mut self) {
+        self.session.send("git st");
+        self.shows("the line", &typed("git st", ""));
+        // The spaces before the cursor are the line's.
+        self.session.send(" ");
+        self.shows("a space", &typed("git st ", ""));
+        self.session.send("\x1b[D\x1b[D");
+        self.shows("the cursor in the line", &typed("git s", "t"));
+        self.clears();
+
+        // A line that wraps is one.
+        let long = format!("echo {}", "a".repeat(100));
+        self.session.send(&long);
+        self.shows("the wrapped line", &typed(&long, ""));
+        self.clears();
+
+        // None of a command that runs, whose program reads what is typed,
+        // once it tells that it is in the foreground.
+        self.session.send("sh -c 'echo reads; exec cat'\r");
+        self.prints("reads");
+        self.until("no line", |line| line.is_none());
+        self.session.send("typed");
+        self.prints("typed");
+        self.session.snapshot(&mut self.snapshot, Instant::now());
+        assert_eq!(self.snapshot.typed_line(), None, "`cat` reads it");
+        self.session.send("\x03");
+        self.shows("the prompt after it", &typed("", ""));
+
+        // What is typed ahead of the prompt is the line once it comes.
+        self.session
+            .send("sh -c 'echo waits; until [ -e go ]; do sleep 0.02; done'\r");
+        self.prints("waits");
+        self.until("no line", |line| line.is_none());
+        self.session.send("typed ahead");
+        self.prints("typed ahead");
+        std::fs::write(self.home.join("go"), "").unwrap();
+        self.shows("the line typed ahead", &typed("typed ahead", ""));
+        self.clears();
+    }
+
+    /// The line that `read` reads is none of the prompt's.
+    fn reads_no_line_of_read(&mut self) {
+        self.session.send("read line\r");
+        self.until("no line", |line| line.is_none());
+        self.session.send("typed");
+        self.prints("typed");
+        self.session.snapshot(&mut self.snapshot, Instant::now());
+        assert_eq!(self.snapshot.typed_line(), None, "`read` reads it");
+        self.session.send("\r");
+        self.shows("the prompt after it", &typed("", ""));
+    }
+}
+
+impl Drop for Shell {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.home);
+    }
+}
+
+/// A line of `before` and `after` around the cursor, of the terminal's own
+/// shell.
+fn typed(before: &str, after: &str) -> TypedLine {
+    TypedLine {
+        before: before.to_owned(),
+        after: after.to_owned(),
+        below: false,
+        shell: PromptShell::Own,
+    }
+}
+
+const ZSH: &str = "PROMPT='> '\nHISTFILE=$HOME/history\nHISTSIZE=100\n";
+const BASH: &str = "PS1='> '\n";
+const FISH: &str = "set -g fish_greeting\nset -g fish_autosuggestion_enabled 0\nfunction fish_prompt; echo -n '> '; end\n";
+
+#[test]
+fn zsh_s_line_follows_its_keys() {
+    let Some(path) = found(&["/bin/zsh", "/usr/bin/zsh"]) else {
+        return;
+    };
+    let mut shell = Shell::start("zsh", &path, ".zshrc", ZSH);
+    shell.follows_the_line();
+    shell.reads_no_line_of_read();
+    // The names that Tab lists, and the history's search, show under it.
+    shell.session.send("cd al");
+    shell.shows("the word", &typed("cd al", ""));
+    shell.session.send("\t");
+    shell.shows("what the names share", &typed("cd alpha", ""));
+    shell.session.send("\t");
+    shell.until("the names under the line", |line| {
+        line.is_some_and(|line| line.below && line.before.starts_with("cd alpha"))
+    });
+    shell.clears();
+    shell.session.send("\x12");
+    shell.until("the search under the line", |line| {
+        line.is_some_and(|line| line.below)
+    });
+    shell.clears();
+    // The second line of a command is no line of it.
+    shell.session.send("echo 'one\r");
+    shell.until("the second line", |line| line.is_none());
+    shell.clears();
+}
+
+#[test]
+fn a_suggestion_of_zsh_s_own_is_the_text_after_the_cursor() {
+    let Some(path) = found(&["/bin/zsh", "/usr/bin/zsh"]) else {
+        return;
+    };
+    let suggests = format!(
+        "{ZSH}autoload -Uz add-zle-hook-widget\n\
+         _suggest() {{ [[ $BUFFER == ech ]] && POSTDISPLAY='o hello' || POSTDISPLAY= }}\n\
+         add-zle-hook-widget line-pre-redraw _suggest\n"
+    );
+    let mut shell = Shell::start("zsh-suggests", &path, ".zshrc", &suggests);
+    shell.session.send("ech");
+    shell.shows("its suggestion", &typed("ech", "o hello"));
+}
+
+#[test]
+fn bash_s_line_follows_its_keys() {
+    let Some(path) = found(&[
+        "/opt/homebrew/bin/bash",
+        "/usr/bin/bash",
+        "/usr/local/bin/bash",
+    ]) else {
+        return;
+    };
+    let mut shell = Shell::start("bash", &path, ".bashrc", BASH);
+    shell.follows_the_line();
+    shell.reads_no_line_of_read();
+    // Its history's search is drawn over its prompt: no line of it.
+    shell.session.send("\x12");
+    shell.until("the search", |line| line.is_none());
+    shell.session.send("\x03");
+    shell.shows("the prompt after the search", &typed("", ""));
+    shell.session.send("echo 'one\r");
+    shell.until("the second line", |line| line.is_none());
+    shell.session.send("\x03");
+    shell.shows("the prompt after the quote", &typed("", ""));
+}
+
+#[test]
+fn fish_s_line_follows_its_keys() {
+    let Some(path) = found(&[
+        "/opt/homebrew/bin/fish",
+        "/usr/bin/fish",
+        "/usr/local/bin/fish",
+    ]) else {
+        return;
+    };
+    let mut shell = Shell::start("fish", &path, ".config/fish/config.fish", FISH);
+    shell.follows_the_line();
+}

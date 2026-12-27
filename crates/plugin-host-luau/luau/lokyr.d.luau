@@ -119,6 +119,7 @@ export type Cx = {
     send_mouse: (pane: PaneId, input: MouseInput) -> (true?, string?, number?),
     press_key: (pane: PaneId, keys: string) -> (true?, string?, number?),
     edited_line: (pane: PaneId) -> (string?, string?, number?),
+    typed_line: (pane: PaneId) -> (TypedLine?, string?, number?),
     run_line: (pane: PaneId, line: string) -> (true?, string?, number?),
     scroll: (pane: PaneId, scroll: Scroll) -> (true?, string?, number?),
     font_size: () -> (number?, string?, number?),
@@ -231,6 +232,7 @@ export type Event =
     | { kind: "keys-changed" }
     | { kind: "window-focus", window: WindowId, focused: boolean }
     | { kind: "viewport-changed", pane: PaneId, viewport: Viewport }
+    | { kind: "line-changed", pane: PaneId, line: TypedLine? }
     | { kind: "command-started", pane: PaneId, command: number }
     | { kind: "command-ended", pane: PaneId, command: number, status: number? }
     | { kind: "tab-bar-resized", width: number }
@@ -399,6 +401,9 @@ export type TestHost = {
     -- first, as the reads of the commands tell them, their rows the
     -- screen's from 0, as `set_screen` gives them.
     set_commands: (commands: { ShellCommand }) -> (),
+    -- Gives the pane the line `line` typed at its prompt, as a read of it
+    -- gives it, or none, and tells it as `line-changed`.
+    set_typed_line: (line: TypedLine?) -> (),
     -- The PNG on the clipboard, if the plugin put one there.
     clipboard_image: () -> string?,
     -- The saves whose panels show, in the order of their ids.
@@ -1418,6 +1423,13 @@ export type TokenOrigin =
 export type Transition = {
     duration: number?,
     easing: Easing?,
+}
+
+export type TypedLine = {
+    before: string,
+    after: string,
+    below: boolean,
+    host: string?,
 }
 
 export type Underline =

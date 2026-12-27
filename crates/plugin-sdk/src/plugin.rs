@@ -52,7 +52,7 @@ use crate::host::{
     BarPlace, Binding, Color, CommandInfo, Current, DecorationLook, Direction, Edge, Found,
     GroupId, GroupInfo, Host, Layout, LineText, PaneId, ScreenPoint, Scroll, SearchMatch,
     SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId,
-    TabInfo, Viewport, WindowId, WindowInfo,
+    TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
 };
 use crate::message::{Call, Data, Event, Request, Response};
 use crate::ui::{PanelId, PanelOptions, UiEvent, ViewId};
@@ -1413,6 +1413,19 @@ impl<'a> Cx<'a> {
     /// foreground. Requires `terminal-read`.
     pub fn edited_line(&mut self, pane: PaneId) -> Result<Option<String>, Error> {
         self.text(Request::EditedLine(pane))
+    }
+
+    /// The line that `pane`'s shell edits at its prompt around the cursor,
+    /// as a `line-changed` event tells its changes; `None` as for
+    /// [`Cx::edited_line`], and of a cursor in no first line of it, as of
+    /// a command of several lines. Of a shell on another machine that
+    /// marks its prompts too, over `ssh`, whose name it tells. Requires
+    /// `terminal-read`.
+    pub fn typed_line(&mut self, pane: PaneId) -> Result<Option<TypedLine>, Error> {
+        match self.request(Request::TypedLine(pane)) {
+            Response::TypedLine(line) => Ok(line.map(|line| *line)),
+            other => Err(failed(other)),
+        }
     }
 
     /// Runs `line` in `pane`'s shell, as this call returns: pasted at its
