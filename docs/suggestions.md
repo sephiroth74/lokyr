@@ -48,15 +48,6 @@ To keep a command out from the start, type a space before it: Lokyr never keeps 
 
 **Clear Command History…**, in the same menu and in the [command palette](plugins/command-palette.md), forgets every command that Lokyr kept, once you confirm it. [Your command history](shell-integration.md#your-command-history) tells what Lokyr keeps and where.
 
-## Hide the key cap
-
-The key cap reminds you of the key, and its menu is the quickest way to forget a command. To see the suggestion alone, set in your config:
-
-```toml
-[plugins.suggestions]
-key-cap = false
-```
-
 ## Turn suggestions off
 
 Click the key cap and choose **Turn Off Suggestions**, turn the plugin off on the settings window's Plugins page, or set in your config:
@@ -77,14 +68,13 @@ zsh-autosuggestions draws its own suggestion after the cursor, and Lokyr's waits
 replace-zsh-autosuggestions = true
 ```
 
-From each shell's next prompt, zsh-autosuggestions rests in Lokyr's panes. Your `~/.zshrc` stays as it is, and so do your other terminals. When you turn Lokyr's suggestions off, zsh-autosuggestions is back at the next prompt.
+From each shell's next prompt, zsh-autosuggestions rests in Lokyr's panes, and you see Lokyr's suggestion with its key cap. Your `~/.zshrc` stays as it is, and so do your other terminals. When you turn Lokyr's suggestions off, zsh-autosuggestions is back at the next prompt.
 
 It needs the [shell integration](shell-integration.md). A shell inside tmux, or on a host over ssh, keeps its own suggestions.
 
 ## Settings
 
 - [`enabled`](CONFIGURATION.md#pluginssuggestions): whether Lokyr suggests commands.
-- [`key-cap`](CONFIGURATION.md#key-cap): whether the key that accepts a suggestion shows after it.
 - [`replace-zsh-autosuggestions`](CONFIGURATION.md#replace-zsh-autosuggestions): whether zsh-autosuggestions rests while Lokyr suggests.
 
 The faint text takes the opacity of the terminal's faint text, [`[text] faint-opacity`](CONFIGURATION.md#faint-opacity).

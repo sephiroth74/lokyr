@@ -158,17 +158,10 @@ fn a_command_that_the_host_would_refuse_gives_way_to_the_next() {
 }
 
 #[test]
-fn its_key_shows_as_the_config_says_at_once() {
+fn its_key_shows_after_it_and_a_pane_that_closed_is_forgotten() {
     let (mut host, mut plugin) = host(&["make all"]);
     assert!(typed(&mut host, &mut plugin, "make").is_some());
     assert!(host.suggestion(PANE).unwrap().key_cap);
-    host.set_config(Data::Map(BTreeMap::from([(
-        "key-cap".to_owned(),
-        Data::Boolean(false),
-    )])));
-    host.deliver(&mut plugin).unwrap();
-    assert!(!host.suggestion(PANE).unwrap().key_cap);
-    // A pane that closed is forgotten.
     host.post(Event::Workspace(WorkspaceEvent::PaneClosed {
         pane: PANE,
         tab: lokyr_plugin_sdk::host::TabId(1),

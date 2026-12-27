@@ -4,16 +4,6 @@
   "type": "object",
   "description": "The commands that you ran before, suggested as you type at the prompt.",
   "properties": {
-    "key-cap": {
-      "description": "Whether the key that accepts a suggestion shows after it, whose click opens the suggestion's menu.",
-      "type": "boolean",
-      "default": true,
-      "x-platforms": ["macos"],
-      "x-since": "next",
-      "x-guide": "Whether the key that accepts a suggestion shows after it, as `→` in a small key cap.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `true` |\n\n- Click the key cap for the suggestion's menu: Forget This Command, Clear Command History… and Turn Off Suggestions are there.\n- With `false`, the suggestion shows alone, and → accepts it as before.\n- It applies at once, as you save the file.",
-      "x-example": "true",
-      "x-example-comment": "true | false: the key shown after a suggestion"
-    },
     "replace-zsh-autosuggestions": {
       "description": "Whether Lokyr's suggestions show in place of those of zsh-autosuggestions, which rests in Lokyr's panes meanwhile.",
       "type": "boolean",
@@ -25,5 +15,5 @@
       "x-example-comment": "true | false: in place of zsh-autosuggestions'"
     }
   },
-  "x-guide": "<sub>Platforms: macOS</sub>\n\nThe suggestions of the built-in plugin `lokyr/suggestions` · not released yet: as you type at the prompt, the rest of a command that you ran before shows in faint text after the cursor. → accepts it, and ⌥→ accepts its next word. [Command Suggestions](suggestions.md) tells which command shows and where the history is kept.\n\nTo turn the suggestions off, set `enabled = false` in this section, or choose Turn Off Suggestions in the menu of the key cap."
+  "x-guide": "<sub>Platforms: macOS</sub>\n\nThe suggestions of the built-in plugin `lokyr/suggestions` · not released yet: as you type at the prompt, the rest of a command that you ran before shows in faint text after the cursor. → accepts it, and ⌥→ accepts its next word. Click the → at its end for its menu: Forget This Command, Clear Command History… and Turn Off Suggestions are there. [Command Suggestions](suggestions.md) tells which command shows and where the history is kept.\n\nTo turn the suggestions off, set `enabled = false` in this section, or choose Turn Off Suggestions in that menu."
 }

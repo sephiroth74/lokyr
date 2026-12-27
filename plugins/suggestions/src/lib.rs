@@ -23,24 +23,12 @@ lokyr_plugin_sdk::export_plugin!(Suggestions);
 /// refuse its line, as one of a character that hides, the next.
 const ASKED: usize = 4;
 
-/// The plugin: whether the key shows after a suggestion, whether the
-/// suggestions of zsh-autosuggestions rest, and the lines typed at the
-/// panes' prompts.
-#[derive(Debug)]
+/// The plugin: whether the suggestions of zsh-autosuggestions rest, and the
+/// lines typed at the panes' prompts.
+#[derive(Debug, Default)]
 pub struct Suggestions {
-    key_cap: bool,
     replaces: bool,
     panes: BTreeMap<PaneId, Typing>,
-}
-
-impl Default for Suggestions {
-    fn default() -> Self {
-        Self {
-            key_cap: true,
-            replaces: false,
-            panes: BTreeMap::new(),
-        }
-    }
 }
 
 /// What the user types at a pane's prompt.
@@ -80,22 +68,18 @@ impl Found {
 
 impl Suggestions {
     /// Takes the config's section, and tells the host whether the shells'
-    /// own suggestions rest; gives whether the suggestions show anew.
-    fn configure(&mut self, cx: &mut Cx<'_>) -> Result<bool, Error> {
-        let config = cx.config()?;
-        let given = |key: &str| match &config {
-            Data::Map(config) => match config.get(key) {
-                Some(Data::Boolean(on)) => Some(*on),
-                _ => None,
-            },
-            _ => None,
+    /// own suggestions rest.
+    fn configure(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        let replaces = match cx.config()? {
+            Data::Map(config) => {
+                config.get("replace-zsh-autosuggestions") == Some(&Data::Boolean(true))
+            }
+            _ => false,
         };
-        let replaces = given("replace-zsh-autosuggestions").unwrap_or(false);
         if std::mem::replace(&mut self.replaces, replaces) != replaces {
             cx.replace_shell_suggestions(replaces)?;
         }
-        let key_cap = given("key-cap").unwrap_or(true);
-        Ok(std::mem::replace(&mut self.key_cap, key_cap) != key_cap)
+        Ok(())
     }
 
     /// The line typed at `pane`'s prompt changed to `line`, or ended.
@@ -136,10 +120,7 @@ impl Suggestions {
         let had = matches!(typing.found, Found::Line(_));
         let best = commands
             .iter()
-            .map(|command| Suggestion {
-                line: command.line.clone(),
-                key_cap: self.key_cap,
-            })
+            .map(|command| Suggestion::new(command.line.as_str()))
             .find(|suggestion| suggestion.check().is_ok());
         match best {
             Some(best) => {
@@ -204,19 +185,7 @@ impl Plugin for Suggestions {
                 Event::PastCommands { id, pane, commands } => {
                     self.found(cx, (*pane, *id), commands);
                 }
-                Event::ConfigChanged => {
-                    if self.configure(cx)? {
-                        for (&pane, typing) in &self.panes {
-                            if let Found::Line(line) = &typing.found {
-                                let suggestion = Suggestion {
-                                    line: line.clone(),
-                                    key_cap: self.key_cap,
-                                };
-                                suggest(cx, pane, Some(suggestion));
-                            }
-                        }
-                    }
-                }
+                Event::ConfigChanged => self.configure(cx)?,
                 Event::Workspace(WorkspaceEvent::PaneClosed { pane, .. }) => {
                     self.panes.remove(pane);
                 }

@@ -306,7 +306,6 @@ hints = { tickets = { pattern = 'PROJ-\d+', url = "https://jira.example.com/brow
 smart-selection = { names = { pattern = '\w+(::\w+)+' } }   # a Rust or C++ name with its modules, whole, of four clicks
 
 [plugins.suggestions]
-key-cap = true                       # true | false: the key shown after a suggestion
 replace-zsh-autosuggestions = false  # true | false: in place of zsh-autosuggestions'
 ```
 
@@ -2939,23 +2938,9 @@ pattern = '\w+(::\w+)+'
 
 <sub>Platforms: macOS</sub>
 
-The suggestions of the built-in plugin `lokyr/suggestions` · not released yet: as you type at the prompt, the rest of a command that you ran before shows in faint text after the cursor. → accepts it, and ⌥→ accepts its next word. [Command Suggestions](suggestions.md) tells which command shows and where the history is kept.
+The suggestions of the built-in plugin `lokyr/suggestions` · not released yet: as you type at the prompt, the rest of a command that you ran before shows in faint text after the cursor. → accepts it, and ⌥→ accepts its next word. Click the → at its end for its menu: Forget This Command, Clear Command History… and Turn Off Suggestions are there. [Command Suggestions](suggestions.md) tells which command shows and where the history is kept.
 
-To turn the suggestions off, set `enabled = false` in this section, or choose Turn Off Suggestions in the menu of the key cap.
-
-### `key-cap`
-
-<sub>Platforms: macOS · not released yet</sub>
-
-Whether the key that accepts a suggestion shows after it, as `→` in a small key cap.
-
-| Values | Default |
-|---|---|
-| `true`, `false` | `true` |
-
-- Click the key cap for the suggestion's menu: Forget This Command, Clear Command History… and Turn Off Suggestions are there.
-- With `false`, the suggestion shows alone, and → accepts it as before.
-- It applies at once, as you save the file.
+To turn the suggestions off, set `enabled = false` in this section, or choose Turn Off Suggestions in that menu.
 
 ### `replace-zsh-autosuggestions`
 
