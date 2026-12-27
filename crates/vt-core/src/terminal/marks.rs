@@ -36,6 +36,10 @@ pub(super) struct Marked {
     input: Option<PinId>,
     output: Option<PinId>,
     end: Option<PinId>,
+    /// Where the prompt of the input's line under way starts, a secondary
+    /// one, as of a command whose first lines were entered, until its
+    /// output starts.
+    secondary: Option<PinId>,
     status: Option<i32>,
     line: Option<String>,
     started: Option<SystemTime>,
@@ -382,11 +386,49 @@ impl Terminal {
         if let Some(old) = std::mem::replace(place, pin) {
             rows.unpin(old);
         }
+        // The first prompt drawn again, or the command under way.
+        if let Some(old) = last.secondary.take() {
+            rows.unpin(old);
+        }
         let started = matches!(told, Some(Event::CommandStarted(_)));
         if let Some(event) = told {
             self.events.push(event);
         }
         started
+    }
+
+    /// Takes the cursor's row for the one where the shell draws a secondary
+    /// prompt, of the command whose input goes on, if one's does.
+    pub(super) fn start_secondary_prompt(&mut self) {
+        if self.alternate_active {
+            return;
+        }
+        let Some(last) = self.commands.list.back_mut() else {
+            return;
+        };
+        if last.input.is_none() || last.output.is_some() {
+            return;
+        }
+        let (x, y) = (self.primary.cursor.x, self.primary.cursor.y);
+        let rows = &mut self.primary.rows;
+        let (page, row) = rows.screen_row_id(y);
+        let pin = rows.pin(Position { page, row, col: x });
+        if let Some(old) = std::mem::replace(&mut last.secondary, pin) {
+            rows.unpin(old);
+        }
+    }
+
+    /// The screen's row where the shell's line editor draws the input under
+    /// way from, but for what its prompt wraps from above: the one of the
+    /// last command's secondary prompt, or of its input's mark, or the
+    /// screen's first where that row is above it; none where no mark tells.
+    pub(super) fn input_drawn_from(&self) -> Option<u16> {
+        let last = self.commands.list.back()?;
+        let rows = &self.primary.rows;
+        let position = rows.pin_position(last.secondary.or(last.input)?)?;
+        let row = rows.row_index(position.page, position.row)?;
+        // On the screen, whose rows are a u16.
+        Some(row.saturating_sub(rows.scrollback_rows()) as u16)
     }
 
     unstable! {
@@ -1094,10 +1136,8 @@ impl Terminal {
 /// Lets go of the pins of `marked`, a command that the list lets go of,
 /// which ends, of no status, if it started and did not end.
 fn let_go(rows: &mut PageList, events: &mut Events, marked: &Marked) {
-    for pin in [marked.prompt, marked.input, marked.output, marked.end]
-        .into_iter()
-        .flatten()
-    {
+    let marks = [marked.prompt, marked.input, marked.output, marked.end];
+    for pin in marks.into_iter().chain([marked.secondary]).flatten() {
         rows.unpin(pin);
     }
     if marked.output.is_some() && marked.end.is_none() {

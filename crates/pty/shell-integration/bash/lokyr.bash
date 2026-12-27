@@ -224,7 +224,9 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
     # tell the command's run from its line, and would send a program the
     # arrows. It tells too that readline draws the prompt's last line alone
     # again of a new size, `redraw=last`, so that the terminal keeps the
-    # lines above it. The output's mark sets `_lokyr_running` as PS0 shows,
+    # lines above it; and PS2 where it starts, `P;k=s`, as readline draws it
+    # alone, with the line typed after it, once a command's first lines are
+    # entered. The output's mark sets `_lokyr_running` as PS0 shows,
     # of an arithmetic expansion in a substring of no length, which shows
     # nothing; without `promptvars`, PS0 would show it as it is, and has
     # none. Of a bash before 4.4, the prompt tells that it is drawn the
@@ -251,6 +253,9 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             start="$drawn$start"
         fi
         PS1="${start}${PS1}${input}"
+        builtin local secondary='\[\e]133;P;k=s'"$_lokyr_told"'\a\]'
+        PS2="${PS2-}"
+        PS2="$secondary${PS2//"$secondary"/}"
         if [ "$_lokyr_ps0" = 1 ]; then
             builtin local output='${_lokyr_running:0:$((_lokyr_running = 1, 0))}\e]133;C'"$_lokyr_told"'\a'
             # PS0, which bash leaves unset, of a default, as `set -u` takes

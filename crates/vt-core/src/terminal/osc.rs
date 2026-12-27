@@ -296,8 +296,10 @@ impl Terminal {
         // where the shell tells one.
         let origin = self.shell_told_token.then_some(own);
         if kind == b"P" {
-            if fields.any(|field| field == b"k=r") {
-                self.start_right_prompt();
+            match fields.find(|field| field.starts_with(b"k=")) {
+                Some(b"k=r") => self.start_right_prompt(),
+                Some(b"k=s") => self.start_secondary_prompt(),
+                _ => {}
             }
             return;
         }

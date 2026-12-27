@@ -4588,6 +4588,71 @@ fn a_cleared_prompt_shows_until_the_shell_draws() {
 }
 
 #[test]
+fn an_input_of_several_lines_clears_whole_where_its_shell_draws_the_last_line_alone() {
+    // A command pasted, of a line that wraps and another, under a prompt of
+    // two lines, whose first the shell never draws again.
+    let typed = "\x1b]133;A;redraw=last\x07left-right\r\n> \x1b]133;B\x07";
+    let mut term = Term::new(12, 8);
+    term.feed(format!("out\r\n{typed}echo one two\r\n  three"));
+    let whole = ["out", "left-right", "> echo one t", "wo", "  three"];
+    assert_eq!(term.screen()[..5], whole);
+    term.terminal.resize(8, 8);
+    let shown = ["out", "left-rig", "ht", "> echo o", "wo", "  three"];
+    assert_eq!(term.screen()[..6], shown);
+    assert_eq!(term.answered()[..6], ["out", "left-rig", "ht", "", "", ""]);
+    // Of a screen that the input's first rows left, from its first row.
+    let mut term = Term::new(12, 3);
+    term.feed(format!("out\r\n{typed}echo one two\r\n  three\r\n  four"));
+    assert_eq!(term.screen(), ["wo", "  three", "  four"]);
+    term.terminal.resize(11, 3);
+    assert_eq!(term.answered(), ["", "", ""]);
+}
+
+#[test]
+fn the_lines_entered_before_a_secondary_prompt_stay_through_a_resize() {
+    let entered = |secondary: &str| {
+        let mut term = Term::new(12, 8);
+        term.feed("\x1b]133;A;redraw=last\x07$ \x1b]133;B\x07for a in b c\r\n");
+        term.feed(format!("{secondary}> do echo $a, a\r\nb"));
+        term
+    };
+    let mut term = entered("\x1b]133;P;k=s;aid=1\x07");
+    let whole = ["$ for a in b", " c", "> do echo $a", ", a", "b"];
+    assert_eq!(term.screen()[..5], whole);
+    term.terminal.resize(10, 8);
+    // The line entered reflows; the one under way is the shell's to draw.
+    let reflowed = ["$ for a in", " b c", "", "", ""];
+    assert_eq!(term.answered()[..5], reflowed);
+    // One of more of them, from the last.
+    let mut term = entered("\x1b]133;P;k=s\x07");
+    term.feed("\r\n\x1b]133;P;k=s\x07> done");
+    term.terminal.resize(13, 8);
+    assert_eq!(
+        term.answered()[..5],
+        ["$ for a in b", "c", "> do echo $a,", " a", "b"]
+    );
+    // The first prompt drawn again takes the secondary one's place.
+    let mut term = entered("\x1b]133;P;k=s\x07");
+    term.feed("\x1b[H$ \x1b]133;B\x07x\r\ny");
+    term.terminal.resize(10, 8);
+    assert_eq!(term.answered().concat(), "");
+}
+
+#[test]
+fn a_prompt_that_shows_still_is_no_text_once_another_shell_s_prompt_resizes() {
+    let mut term = prompted("A");
+    term.terminal.resize(12, 6);
+    assert_eq!(term.screen(), ["out", "left-right", "> ls", "", "", ""]);
+    // A command that prints nothing, whose shell tells its prompts' starts
+    // alone, before the first one's drew.
+    term.feed("\x1b]133;C\x07\x1b]133;A\x07");
+    for cols in [11, 14] {
+        term.terminal.resize(cols, 6);
+        assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
+    }
+}
+
+#[test]
 fn a_cleared_prompt_goes_as_the_shell_goes_elsewhere() {
     let resized = || {
         let mut term = prompted("A");

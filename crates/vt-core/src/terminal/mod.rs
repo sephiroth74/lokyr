@@ -1184,9 +1184,12 @@ impl Terminal {
     /// as many rows above the cursor as it took when the shell drew it,
     /// which a reflow of the prompt would change, leaving the first rows of
     /// a prompt that it made taller above the one drawn again. A shell that
-    /// draws the prompt's last line alone has the cursor's line cleared, from
-    /// the screen's first row when the line starts above it, and one that
-    /// draws nothing keeps its prompt, which reflows. Only the primary
+    /// draws the prompt's last line alone, and what is typed after it, of
+    /// several lines too, has the rows cleared from the line that the input
+    /// starts in, or from its secondary prompt's, as the lines entered
+    /// before that one stay; from the screen's first row when the line
+    /// starts above it; and one that draws nothing keeps its prompt, which
+    /// reflows. Only the primary
     /// screen's prompt clears, and of a whole prompt only one that starts on
     /// the screen; and only of a shell that tells more of its prompts than
     /// their starts, as one of OSC 133's `A` alone runs its commands in its
@@ -1203,6 +1206,10 @@ impl Terminal {
     /// the screen has its new size, until the shell draws.
     fn clear_prompt(&mut self, cols: u16) {
         if self.alternate_active || self.zone == Semantic::Output || !self.prompts_told {
+            // A prompt that shows still is no text of the screen's, which
+            // the reflow would make it.
+            self.hide_cleared_prompt();
+            self.cleared_prompt = None;
             return;
         }
         let start = self.cleared_prompt_start().or_else(|| {
@@ -1214,13 +1221,17 @@ impl Terminal {
             };
             match self.redraw {
                 Redraw::Whole => (0..=y).rev().find(|&y| has(y, RowFlag::PromptStart)),
-                // The first row of the cursor's line.
-                Redraw::Last => Some(
-                    (0..=y)
-                        .rev()
-                        .find(|&y| !has(y, RowFlag::Continuation))
-                        .unwrap_or(0),
-                ),
+                // The first row of the line that the input starts in, or
+                // of the cursor's, where no mark tells it.
+                Redraw::Last => {
+                    let from = self.input_drawn_from().map_or(y, |from| from.min(y));
+                    Some(
+                        (0..=from)
+                            .rev()
+                            .find(|&y| !has(y, RowFlag::Continuation))
+                            .unwrap_or(0),
+                    )
+                }
                 Redraw::Nothing => None,
             }
         });
