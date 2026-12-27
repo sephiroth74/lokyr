@@ -559,11 +559,15 @@ impl Workspace {
             if shown.focus.get(window) == Some(&focus) {
                 continue;
             }
-            shown.focus.insert(*window, focus);
             let active = known
                 .active
                 .and_then(|pane| shown.panes.get(&pane))
                 .map(|&(_, id)| id);
+            // tmux tells a new pane active before the layout that shows it,
+            // which may come in a later read: the keyboard waits for the pane.
+            if active.is_some() || known.active.is_none() {
+                shown.focus.insert(*window, focus);
+            }
             if let Some(active) = active {
                 self.focus_pane(active);
             }

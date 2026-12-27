@@ -54,6 +54,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - With the cursor guide on, the text of the cursor's row shows in the many themes, such as Dracula, whose guide is an opaque band of the text's own color: the band shows at 25% there.
 - A URL followed by a curly or an angle quote, or by `…`, such as the one in `“see https://lokyr.dev”`, opens without the quote.
 - `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.
+- In a tab of `tmux -CC`, a new split takes the keyboard every time. Now and then, mostly while the Mac was busy, the keyboard stayed in the pane that you split.
 - New… and Duplicate… on the Themes page refuse the name of a built-in theme in another case, such as `lokyr dark`. Its file took the built-in theme's place, as your Mac's disk doesn't tell the case of a name.
 
 ### Security

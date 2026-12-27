@@ -481,6 +481,41 @@ fn an_attach_opens_a_window_of_a_tab_each_window_of_its_splits() {
 }
 
 #[test]
+fn a_pane_told_active_before_its_layout_takes_the_keyboard_once_it_shows() {
+    let (mut workspace, gateway, mut tmux) = attached();
+    let logs = tmux_window(&workspace, gateway).unwrap().tabs()[1];
+    let split = tmux::Layout::parse(&layout("80x24,0,0[80x12,0,0,2,80x11,0,13,4]")).unwrap();
+    let before = workspace.tab(logs).unwrap().active_pane();
+    // Each read shows what it told, the pane's place in a later one.
+    tmux.tell(
+        &mut workspace,
+        &[told(Notification::WindowPaneChanged {
+            window: tmux::WindowId(1),
+            pane: tmux::PaneId(4),
+        })],
+    );
+    show(&mut workspace, gateway);
+    assert_eq!(workspace.tab(logs).unwrap().active_pane(), before);
+    tmux.tell(
+        &mut workspace,
+        &[told(Notification::LayoutChange {
+            window: tmux::WindowId(1),
+            layout: split.clone(),
+            visible: Some(split),
+            flags: "*".to_owned(),
+        })],
+    );
+    show(&mut workspace, gateway);
+    let tab = workspace.tab(logs).unwrap();
+    assert_eq!(tab.layout().panes().len(), 2);
+    assert_eq!(tab.active_pane(), tab.layout().last_pane());
+    // Lokyr's own move of the keyboard stays, of nothing new from tmux.
+    workspace.focus_pane(before);
+    show(&mut workspace, gateway);
+    assert_eq!(workspace.tab(logs).unwrap().active_pane(), before);
+}
+
+#[test]
 fn the_tabs_follow_tmux_s_windows_their_layouts_names_and_keyboards() {
     let (mut workspace, gateway, mut tmux) = attached();
     let tabs = tmux_window(&workspace, gateway).unwrap().tabs().to_vec();
