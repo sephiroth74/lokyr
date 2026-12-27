@@ -111,6 +111,8 @@ A theme's file is TOML of sections, of 1 MiB at most, as an `.itermcolors` file 
 | `underline` | An underline's color | The text's color |
 | `cursor-text`, `link` | The text under a block cursor, and a link's color | Read and kept in the file, and not applied yet: the Theme Editor leaves them out |
 
+Lokyr draws the background, the text, the cursor and the palette opaque, whatever opacity a theme gives them. What makes a window translucent is the config's [`background-opacity`](../CONFIGURATION.md#background-opacity).
+
 ### The interface's colors
 
 The interface's colors are **tokens**, each by its name, as `panel.bg` or `tabs.active.fg`. They color the terminals' windows: the tab bar, the panels, the find bar and the plugins' views in them. The settings window takes no theme: it is of Lokyr Light or Lokyr Dark, by the appearance, so that a theme being edited never colors the page that edits it. A theme gives a token in the section of its name's first part, of the rest of its name, or in `[interface]` by its whole name:

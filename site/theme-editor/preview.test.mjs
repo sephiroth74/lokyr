@@ -51,6 +51,24 @@ test("a color of the terminal that a theme does not give is the app's in its pla
   assert.equal(own.get("--terminal-selection-text"), "#0a0b0c");
 });
 
+test("the terminal's colors are drawn opaque, but the selection's", () => {
+  const { tokens } = theme;
+  const palette = theme.terminal.palette.map(() => "#10203040");
+  const terminal = {
+    background: "#01020304",
+    foreground: "#f0f0f040",
+    cursor: "#ff880000",
+    selection: "#30303080",
+    palette,
+  };
+  const colors = new Map(properties({ terminal, tokens }));
+  const drawn = ["background", "foreground", "cursor", "selection", "15"];
+  assert.deepEqual(
+    drawn.map((name) => colors.get(`--terminal-${name}`)),
+    ["#010203", "#f0f0f0", "#ff8800", "#30303080", "#102030"],
+  );
+});
+
 test("the cursor stands apart from its row, whose color its text takes", () => {
   const cursor = (cursor, foreground, guide) => {
     const selection = "#303030";
@@ -75,6 +93,9 @@ test("selected text keeps its color where it reads on the selection", () => {
   assert.equal(contrast("#000000", "#ffffff"), 21);
   assert.equal(text("#ffffff", "#000000", "#333333"), "#ffffff");
   assert.equal(text("#ffffff", "#000000", "#eeeeee"), "#000000");
+  // On both sides of a contrast of 3.
+  assert.equal(text("#888888", "#000000", "#ffffff"), "#888888");
+  assert.equal(text("#999999", "#000000", "#ffffff"), "#000000");
   // Neither reads: whichever reads better.
   assert.equal(text("#999999", "#777777", "#707070"), "#999999");
   assert.equal(text("#999999", "#777777", "#909090"), "#777777");

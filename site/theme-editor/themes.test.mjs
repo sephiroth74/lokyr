@@ -80,8 +80,21 @@ test("an error tells its place", () => {
   assert.throws(() => themes.itermcolors(new Uint8Array([1, 2, 3]), "Mine"), ThemeError);
 });
 
-test("the module goes on after a trap", () => {
-  // More bytes than its memory holds.
-  assert.throws(() => themes.itermcolors({ length: 0xffffffff }, "Mine"), WebAssembly.RuntimeError);
+test("the module goes on after a trap, of a memory of its own", () => {
+  const { Instance } = WebAssembly;
+  let started = 0;
+  WebAssembly.Instance = class extends Instance {
+    constructor(module) {
+      super(module);
+      started += 1;
+    }
+  };
+  try {
+    // More bytes than its memory holds.
+    assert.throws(() => themes.itermcolors({ length: 0xffffffff }, "Mine"), WebAssembly.RuntimeError);
+  } finally {
+    WebAssembly.Instance = Instance;
+  }
+  assert.equal(started, 1);
   assert.equal(themes.builtins().length, 2);
 });

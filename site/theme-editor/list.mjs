@@ -5,6 +5,7 @@
 
 import { make } from "./elements.mjs";
 import { GROUPS } from "./library.mjs";
+import { opaque } from "./preview.mjs";
 
 /** The keys that move in the list, and by how many themes. */
 const MOVES = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 };
@@ -231,7 +232,7 @@ export class List {
   #item(entry, room) {
     const stripes = chip(entry.first.terminal).map((color) => {
       const stripe = make("i");
-      stripe.style.setProperty("background", color);
+      stripe.style.setProperty("background", opaque(color));
       return stripe;
     });
     const edited = make("span", { class: "l-edited" }, "edited");

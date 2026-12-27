@@ -2,6 +2,7 @@
 // the app does, what it comes to, and the theme that it was at first. It
 // touches no page, which `fields.mjs` shows it in.
 
+import { opaque } from "./preview.mjs";
 import { ThemeError } from "./themes.mjs";
 
 /** The names of the terminal's 8 colors, each of a bright one too. */
@@ -157,6 +158,10 @@ export const GROUPS = [
 /** The colors that a theme always gives. */
 const NEEDED = ["background", "foreground", ...PALETTE];
 
+/** The colors that the app draws opaque, whatever opacity a theme gives
+ * them. */
+const OPAQUE = [...NEEDED, "cursor"];
+
 /** Every color that the page edits. */
 export const COLORS = [
   ...TERMINAL.map(({ name }) => name),
@@ -206,11 +211,9 @@ export class Edited {
   /** The color `name` as it comes out, `#rrggbb` or `#rrggbbaa`. */
   color(name) {
     const { terminal, tokens } = this.theme;
-    const own = { cursor: terminal.foreground, selection: tokens["field.selection"] };
-    if (TERMINAL.some((each) => each.name === name)) {
-      return terminal[name] ?? own[name] ?? terminal.foreground;
-    }
-    return tokens[name] ?? given(this.theme, name);
+    const rule = name === "selection" ? tokens["field.selection"] : terminal.foreground;
+    const color = tokens[name] ?? given(this.theme, name) ?? rule;
+    return OPAQUE.includes(name) ? opaque(color) : color;
   }
 
   /** Sets the color `name` to `typed`, a color or, of a token, an expression;
@@ -229,9 +232,11 @@ export class Edited {
   }
 
   /** Sets the color `name` to the one that a color input gives, `#rrggbb`, of
-   * the opacity that it has, which such an input tells nothing of. */
+   * the opacity that it has, which such an input tells nothing of; a clear
+   * one becomes opaque, as it would not show otherwise. */
   pick(name, color) {
-    this.set(name, color + this.color(name).slice(7));
+    const opacity = this.color(name).slice(7);
+    this.set(name, color + (opacity === "00" ? "" : opacity));
   }
 
   /** Whether the color `name`, or the `name` or the `variant` of the theme,
