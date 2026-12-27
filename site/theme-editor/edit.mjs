@@ -178,19 +178,46 @@ function given({ terminal, values }, name) {
   return (TERMINAL.some((each) => each.name === name) ? terminal[name] : values[name]) ?? null;
 }
 
+/** The names of the themes that `text` extends, one after the other, of
+ * `bases`, their texts by their names. */
+export function extended(themes, text, bases) {
+  const names = [];
+  let name = themes.extended(text);
+  while (name !== null) {
+    names.push(name);
+    name = Object.hasOwn(bases, name) ? themes.extended(bases[name]) : null;
+  }
+  return names;
+}
+
+/** Whether `one` and `other` name one file, on a Mac's disk. */
+export const isSameFile = (one, other) => one.toLowerCase() === other.toLowerCase();
+
+/** Throws where `file`, a theme's, has the name of one of those that it
+ * extends, `names`: Lokyr knows a theme by its file's name. */
+export function refuseItself(file, names) {
+  const same = names.find((name) => isSameFile(name, file));
+  if (same !== undefined) {
+    throw new ThemeError({
+      message: `a theme's file can't have the name of one that it extends, \`${same}\``,
+    });
+  }
+}
+
 /** A theme being edited, of `themes`, the module's: of `text` at first, and of
  * `now` where it was edited before; `bases` the texts of the themes that it
- * extends, as the module takes them. */
+ * extends, as the module takes them, and `file` its file's name at first,
+ * without its extension, or none where it is the theme's name. */
 export class Edited {
   #themes;
   #bases;
   #first;
 
-  constructor(themes, text, bases = {}, now = text) {
+  constructor(themes, text, { bases = {}, now = text, file } = {}) {
     this.#themes = themes;
     this.#bases = bases;
     this.#take(text);
-    this.#first = { text: this.text, theme: this.theme };
+    this.#first = { text: this.text, theme: this.theme, file: file ?? this.theme.name };
     if (now !== text) {
       this.#take(now);
     }
@@ -267,9 +294,20 @@ export class Edited {
     this.#take(this.#first.text);
   }
 
-  /** Names the theme `name`. */
+  /** The name that its file takes, without its extension: the one that it had,
+   * or the theme's own once it is another. */
+  get file() {
+    const { theme, file } = this.#first;
+    return this.theme.name === theme.name ? file : this.theme.name;
+  }
+
+  /** Names the theme `name`, and its file with it. */
   rename(name) {
-    this.#take(this.#themes.name(this.text, name.trim()));
+    const named = name.trim();
+    if (named !== this.#first.theme.name) {
+      refuseItself(named, extended(this.#themes, this.text, this.#bases));
+    }
+    this.#take(this.#themes.name(this.text, named));
   }
 
   /** Makes it a theme of the appearance `variant`, `light` or `dark`. */

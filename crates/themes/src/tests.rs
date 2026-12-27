@@ -966,14 +966,28 @@ fn a_text_of_no_file_resolves_as_its_file_would() {
     assert_eq!(named.theme.name, "Second");
     let unnamed = resolve_text(&own, "Other", &texts, &[]).unwrap();
     assert_eq!(unnamed.theme.name, "Other");
-    // A built-in theme extended, a theme of itself, one of nothing, and one
-    // past the bound.
+    // One of the name of the theme that it extends, as a copy of another
+    // file's name.
+    let copy = extending.replace("Second", "First");
+    let copied = resolve_text(&copy, "First", &texts, &[]).unwrap();
+    assert_eq!(copied.theme.name, "First");
+    assert_eq!(
+        copied.theme.terminal.cursor,
+        Some(ThemeColor::hex(0xff0000))
+    );
+    // A built-in theme extended, those extended that extend each other, one
+    // of nothing, and one past the bound.
+    let texts = |name: &str| match name {
+        "A" => Some("[theme]\n\nextends = \"B\"\n".to_owned()),
+        "B" => Some("[theme]\nextends = \"A\"\n".to_owned()),
+        _ => None,
+    };
     let of = |text: &str| resolve_text(text, "Mine", &texts, &[builtin()]);
     let dark = of("[theme]\nextends = \"Lokyr Dark\"\n").unwrap();
     assert_eq!(dark.theme.terminal, builtin().terminal);
-    let looped = of("[theme]\nname = \"Mine\"\nextends = \"Mine\"\n").unwrap_err();
+    let looped = of("[theme]\nextends = \"A\"\n").unwrap_err();
     assert!(looped.message.contains("which extends it"), "{looped}");
-    assert_eq!(looped.position.map(|at| at.line), Some(3));
+    assert_eq!(looped.path, Path::new("B.toml"));
     let nothing = of("[theme]\nextends = \"Nowhere\"\n").unwrap_err();
     assert!(
         nothing.message.contains("there is no theme `Nowhere`"),

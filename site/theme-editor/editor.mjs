@@ -170,13 +170,17 @@ async function start() {
 
   element("editor-download").addEventListener("click", () => {
     const { text, theme } = current.edited;
-    const file = fileName(theme.name);
+    const file = fileName(current.edited.file);
     const blob = URL.createObjectURL(new Blob([text], { type: "application/toml" }));
     make("a", { href: blob, download: file }).click();
     setTimeout(() => URL.revokeObjectURL(blob), 60_000);
     address.keep(current);
-    const notes = [paragraph("Your browser saves it as ", named(file), ".")];
-    if (library.held(theme.name)) {
+    const told = ["Your browser saves it as ", named(file), "."];
+    if (file !== `${theme.name}.toml`) {
+      told.push(" Lokyr calls a theme by its file's name.");
+    }
+    const notes = [paragraph(...told)];
+    if (library.replaces(file)) {
       notes.push(
         paragraph(
           "Lokyr has a theme of this name, and yours takes its place once installed. To keep both, give yours another name.",

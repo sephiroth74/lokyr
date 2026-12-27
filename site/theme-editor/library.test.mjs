@@ -24,7 +24,7 @@ function library() {
 }
 
 const toml = (name, text) => new File([text], `${name}.toml`);
-const extending = (name, base) => `[theme]\nname = "${name}"\nextends = "${base}"\n`;
+const extending = (name, base, more = "") => `[theme]\nname = "${name}"\nextends = "${base}"\n${more}`;
 
 /** An `.itermcolors` file of each of `suffixes`, as ` (Light)`. */
 function itermcolors(suffixes = [""]) {
@@ -128,6 +128,61 @@ test("files that extend one another open in any order", async () => {
   assert.deepEqual([Object.keys(mine.bases), page.extendedBy(mine)], [["Nord"], []]);
 });
 
+test("a theme is known by its file's name, whatever its own", async () => {
+  const page = library();
+  const night = held.Nord.replace('name = "Nord"', 'name = "Harbor at Night"');
+  const files = [
+    toml("over", extending("Over", "harbor")),
+    toml("harbor", night),
+    toml("lost", extending("Lost", "Harbor at Night")),
+  ];
+  const { opened: found, refused } = await page.open(files);
+  assert.deepEqual(found.map(({ name }) => name), ["Harbor at Night", "Over"]);
+  assert.deepEqual(refused.map(({ name }) => name), ["lost.toml"]);
+  assert.deepEqual(page.extendedBy(found[1]), ["harbor"]);
+
+  // A copy of another file's name, which the theme that it extends has.
+  const text = extending("Nord", "Nord", '[terminal]\ncursor = "#ff0000"\n');
+  const [mine] = await opened(page, toml("my-nord", text));
+  assert.deepEqual([mine.name, mine.theme.terminal.cursor], ["Nord", "#ff0000"]);
+  assert.deepEqual([mine.edited.file, page.extendedBy(mine)], ["my-nord", []]);
+  const link = await page.link(mine);
+  assert.match(link, /^file=my-nord&toml=[\w-]+$/);
+  const theirs = await library().follow(link);
+  assert.deepEqual([theirs.edited.file, theirs.theme], ["my-nord", mine.theme]);
+  assert.throws(() => mine.edited.rename("nord "), ThemeError);
+  // Of no edit but the case of its name, which is another file's name no more.
+  assert.deepEqual([mine.edited.isChanged, mine.edited.file], [false, "my-nord"]);
+  mine.edited.rename("Mine");
+  assert.equal(mine.edited.file, "Mine");
+  mine.edited.reset("name");
+  assert.deepEqual([mine.name, mine.edited.file], ["Nord", "my-nord"]);
+});
+
+test("a theme that extends one of its own file's name is refused", async () => {
+  const page = library();
+  assert.match(await refusal(page, toml("nord", extending("Mine", "Nord"))), /can't have the name.*`Nord`/);
+  await opened(page, toml("B", extending("B", "Nord")));
+  const [a] = await opened(page, toml("A", extending("A", "B")));
+  assert.match(await refusal(page, toml("Nord", extending("C", "A"))), /can't have the name.*`Nord`/);
+  assert.throws(() => a.edited.rename("B"), /can't have the name/);
+  // So is one of a link that tells no file's name but the theme's.
+  const [mine] = await opened(page, toml("my-nord", extending("Nord", "Nord")));
+  const link = new URLSearchParams(await page.link(mine));
+  link.delete("file");
+  await assert.rejects(library().follow(`${link}`), /can't have the name.*`Nord`/);
+});
+
+test("a theme of the reader's comes before the page's own of its name", async () => {
+  const page = library();
+  const [nord] = await opened(page, toml("Nord", held.Nord.replace(/^cursor = .*$/m, 'cursor = "#ff0000"')));
+  const [mine] = await opened(page, toml("Mine", extending("Mine", "Nord")));
+  assert.equal(mine.theme.terminal.cursor, "#ff0000");
+  assert.deepEqual([mine.bases.Nord, page.extendedBy(mine)], [nord.text, ["Nord"]]);
+  assert.ok(page.replaces("Nord.toml") && page.replaces("lokyr dark.toml"));
+  assert.ok(!page.replaces("Mine.toml") && !page.replaces("Nord"));
+});
+
 test("a link gives the theme back as its edits left it", async () => {
   const page = library();
   const nord = page.held("Nord");
@@ -210,6 +265,7 @@ test("a theme's file has a name that shows", () => {
     ["Dracula", "Dracula.toml"],
     ["Mine — 你好", "Mine — 你好.toml"],
     ["../../a\\b:c", "-..-a-b-c.toml"],
+    ['*what?* <"a|b">~', "-what-- --a-b---.toml"],
     ["\u202Etxt.\u0000x", "txt.x.toml"],
     [" . ", "Untitled.toml"],
     ["🎨".repeat(200), `${"🎨".repeat(100)}.toml`],
@@ -222,9 +278,11 @@ test("the themes that the page makes are written for the app to resolve", async 
   const page = library();
   const made = new Map();
   const make = ({ edited }) => {
-    const { name, variant, terminal, tokens } = edited.theme;
-    const file = fileName(name);
+    const { variant, terminal, tokens } = edited.theme;
+    const file = fileName(edited.file);
     assert.ok(!made.has(file), file);
+    // The app names a theme by its file.
+    const name = file.replace(/\.toml$/, "");
     made.set(file, { name, variant, terminal, tokens });
     writeFileSync(join(folder, "made", file), edited.text);
   };
@@ -260,6 +318,15 @@ test("the themes that the page makes are written for the app to resolve", async 
     make(entry);
   }
   for (const entry of await opened(page, new File([itermcolors([" (Light)", " (Dark)"])], "Pair.itermcolors"))) {
+    make(entry);
+  }
+  // Files of other names than their themes'.
+  const others = [
+    toml("harbor", held.Nord.replace('name = "Nord"', 'name = "Harbor at Night"')),
+    toml("over-harbor", extending("Harbor", "harbor", '[terminal]\ncursor = "#ff0000"\n')),
+    toml("my-dracula", extending("Dracula", "Dracula", '[terminal]\ncursor = "#00ff00"\n')),
+  ];
+  for (const entry of await opened(page, ...others)) {
     make(entry);
   }
   // One carried by a link.

@@ -362,6 +362,23 @@ test("leaving asks while an edit is in no address nor file", async () => {
   assert.equal(window.asks, false);
 });
 
+test("a download tells its file's name, and what Lokyr makes of it", async () => {
+  const window = await page();
+  const download = () => {
+    window.element("editor-download").tell("click");
+    return [document.clicked.getAttribute("download"), window.answer];
+  };
+  assert.match(download()[1], /Lokyr has a theme of this name/);
+  window.drop(
+    new File([held.Nord], "harbor.toml"),
+    new File(['[theme]\nname = "Nord"\nextends = "harbor"\n'], "my-nord.toml"),
+  );
+  await until(() => window.theme === "Nord");
+  const [file, answer] = download();
+  assert.deepEqual([file, answer.includes("a theme of this name")], ["my-nord.toml", false]);
+  assert.match(answer, /^Your browser saves it as my-nord\.toml\. Lokyr calls a theme by its file's name\.It extends harbor: /);
+});
+
 test("a browser that compresses no text tells so", async () => {
   const window = new Window();
   const { CompressionStream } = globalThis;

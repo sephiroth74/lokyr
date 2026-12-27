@@ -285,7 +285,9 @@ pub fn lacking(
 /// of the name that its `[theme]` gives, or else of `name`; of the theme
 /// that it extends, of the text that `texts` gives of its name, or else the
 /// built-in one of that name among `builtins`. The error of a text tells
-/// its place in it, and names it as the theme's file, `<name>.toml`.
+/// its place in it, and names it as the theme's file, `<name>.toml`. A
+/// theme is known by its file's name, which a text has not: whether it is
+/// one of those that it extends is its holder's to tell.
 pub fn resolve_text(
     text: &str,
     name: &str,
@@ -309,7 +311,7 @@ pub fn resolve_text(
     }
     let file = parse(text, &path)?;
     let name = file.partial.name.clone().unwrap_or_else(|| name.to_owned());
-    let mut chain = vec![name.clone()];
+    let mut chain = vec![String::new()];
     let partial = extending_of(file, text, &path, &sources, &mut Vec::new(), &mut chain)?;
     let credits = partial.credits.clone();
     let (theme, notices, sources, terminal_sources) = partial.finish(&name, Some(&path))?;
