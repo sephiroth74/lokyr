@@ -348,7 +348,7 @@ lokyr_report_folder() {
         byte=${PWD:i:1}
         case $byte in
             [A-Za-z0-9/._~-]) url+=$byte ;;
-            *) printf -v byte '%%%02X' "'$byte"; url+=$byte ;;
+            *) printf -v byte '%d' "'$byte"; printf -v byte '%%%02X' "$((byte & 255))"; url+=$byte ;;
         esac
     done
     printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$url"

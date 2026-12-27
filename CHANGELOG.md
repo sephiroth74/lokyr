@@ -44,6 +44,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The prompt no longer flickers while you resize the window when it takes the shell long to draw it, as one that shows the state of a large git repository does: the prompt as it was stays until the new one comes.
 - In bash, a prompt of several lines keeps its first lines when you resize the window, rather than its last line alone, and a command of several lines stays whole. For the shells on a host, install Lokyr's integration there again.
 - bash reads and keeps its history in `~/.bash_history`, or in the file that your `HISTFILE` names, as in any other terminal, rather than in `~/.sh_history`. The commands that you ran in Lokyr before are in `~/.sh_history`: `cat ~/.sh_history >> ~/.bash_history` adds them to the others. macOS's own `/bin/bash` was never affected.
+- With the integration added to macOS's own `/bin/bash`, a folder whose name has accented letters, such as `caffè`, shows its name in a pane's title and in a block's details, rather than stray characters in their place.
 - After a program that keeps its own prompt through a resize, such as an agent, ends, the shell's prompt no longer shows twice when you resize the window.
 - The notice of a hints' pattern that doesn't read says what is wrong with it, such as `unclosed group`, rather than only that it doesn't parse.
 - A letter no longer shows hollow, the insides of its strokes empty, until Lokyr quits, as one could, very rarely, when several were drawn at once right after Lokyr started.

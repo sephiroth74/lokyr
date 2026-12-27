@@ -687,6 +687,10 @@ fn macos_s_own_bash_marks_its_commands_of_the_script_that_its_files_load() {
     let text = shell.through("\x1b]133;D;0");
     assert!(text.contains("last=lastarg="), "{text:?}");
     assert_eq!(text.matches("\x1b]133;C").count(), 1, "{text:?}");
+    // A folder's letters past ASCII, by the bytes of their UTF-8.
+    shell.run("mkdir 'caffè 日'; cd 'caffè 日'");
+    let folder = format!("{}/caff%C3%A8%20%E6%97%A5", url_path(&home));
+    shell.until(&format!("\x1b]7;file://{}{folder}\x07", host()));
 }
 
 #[test]

@@ -94,7 +94,9 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             case "$byte" in
                 [A-Za-z0-9/._~-]) url+="$byte" ;;
                 *)
-                    builtin printf -v hex '%%%02X' "'$byte"
+                    # bash 3.2 takes a byte past ASCII for a negative number.
+                    builtin printf -v hex '%d' "'$byte"
+                    builtin printf -v hex '%%%02X' "$((hex & 255))"
                     url+="$hex"
                     ;;
             esac
