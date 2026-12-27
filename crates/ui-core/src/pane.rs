@@ -1244,11 +1244,11 @@ fn readable(text: Color, background: Color, (fg, bg): (Color, Color)) -> Color {
     }
 }
 
-/// The bits of `color`'s components, which compare as one.
 /// How many pairs of a text's color and its background a frame keeps the
 /// colors of the least contrast of: the palette's sixteen, and the default.
 const CONTRASTED: usize = 17;
 
+/// The bits of `color`'s components, which compare as one.
 fn bits(color: Color) -> [u32; 4] {
     [
         color.red.to_bits(),
