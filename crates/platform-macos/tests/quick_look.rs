@@ -65,6 +65,9 @@ mod probe {
         /// The next step, once the app is woken or the panel closed.
         step: usize,
         started: bool,
+        /// Whether the window takes the keyboard back from the panel, before
+        /// another window takes it.
+        back: bool,
     }
 
     /// The application's panel, if it has one.
@@ -168,8 +171,27 @@ mod probe {
             common::wake_after(platform.waker(), 500);
         }
 
+        /// The window takes the keyboard back from the panel, which takes it
+        /// again until its own opening is over; once the window keeps it,
+        /// another window takes it from there.
+        fn take_back(&mut self, platform: &mut dyn Platform) {
+            if platform.focused_window() == self.window {
+                self.back = false;
+                let other = Self::made(platform);
+                self.seen.borrow_mut().other = Some(other);
+                platform.focus_window(other);
+            } else {
+                platform.focus_window(self.window.expect("the window"));
+                common::wake_after(platform.waker(), 300);
+            }
+        }
+
         /// The next step: each ends in a wake or in a closing of the panel.
         fn go_on(&mut self, platform: &mut dyn Platform) {
+            if self.back {
+                self.take_back(platform);
+                return;
+            }
             self.seen.borrow_mut().panels.push(look());
             self.step += 1;
             let none = NSEventModifierFlags(0);
@@ -187,13 +209,10 @@ mod probe {
                 3 => self.show(platform, "three.rs"),
                 4 => press("\u{1b}", 53, none, false),
                 5 => self.show(platform, "one.txt"),
-                // The window takes the keyboard back, then another takes it
-                // from there, under the panel.
+                // Under the panel.
                 6 => {
-                    let other = Self::made(platform);
-                    self.seen.borrow_mut().other = Some(other);
-                    platform.focus_window(self.window.expect("the window"));
-                    platform.focus_window(other);
+                    self.back = true;
+                    self.take_back(platform);
                 }
                 7 => platform.close_window(self.window.expect("the window")),
                 8 => {
@@ -252,6 +271,7 @@ mod probe {
             window: None,
             step: 0,
             started: false,
+            back: false,
         };
         lokyr_platform_macos::run(probe).expect("the application runs");
         std::fs::remove_dir_all(&folder).expect("the folder goes");
