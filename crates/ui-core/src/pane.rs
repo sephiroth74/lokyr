@@ -3231,14 +3231,16 @@ mod tests {
             background: Color::from_rgb8(0, 0x7a, 0xff),
             foreground: Color::from_rgb8(0xff, 0xff, 0xff),
         };
-        // Within a millisecond of an optimized build, and a debug build's
-        // slack, the quickest of a few, as another thread may take the
-        // processor in the middle of one.
-        let most = if cfg!(debug_assertions) { 60 } else { 1 };
-        let mut quickest = std::time::Duration::MAX;
+        // About as long as the screen's text takes, whatever the machine's
+        // speed, where a look at every glyph a label would take tens of
+        // times that: the quickest of a few of each, as another thread may
+        // take the processor in the middle of one.
+        let (mut text, mut quickest) = (std::time::Duration::MAX, std::time::Duration::MAX);
         for _ in 0..20 {
             let mut asked = Vec::new();
+            let start = std::time::Instant::now();
             let mut batch = cells(&shown, &cell(), 0, 0, None, None, &mut atlas(&mut asked));
+            text = text.min(start.elapsed());
             decorate(&mut batch, &shown, &cell());
             let start = std::time::Instant::now();
             labels(&mut batch, &shown, &cell(), colors, &mut atlas(&mut asked));
@@ -3250,11 +3252,8 @@ mod tests {
                 .count();
             assert_eq!(lettered, 676 * 2);
             assert_eq!(batch.glyphs.len(), 200 * 60 - 1);
-            if quickest.as_millis() < most {
-                return;
-            }
         }
-        panic!("{quickest:?}");
+        assert!(quickest < text * 5, "{quickest:?}, the text {text:?}");
     }
 
     #[test]
