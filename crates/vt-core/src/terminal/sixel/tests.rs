@@ -441,7 +441,7 @@ fn an_image_as_large_as_the_memory_shows_in_cells_that_it_does_not_fill() {
     terminal.feed(&image(60, 55));
     let whole = [(0, 0, 6, 3, (0, 0, 60, 60))];
     assert_eq!(shown(&mut terminal), whole);
-    // Its own pixels count, not those that pad it.
+    // It counts the whole memory, not what pads it past that.
     assert_eq!(terminal.kept_images().1, 60 * 55 * 4);
     // Another takes its place, and one a row larger is none.
     terminal.feed(b"\x1b[H\x1b[2J");
@@ -454,6 +454,24 @@ fn an_image_as_large_as_the_memory_shows_in_cells_that_it_does_not_fill() {
     assert_eq!(cursor(&terminal), (0, 0, false));
     terminal.feed(b"\x1bc");
     assert_eq!(terminal.kept_images(), (vec![], 0));
+}
+
+#[test]
+fn many_images_of_a_row_of_pixels_count_the_cells_that_they_are_padded_to() {
+    const MEMORY: usize = 1 << 20;
+    let options = Options {
+        image_memory: MEMORY,
+        ..Options::default()
+    };
+    let mut terminal = Terminal::new(120, 60, options);
+    terminal.set_cell_size(16, 32);
+    // 1024 pixels in a row, of cells of 32 rows: 4 KiB of pixels in 128.
+    for _ in 0..50 {
+        terminal.feed(b"\x1bP7;1;q\"1;1;1024;1#0!1024@\x1b\\\r\n");
+    }
+    let held: usize = kept(&terminal).iter().map(|each| each.pixels.len()).sum();
+    assert_eq!(kept(&terminal).len(), 8);
+    assert_eq!((held, terminal.kept_images().1), (MEMORY, MEMORY));
 }
 
 #[test]

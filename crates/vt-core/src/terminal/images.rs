@@ -301,8 +301,9 @@ struct Kept {
     placed: usize,
     /// Its frames, of one that a program animates.
     animation: Option<Box<Animation>>,
-    /// The bytes of its data that pad a sixel image to whole cells, which
-    /// count for nothing, so that one as large as the memory shows.
+    /// The bytes of its data that count for nothing: what pads a sixel image
+    /// to whole cells, as far as it goes past the memory, so that one as
+    /// large as the memory shows.
     padding: usize,
     /// Whether it was found too large for frames, which its bytes alone tell
     /// once they are decoded.
@@ -741,7 +742,8 @@ impl Terminal {
     }
 
     /// [`Terminal::keep_image`], of any number of pixels, and of `data`
-    /// whose `padding` bytes count for nothing against the memory.
+    /// whose last `padding` bytes may go past the memory: they count as the
+    /// others do, but for those that do.
     pub(super) fn keep_pixels(
         &mut self,
         id: Option<u32>,
@@ -750,6 +752,7 @@ impl Terminal {
         lasting: bool,
     ) -> Option<u32> {
         let images = &self.images;
+        let padding = padding.min(data.len().saturating_sub(images.limit));
         let charged = charge(data.len() - padding);
         if width == 0 || height == 0 || charged > images.limit {
             return None;
