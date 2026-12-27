@@ -509,9 +509,17 @@ fn a_pane_told_active_before_its_layout_takes_the_keyboard_once_it_shows() {
     let tab = workspace.tab(logs).unwrap();
     assert_eq!(tab.layout().panes().len(), 2);
     assert_eq!(tab.active_pane(), tab.layout().last_pane());
-    // Lokyr's own move of the keyboard stays, of nothing new from tmux.
+    // Lokyr's own move of the keyboard stays as tmux tells something else.
     workspace.focus_pane(before);
+    tmux.tell(
+        &mut workspace,
+        &[told(Notification::WindowRenamed {
+            window: tmux::WindowId(1),
+            name: "split".to_owned(),
+        })],
+    );
     show(&mut workspace, gateway);
+    assert_eq!(titles(&workspace, gateway), ["editor", "split"]);
     assert_eq!(workspace.tab(logs).unwrap().active_pane(), before);
 }
 
