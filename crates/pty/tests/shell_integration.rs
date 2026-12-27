@@ -390,6 +390,44 @@ fn bash_keeps_its_last_argument_and_marks_no_widget_nor_empty_line() {
 }
 
 #[test]
+fn bash_keeps_its_history_in_its_own_file_or_the_one_that_is_named() {
+    let Some(bash) = modern_bash() else {
+        eprintln!("no bash of 4 or later here");
+        return;
+    };
+    for (test, rc, named, file) in [
+        ("default", "", None, ".bash_history"),
+        ("named", "HISTFILE=\"$HOME/mine\"\n", None, "mine"),
+        ("environment", "", Some(".sh_history"), ".sh_history"),
+    ] {
+        let rc = format!("PS1='kept> '\n{rc}");
+        let home = home(
+            &format!("bash-history-{test}"),
+            &[(".bashrc", &rc), (file, "echo from-before\n")],
+        );
+        let mut options = Options::new(
+            Program::command(&bash, Vec::<String>::new()),
+            "xterm-256color",
+        );
+        options.shell_integration = Some(scripts());
+        if let Some(named) = named {
+            options
+                .env
+                .push(("HISTFILE".into(), home.join(named).into()));
+        }
+        let mut shell = Shell::of_options(options, &home);
+        shell.until("kept> ");
+        // What it kept before is there, and nothing of the way in stays.
+        shell.run("history; echo \"way=${LOKYR_BASH_HISTFILE-none}\"");
+        let text = shell.until("\x1b]133;D;0").to_owned();
+        assert!(text.contains("echo from-before"), "{test}: {text:?}");
+        assert!(text.contains("way=none"), "{test}: {text:?}");
+        shell.run("echo \"file=$HISTFILE=\"");
+        shell.until(&format!("file={}=", home.join(file).display()));
+    }
+}
+
+#[test]
 fn bash_marks_its_commands_beside_the_user_s_debug_trap() {
     let Some(bash) = modern_bash() else {
         eprintln!("no bash of 4 or later here");

@@ -1825,6 +1825,11 @@ fn integration(shell: &Path, dir: &Path, env: &BTreeMap<OsString, OsString>) -> 
                 pair("ENV", dir.join("bash").join("lokyr.bash").into()),
                 pair("LOKYR_BASH_INJECT", "1".into()),
             ];
+            // POSIX mode gives the history another file of no name of its
+            // own, which the script puts right.
+            if kept("HISTFILE").is_none() {
+                env.push(pair("LOKYR_BASH_HISTFILE", "1".into()));
+            }
             env.extend(kept("ENV").map(|own| pair("LOKYR_BASH_ENV", own)));
             Some(Injection {
                 args: vec!["--posix".into()],
@@ -3385,8 +3390,20 @@ mod tests {
             [
                 pair("ENV", "/App/Resources/shell-integration/bash/lokyr.bash"),
                 pair("LOKYR_BASH_INJECT", "1"),
+                pair("LOKYR_BASH_HISTFILE", "1"),
                 pair("LOKYR_BASH_ENV", "/Users/me/.shrc"),
             ]
+        );
+        // Of a history's file that the environment names, that one.
+        let mut named = env.clone();
+        named.extend([pair("HISTFILE", "/Users/me/history")]);
+        let bash = integration(Path::new("/opt/homebrew/bin/bash"), dir, &named).unwrap();
+        assert!(
+            bash.env
+                .iter()
+                .all(|(name, _)| name != "LOKYR_BASH_HISTFILE"),
+            "{:?}",
+            bash.env
         );
         assert_eq!(
             integration(Path::new("/bin/bash"), dir, &env).is_none(),

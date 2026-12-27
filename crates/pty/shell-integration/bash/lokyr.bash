@@ -29,6 +29,13 @@ if [ -n "${LOKYR_BASH_INJECT-}" ]; then
     # POSIX mode turns `inherit_errexit` on, and leaving it does not turn it
     # off; bash before 4.4 has none.
     builtin shopt -u inherit_errexit 2>/dev/null
+    # POSIX mode names the history's file `.sh_history`: bash's own again,
+    # where the environment named none, before the user's files, which may
+    # name another, and before bash reads it, past them.
+    if [ -n "${LOKYR_BASH_HISTFILE+X}" ]; then
+        builtin unset LOKYR_BASH_HISTFILE
+        HISTFILE="$HOME/.bash_history"
+    fi
     # While the user's files load, a host's integration that a line of
     # theirs loads steps aside, as on a Mac that is its own host: this one
     # loads after them, of the app's own commands.
