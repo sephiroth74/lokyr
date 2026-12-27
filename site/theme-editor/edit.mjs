@@ -173,24 +173,28 @@ function given({ terminal, values }, name) {
   return (TERMINAL.some((each) => each.name === name) ? terminal[name] : values[name]) ?? null;
 }
 
-/** A theme of `text` being edited, of `themes`, the module's; `base` the text
- * of the theme that it extends, where it is no built-in one. */
+/** A theme being edited, of `themes`, the module's: of `text` at first, and of
+ * `now` where it was edited before; `bases` the texts of the themes that it
+ * extends, as the module takes them. */
 export class Edited {
   #themes;
-  #base;
+  #bases;
   #first;
 
-  constructor(themes, text, base = "") {
+  constructor(themes, text, bases = {}, now = text) {
     this.#themes = themes;
-    this.#base = base;
+    this.#bases = bases;
     this.#take(text);
     this.#first = { text: this.text, theme: this.theme };
+    if (now !== text) {
+      this.#take(now);
+    }
   }
 
   /** Takes `text`, or throws of one that is no theme, and stays as it is. */
   #take(text) {
     /** What the text comes to, as `Themes.resolve` tells it. */
-    this.theme = this.#themes.resolve(text, this.#base);
+    this.theme = this.#themes.resolve(text, this.#bases);
     this.text = text;
   }
 
@@ -216,11 +220,11 @@ export class Edited {
     const value = typed.trim();
     if (value) {
       const color = /^([0-9a-f]{6}|[0-9a-f]{8})$/i.test(value) ? `#${value}` : value;
-      this.#take(this.#themes.set(this.text, name, color, this.#base));
+      this.#take(this.#themes.set(this.text, name, color, this.#bases));
     } else if (NEEDED.includes(name)) {
       throw new ThemeError({ message: "A theme always gives this color." });
     } else {
-      this.#take(this.#themes.unset(this.text, name, this.#base));
+      this.#take(this.#themes.unset(this.text, name, this.#bases));
     }
   }
 

@@ -4,6 +4,16 @@ A theme of Lokyr is a small TOML file of colors: the terminal's background, text
 
 A theme gives colors alone: the tab bar's look and place, the fonts, the padding and the rest stay in your config, as [the config guide](../CONFIGURATION.md#theme) tells.
 
+## Making one in your browser
+
+The [Theme Editor online](https://lokyr.dev/theme-editor/), a page of this site, makes a theme's file without a text editor, and without Lokyr · not released yet.
+
+1. Under **Start from**, type part of a theme's name, such as `gruv`, and press Return. The list has Lokyr's two themes and the 278 of the collection. To start from a theme of your own, click **Open File…**, or drop its `.toml` or `.itermcolors` file on the page.
+2. Change its colors: type a value, or click a swatch to pick one. The page draws a window of Lokyr and a plugin's panel with each change, by the app's own rules.
+3. Give the theme a name, then click **Download .toml** and [install the file](#installing-and-choosing-a-theme).
+
+**Copy Link** copies an address that holds the whole theme: it opens the page with the theme as you left it, and a reload loses nothing. The page runs in your browser and sends your theme nowhere.
+
 ## Using an iTerm2 theme
 
 Lokyr reads iTerm2's `.itermcolors` files as they are, without converting them: a theme of the iTerm2-Color-Schemes collection, or one that a theme's site offers for iTerm2, works in Lokyr as you download it.

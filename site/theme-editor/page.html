@@ -9,11 +9,15 @@
 <p class="editor-note" id="editor-state" role="status" hidden></p>
 <div class="editor-room" id="editor" hidden>
 <section class="editor-choice" aria-label="Theme">
-<label for="editor-theme">Theme</label>
-<select id="editor-theme">
-<optgroup label="Lokyr" id="editor-builtins"></optgroup>
-<optgroup label="Collection" id="editor-collection"></optgroup>
-</select>
+<header>
+<label for="editor-theme">Start from</label>
+<button type="button" class="f-all" id="editor-open">Open File…</button>
+<input type="file" id="editor-file" accept=".toml,.itermcolors" multiple hidden>
+</header>
+<div class="l-box">
+<input type="text" id="editor-theme" role="combobox" aria-expanded="false" aria-controls="editor-themes" aria-autocomplete="list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<div class="l-popup" id="editor-themes" role="listbox" aria-label="Themes" hidden></div>
+</div>
 <div class="f-line" id="editor-name"></div>
 <fieldset class="f-line">
 <legend>Appearance</legend>
@@ -22,6 +26,12 @@
 <label><input type="radio" name="variant" value="dark">Dark</label>
 </span>
 </fieldset>
+<div class="e-out">
+<button type="button" class="e-button main" id="editor-download">Download .toml</button>
+<button type="button" class="e-button" id="editor-copy">Copy Link</button>
+</div>
+<div class="e-answer" id="editor-answer" role="status"></div>
+<p class="e-how">To use a theme in Lokyr, download it, then choose <span>View › Import Themes…</span> or drop the file on Lokyr's icon in the Dock. See <a href="../docs/themes/authoring.html#installing-and-choosing-a-theme">installing a theme</a>, and the rest of the guide for what each color does.</p>
 </section>
 <section class="preview" id="editor-preview" aria-label="Preview">
 <figure>
@@ -145,4 +155,5 @@
 <div id="editor-groups"></div>
 </section>
 </div>
+<div class="e-drop" id="editor-drop" hidden><p>Drop a theme's <code>.toml</code> or <code>.itermcolors</code> file to open it</p></div>
 </main>

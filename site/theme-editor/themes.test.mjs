@@ -67,7 +67,7 @@ test("a text of a theme that the page holds tells which", () => {
   assert.equal(themes.extended(text), "Dracula");
   assert.throws(() => themes.resolve(text), /there is no theme `Dracula`/);
   const dracula = read("themes.json").Dracula;
-  const shown = themes.resolve(text, dracula);
+  const shown = themes.resolve(text, { Dracula: dracula });
   assert.equal(shown.name, "Mine — 你好");
   assert.deepEqual(shown.tokens, themes.resolve(dracula).tokens);
 });

@@ -40,7 +40,7 @@
 }
 
 /* The fields: rows of a label, a color's swatch and its value. */
-.editor-room :where(select, input[type="text"]) {
+.editor-room :where(input[type="text"]) {
   width: 100%;
   height: 32px;
   padding: 0 10px;
@@ -51,23 +51,111 @@
   color: var(--fg);
   font: 13px var(--mono);
 }
-.editor-room :where(select, #theme-name) { font: 15px var(--sans); }
-.editor-room select {
+.editor-room :where(#editor-theme, #theme-name) { font: 15px var(--sans); }
+.editor-room #editor-theme {
   height: 40px;
   padding-right: 36px;
   border-radius: 10px;
-  -webkit-appearance: none;
-          appearance: none;
   background: var(--bg-raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' fill='none' stroke='%23a7a1bd' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 12px center / 12px no-repeat;
 }
 .editor-room input::placeholder { color: var(--muted); opacity: 0.75; }
 .editor-room input[aria-invalid="true"] { border-color: var(--pink); }
-.editor-room :is(select, input):focus-visible { outline-offset: 1px; }
+.editor-room input:focus-visible { outline-offset: 1px; }
 /* Safari on a phone zooms into a field of a smaller text. */
 @media (pointer: coarse) {
-  .editor-room :is(select, input[type="text"]) { font-size: 16px; }
+  .editor-room input[type="text"] { font-size: 16px; }
 }
-.editor-choice > label { display: block; margin-bottom: 8px; font-size: var(--t-s); font-weight: 600; }
+
+/* The list of the themes, under its field. */
+.editor-choice header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.editor-choice header label { font-size: var(--t-s); font-weight: 600; }
+.l-box { position: relative; }
+.l-popup {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 6px) 0 auto;
+  overflow-y: auto;
+  max-height: min(440px, 60vh);
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-raised);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+  overscroll-behavior: contain;
+}
+.l-title { padding: 10px 8px 4px; color: var(--muted); font-size: var(--t-xs); }
+.l-theme {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 7px;
+  scroll-margin: 6px;
+  font-size: var(--t-s);
+  cursor: pointer;
+}
+.l-theme:hover { background: var(--line); }
+.l-theme.active { background: var(--line-strong); }
+.l-theme[aria-selected="true"] .l-name { font-weight: 600; }
+.l-chip {
+  display: flex;
+  flex: none;
+  overflow: hidden;
+  width: 64px;
+  height: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+}
+.l-chip i { flex: 1; }
+.l-chip i:first-child { flex: 3; }
+.l-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.l-edited { color: var(--muted); font-size: var(--t-xs); }
+.l-none { margin: 0; padding: 10px 8px; color: var(--muted); font-size: var(--t-s); }
+
+/* What the theme goes out by, and what the page answers. */
+.e-out { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.e-button {
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: none;
+  color: var(--fg);
+  font: 600 var(--t-s)/1 var(--sans);
+  cursor: pointer;
+}
+.e-button:hover { background: var(--bg-raised); }
+.e-button.main { border-color: transparent; background: var(--violet); color: var(--bg); }
+.e-button.main:hover { background: color-mix(in srgb, var(--violet) 85%, white); }
+.e-answer { font-size: var(--t-s); line-height: 1.5; overflow-wrap: anywhere; }
+.e-answer > * { margin: 10px 0 0; }
+.e-answer ul { padding-left: 20px; }
+.e-answer code { font: 0.95em var(--mono); }
+.e-failed { color: var(--pink); }
+.e-how { margin: 12px 0 0; color: var(--muted); font-size: var(--t-xs); line-height: 1.5; }
+.e-how a { color: var(--violet); }
+.e-how span { white-space: nowrap; }
+.e-drop {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(10 8 18 / 0.78);
+  pointer-events: none;
+}
+.e-drop[hidden] { display: none; }
+.e-drop p {
+  margin: 0;
+  padding: 36px 44px;
+  border: 2px dashed var(--violet);
+  border-radius: 18px;
+  background: var(--bg-raised);
+  font-size: var(--t-m);
+  text-align: center;
+}
+.e-drop code { font: 0.95em var(--mono); }
 .f-line, .f-row { position: relative; display: grid; gap: 6px 8px; align-items: center; margin: 0; }
 .f-line { grid-template-columns: 96px minmax(0, 1fr); margin-top: 12px; padding: 0; border: 0; font-size: var(--t-s); }
 .f-line legend { float: left; padding: 0; }

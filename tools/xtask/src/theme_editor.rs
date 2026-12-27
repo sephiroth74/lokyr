@@ -8,7 +8,9 @@
 //! `cargo xtask check-theme-editor` writes them into the target's
 //! `theme-editor` folder and checks them: of `expected.json`, every token's
 //! color of each theme as the app resolves it from its file, `node --test`
-//! runs the tests of the site's `theme-editor` against the module.
+//! runs the tests of the site's `theme-editor` against the module; then the
+//! app resolves the themes that the page made there, the files of the folder
+//! `made`, each of the colors that `made.json` tells the page showed.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -19,7 +21,8 @@ use std::process::{Command, ExitCode};
 use anyhow::{Context, Result, bail, ensure};
 use cargo_metadata::MetadataCommand;
 use lokyr_kernel::themes::{self, Theme};
-use lokyr_plugin_sdk::theme::{builtin, rules};
+use lokyr_plugin_sdk::theme::rules::{self, Rgba};
+use lokyr_plugin_sdk::theme::{ThemeColor, builtin};
 use serde_json::json;
 
 use crate::sbom;
@@ -51,17 +54,70 @@ pub(crate) fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
     let held = write(&root, &out)?;
     let expected = serde_json::to_vec(&expected(&held)?)?;
     fs::write(out.join("expected.json"), expected).context("writing the app's colors")?;
+    let made = out.join("made");
+    if made.exists() {
+        fs::remove_dir_all(&made).with_context(|| format!("removing {}", made.display()))?;
+    }
     let status = Command::new("node")
         .args(["--test", "--test-reporter=spec"])
         .args(
-            ["themes", "preview", "edit", "fields"]
+            ["themes", "preview", "edit", "fields", "library", "list"]
                 .map(|name| root.join(SOURCES).join(format!("{name}.test.mjs"))),
         )
         .env("LOKYR_THEME_EDITOR", &out)
         .status()
         .context("running `node`, which checks the Theme Editor's scripts")?;
     ensure!(status.success(), "the Theme Editor's tests failed");
+    let count = check_made(&made, &out.join("made.json"), &held)?;
+    println!("theme-editor: {count} themes made by the page, each as the app resolves it");
     Ok(ExitCode::SUCCESS)
+}
+
+/// Checks that each theme that the page made, a file of the folder `made`,
+/// is in the app, installed in the themes' folder, as the page showed it, as
+/// `shown` tells: its name, its variant and every color; of the themes that
+/// the app holds, of the folder `held`. Returns how many there are.
+fn check_made(made: &Path, shown: &Path, held: &Path) -> Result<usize> {
+    let shown: BTreeMap<String, serde_json::Value> = serde_json::from_slice(
+        &fs::read(shown).with_context(|| format!("reading {}", shown.display()))?,
+    )?;
+    let builtins = [builtin::light(), builtin::dark()];
+    for (file, shown) in &shown {
+        let installed = themes::themes_of(&made.join(file)).map_err(anyhow::Error::from)?;
+        let [(name, _)] = installed.as_slice() else {
+            bail!("{file} is {} themes", installed.len());
+        };
+        let theme = themes::resolve(name, Some(made), Some(held), &builtins)
+            .with_context(|| format!("resolving {file}"))?
+            .theme;
+        let tokens: BTreeMap<String, ThemeColor> = rules::resolve(&theme.terminal, &theme.tokens)
+            .into_iter()
+            .map(|(token, color)| (token, in_bytes(color)))
+            .collect();
+        let resolved = json!({
+            "name": theme.name,
+            "variant": theme.variant,
+            "terminal": theme.terminal,
+            "tokens": tokens,
+        });
+        ensure!(
+            &resolved == shown,
+            "{file}: the app resolves it as {resolved}, and the page showed {shown}"
+        );
+    }
+    ensure!(!shown.is_empty(), "the page's tests made no theme");
+    Ok(shown.len())
+}
+
+/// `color` of its components' nearest bytes.
+fn in_bytes(color: Rgba) -> ThemeColor {
+    let byte = |component: f32| (component.clamp(0.0, 1.0) * 255.0).round() as u8;
+    ThemeColor {
+        red: byte(color.red),
+        green: byte(color.green),
+        blue: byte(color.blue),
+        alpha: byte(color.alpha),
+    }
 }
 
 /// Writes what the page loads into `out`. Returns the folder of the themes

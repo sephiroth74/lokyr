@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, mock, test } from "node:test";
 
+import { Element } from "./dom.test.mjs";
 import { COLORS, Edited } from "./edit.mjs";
 import { Fields } from "./fields.mjs";
 import { open } from "./themes.mjs";
@@ -14,71 +15,6 @@ const folder = process.env.LOKYR_THEME_EDITOR;
 assert.ok(folder, "run by `cargo xtask check-theme-editor`");
 const themes = await open(readFileSync(join(folder, "themes.wasm")));
 const held = JSON.parse(readFileSync(join(folder, "themes.json"), "utf8"));
-
-/** An element of a page: its attributes, its children and what it hears. */
-class Element {
-  children = [];
-  parent = null;
-  attributes = new Map();
-  heard = new Map();
-  hidden = false;
-  value = "";
-  properties = new Map();
-  style = { setProperty: (name, value) => this.properties.set(name, value) };
-
-  constructor(tag) {
-    this.tag = tag;
-  }
-  setAttribute(name, value) {
-    this.attributes.set(name, String(value));
-    if (name === "value") {
-      this.value = value;
-    }
-  }
-  removeAttribute(name) {
-    this.attributes.delete(name);
-  }
-  getAttribute(name) {
-    return this.attributes.get(name) ?? null;
-  }
-  append(...children) {
-    for (const child of children) {
-      if (child instanceof Element) {
-        child.parent = this;
-      }
-      this.children.push(child);
-    }
-  }
-  remove() {
-    this.parent.children = this.parent.children.filter((child) => child !== this);
-  }
-  addEventListener(name, listener) {
-    this.heard.set(name, listener);
-  }
-  focus() {
-    document.focused = this;
-  }
-  get textContent() {
-    return this.children.map((child) => child.textContent ?? child).join("");
-  }
-  set textContent(text) {
-    this.children = [text];
-  }
-  /** Every element within, itself first. */
-  get all() {
-    return [this, ...this.children.flatMap((child) => (child instanceof Element ? child.all : []))];
-  }
-  /** Hears `name`, as a browser tells it. */
-  tell(name, event = {}) {
-    this.heard.get(name)(event);
-  }
-}
-
-globalThis.document = {
-  focused: null,
-  createElement: (tag) => new Element(tag),
-  createElementNS: (_, tag) => new Element(tag),
-};
 
 /** The page's rooms and its fields, of Dracula, and the theme edited. */
 function page() {

@@ -1,8 +1,8 @@
 //! Lokyr's themes for a page of the web, built to WebAssembly: a theme's
 //! text of the native format resolved into the colors that the app gives
 //! it, of the app's own parser and rules; its keys, its name and its variant
-//! set in the text; what each token colors and its rule; an `.itermcolors` file made texts of the native format; and
-//! the built-in themes' own texts.
+//! set in the text; what each token colors and its rule; an `.itermcolors`
+//! file made texts of the native format; and the built-in themes' own texts.
 //!
 //! The module imports nothing, and its interface is C's. A caller takes a
 //! room of memory for each text or file that it passes, [`lokyr_room`],
@@ -99,19 +99,24 @@ fn builtins() -> [Theme; 2] {
     [builtin::light(), builtin::dark()]
 }
 
-/// The theme of `text`, of the theme that it extends of `base`, a text too,
-/// where it is no built-in one.
-fn resolved(text: &str, base: &str) -> Result<Resolved, Error> {
-    let parent = extended(text, Path::new(UNTITLED));
-    let texts =
-        |name: &str| (parent.as_deref() == Some(name) && !base.is_empty()).then(|| base.to_owned());
-    resolve_text(text, UNTITLED, &texts, &builtins())
+/// The theme of `text`, of those that it extends and that are no built-in
+/// ones in `bases`, a JSON object of their texts by their names, or empty of
+/// none.
+fn resolved(text: &str, bases: &str) -> Result<Resolved, Problem> {
+    let bases: BTreeMap<String, String> = if bases.is_empty() {
+        BTreeMap::new()
+    } else {
+        serde_json::from_str(bases)
+            .map_err(|_| Problem::of("the themes extended are no texts by their names"))?
+    };
+    let texts = |name: &str| bases.get(name).cloned();
+    Ok(resolve_text(text, UNTITLED, &texts, &builtins())?)
 }
 
-/// The theme of `text` as the page shows it, of `base` as [`resolved`]
-/// takes it.
-fn shown(text: &str, base: &str) -> Result<Shown, Problem> {
-    let Resolved { theme, notices, .. } = resolved(text, base)?;
+/// The theme of `text` as the page shows it, of `bases` as [`resolved`]
+/// takes them.
+fn shown(text: &str, bases: &str) -> Result<Shown, Problem> {
+    let Resolved { theme, notices, .. } = resolved(text, bases)?;
     let tokens = rules::resolve(&theme.terminal, &theme.tokens)
         .into_iter()
         .map(|(token, color)| (token, in_bytes(color)))
@@ -140,9 +145,9 @@ fn in_bytes(color: Rgba) -> ThemeColor {
 
 /// `text` of the key `name`, a terminal's color or a token, set to `value`,
 /// or taken away of none, as the app's editor writes it, and refused as it
-/// refuses it; of `base` as [`resolved`] takes it.
-fn edited(text: &str, base: &str, name: &str, value: Option<&str>) -> Result<String, Problem> {
-    let theme = resolved(text, base)?.theme;
+/// refuses it; of `bases` as [`resolved`] takes them.
+fn edited(text: &str, bases: &str, name: &str, value: Option<&str>) -> Result<String, Problem> {
+    let theme = resolved(text, bases)?.theme;
     if let Some(why) = value.and_then(|value| refused(&theme, name, value)) {
         return Err(Problem::of(&why));
     }
@@ -260,8 +265,9 @@ unsafe fn taken(at: *mut u8, length: usize) -> Box<[u8]> {
 }
 
 /// The theme of a text resolved: its name, its variant, its terminal's
-/// colors, every token's color and its problems; `base` the text of the
-/// theme that it extends, empty of none and of a built-in one.
+/// colors, every token's color and its problems; `bases` a JSON object of
+/// the texts of the themes that it extends, by their names, but the
+/// built-in ones', empty of none.
 ///
 /// # Safety
 ///
@@ -270,12 +276,12 @@ unsafe fn taken(at: *mut u8, length: usize) -> Box<[u8]> {
 pub unsafe extern "C" fn lokyr_resolve(
     text: *mut u8,
     text_length: usize,
-    base: *mut u8,
-    base_length: usize,
+    bases: *mut u8,
+    bases_length: usize,
 ) -> usize {
     // SAFETY: as this function's own.
-    let (text, base) = unsafe { (taken(text, text_length), taken(base, base_length)) };
-    answer(text_of(&text).and_then(|text| shown(text, text_of(&base)?)))
+    let (text, bases) = unsafe { (taken(text, text_length), taken(bases, bases_length)) };
+    answer(text_of(&text).and_then(|text| shown(text, text_of(&bases)?)))
 }
 
 /// The name of the theme that a text extends, or `null` of none, and of a
@@ -292,7 +298,7 @@ pub unsafe extern "C" fn lokyr_extended(text: *mut u8, text_length: usize) -> us
 }
 
 /// A text of the key `name`, as `background`, `red` or `tabs.active.bg`,
-/// set to `value`, its comments and its order kept: a string; `base` as
+/// set to `value`, its comments and its order kept: a string; `bases` as
 /// [`lokyr_resolve`]'s.
 ///
 /// # Safety
@@ -302,30 +308,30 @@ pub unsafe extern "C" fn lokyr_extended(text: *mut u8, text_length: usize) -> us
 pub unsafe extern "C" fn lokyr_set(
     text: *mut u8,
     text_length: usize,
-    base: *mut u8,
-    base_length: usize,
+    bases: *mut u8,
+    bases_length: usize,
     name: *mut u8,
     name_length: usize,
     value: *mut u8,
     value_length: usize,
 ) -> usize {
     // SAFETY: as this function's own.
-    let (text, base, name, value) = unsafe {
+    let (text, bases, name, value) = unsafe {
         (
             taken(text, text_length),
-            taken(base, base_length),
+            taken(bases, bases_length),
             taken(name, name_length),
             taken(value, value_length),
         )
     };
     answer(text_of(&text).and_then(|text| {
         let value = text_of(&value)?;
-        edited(text, text_of(&base)?, text_of(&name)?, Some(value))
+        edited(text, text_of(&bases)?, text_of(&name)?, Some(value))
     }))
 }
 
 /// A text of the key `name` taken away, so that it takes its rule or the
-/// value of the theme that it extends: a string; `base` as
+/// value of the theme that it extends: a string; `bases` as
 /// [`lokyr_resolve`]'s.
 ///
 /// # Safety
@@ -335,20 +341,20 @@ pub unsafe extern "C" fn lokyr_set(
 pub unsafe extern "C" fn lokyr_unset(
     text: *mut u8,
     text_length: usize,
-    base: *mut u8,
-    base_length: usize,
+    bases: *mut u8,
+    bases_length: usize,
     name: *mut u8,
     name_length: usize,
 ) -> usize {
     // SAFETY: as this function's own.
-    let (text, base, name) = unsafe {
+    let (text, bases, name) = unsafe {
         (
             taken(text, text_length),
-            taken(base, base_length),
+            taken(bases, bases_length),
             taken(name, name_length),
         )
     };
-    answer(text_of(&text).and_then(|text| edited(text, text_of(&base)?, text_of(&name)?, None)))
+    answer(text_of(&text).and_then(|text| edited(text, text_of(&bases)?, text_of(&name)?, None)))
 }
 
 /// A text of the name `name`: a string.

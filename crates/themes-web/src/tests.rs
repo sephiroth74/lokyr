@@ -18,10 +18,10 @@ fn passed(bytes: &[u8]) -> (*mut u8, usize) {
     (at, bytes.len())
 }
 
-fn resolve(text: &[u8], base: &str) -> Value {
-    let (text, base) = (passed(text), passed(base.as_bytes()));
+fn resolve(text: &[u8], bases: &str) -> Value {
+    let (text, bases) = (passed(text), passed(bases.as_bytes()));
     // SAFETY: both rooms are of their lengths, passed once.
-    answered(unsafe { lokyr_resolve(text.0, text.1, base.0, base.1) })
+    answered(unsafe { lokyr_resolve(text.0, text.1, bases.0, bases.1) })
 }
 
 fn set(text: &str, name: &str, value: &str) -> Value {
@@ -62,26 +62,34 @@ fn a_built_in_theme_s_text_resolves_as_the_theme() {
 }
 
 #[test]
-fn a_theme_extends_a_built_in_one_or_the_text_that_its_caller_gives() {
+fn a_theme_extends_a_built_in_one_or_the_texts_that_its_caller_gives() {
     let shown = resolve(
         b"[theme]\nname = \"Mine\"\nextends = \"Lokyr Dark\"\n[terminal]\nbackground = \"#000000\"\n",
         "",
     );
     assert_eq!(shown["name"], "Mine");
     assert_eq!(shown["terminal"]["background"], "#000000");
-    let base = native(&builtin::light(), Credits::default());
+    // One that extends another, of its own.
+    let bases = json!({
+        "Other": "[theme]\nextends = \"First\"\n[terminal]\ncursor = \"#010203\"\n",
+        "First": native(&builtin::light(), Credits::default()),
+    })
+    .to_string();
     let text = "[theme]\nextends = \"Other\"\n[tabs]\nbar.bg = \"#abcdef80\"\n";
-    let shown = resolve(text.as_bytes(), &base);
+    let shown = resolve(text.as_bytes(), &bases);
     // Its own name is told by none of its text.
     assert_eq!(shown["name"], "Untitled");
     assert_eq!(shown["variant"], "light");
     assert_eq!(shown["tokens"]["tabs.bar.bg"], "#abcdef80");
+    assert_eq!(shown["terminal"]["cursor"], "#010203");
     let told = {
         let (at, length) = passed(text.as_bytes());
         // SAFETY: the room is of its length, passed once.
         answered(unsafe { lokyr_extended(at, length) })
     };
     assert_eq!(told, "Other");
+    let error = &resolve(text.as_bytes(), "[]")["error"];
+    assert!(error["message"].is_string(), "{error}");
     // Of no text of it, what the page then tells.
     let error = &resolve(text.as_bytes(), "")["error"];
     assert!(

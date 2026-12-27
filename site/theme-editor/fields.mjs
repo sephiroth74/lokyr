@@ -5,33 +5,12 @@
 // page as text alone.
 
 import { COLORS, GROUPS, NAMES, TERMINAL } from "./edit.mjs";
+import { make, titled, worded } from "./elements.mjs";
 import { ThemeError } from "./themes.mjs";
 
 /** How long typing pauses before a value that cannot be tells why, so that
  * one half typed is left alone. */
 const PAUSE = 900;
-
-/** `text` of a capital first letter. */
-const titled = (text) => text[0].toUpperCase() + text.slice(1);
-
-/** An element of `tag`, of its `attributes` and its `children`, elements and
- * texts. */
-function make(tag, attributes = {}, ...children) {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    element.setAttribute(name, value);
-  }
-  element.append(...children);
-  return element;
-}
-
-/** `text` in its parts, those between backticks as code. */
-function worded(text) {
-  return text
-    .split("`")
-    .map((part, at) => (at % 2 ? make("code", {}, part) : part))
-    .filter((part) => part !== "");
-}
 
 /** The sign of what puts a value back, an arrow that turns. */
 function arrow() {

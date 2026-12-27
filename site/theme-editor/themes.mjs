@@ -15,14 +15,17 @@ export class ThemeError extends Error {
   }
 }
 
+/** `bases` as the module takes them. */
+const written = (bases) => (Object.keys(bases).length ? JSON.stringify(bases) : "");
+
 /** The module's themes, of its bytes, `themes.wasm`'s. */
 export async function open(bytes) {
   return new Themes(await WebAssembly.compile(bytes));
 }
 
 /** The themes of a compiled module. A theme's text is of Lokyr's format; its
- * `base` is the text of the theme that it extends, needed of no built-in one:
- * `extended` tells its name. */
+ * `bases` are the texts of the themes that it extends, by their names, but
+ * the built-in ones': `extended` tells the name of the first. */
 class Themes {
   #module;
   #exports;
@@ -48,8 +51,8 @@ class Themes {
    * that it gives of them, as it writes them, whether its rules are the
    * `dark` ones, and its `problems`, each a `message` at a `line` and a
    * `column`, which color nothing. */
-  resolve(text, base = "") {
-    return this.#call("lokyr_resolve", text, base);
+  resolve(text, bases = {}) {
+    return this.#call("lokyr_resolve", text, written(bases));
   }
 
   /** The name of the theme that `text` extends, or `null`. */
@@ -60,13 +63,13 @@ class Themes {
   /** `text` of the key `name`, as `background`, `red` or `tabs.active.bg`,
    * set to `value`, a color or, of a token, an expression; refused of one
    * that does not read, or that names no color or itself. */
-  set(text, name, value, base = "") {
-    return this.#call("lokyr_set", text, base, name, value);
+  set(text, name, value, bases = {}) {
+    return this.#call("lokyr_set", text, written(bases), name, value);
   }
 
   /** `text` of the key `name` taken away, which takes its rule. */
-  unset(text, name, base = "") {
-    return this.#call("lokyr_unset", text, base, name);
+  unset(text, name, bases = {}) {
+    return this.#call("lokyr_unset", text, written(bases), name);
   }
 
   /** `text` of the name `name`, which a file can have. */
