@@ -229,9 +229,10 @@ export class Library {
   }
 
   /** The theme that `link` carries, a part of an address that `link()` made,
-   * or `null` where it carries none. Throws a `ThemeError` of one that does
-   * not read. */
-  async follow(link) {
+   * or `null` where it carries none; `known` the one that the link was made
+   * of, where this page made it. Throws a `ThemeError` of one that does not
+   * read. */
+  async follow(link, known = null) {
     const parts = new URLSearchParams(link);
     const name = parts.get("theme");
     const toml = parts.get("toml");
@@ -243,12 +244,14 @@ export class Library {
       if (!entry) {
         throw new ThemeError({ message: `this page has no theme \`${name}\`` });
       }
+      entry.take(entry.text);
       return entry;
     }
     const text = await unpacked(toml);
-    if (entry) {
-      entry.take(text);
-      return entry;
+    const taken = entry ?? (this.entries.includes(known) ? known : null);
+    if (taken) {
+      taken.take(text);
+      return taken;
     }
     const bases = parts.get("bases");
     return this.#read(text, UNTITLED, bases === null ? {} : texts(await unpacked(bases)));

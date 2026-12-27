@@ -61,8 +61,10 @@ pub(crate) fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
     let status = Command::new("node")
         .args(["--test", "--test-reporter=spec"])
         .args(
-            ["themes", "preview", "edit", "fields", "library", "list"]
-                .map(|name| root.join(SOURCES).join(format!("{name}.test.mjs"))),
+            [
+                "themes", "preview", "edit", "fields", "library", "list", "editor",
+            ]
+            .map(|name| root.join(SOURCES).join(format!("{name}.test.mjs"))),
         )
         .env("LOKYR_THEME_EDITOR", &out)
         .status()

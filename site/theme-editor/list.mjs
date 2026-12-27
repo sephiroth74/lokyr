@@ -22,6 +22,8 @@ const words = (text) => text.toLocaleLowerCase().split(/\s+/).filter(Boolean);
 export class List {
   #input;
   #popup;
+  #room;
+  #none;
   #library;
   #on;
   /** The library's themes that the items were made of. */
@@ -29,18 +31,20 @@ export class List {
   /** The items, each its theme's `entry`, its `element`, the `edited` mark
    * and the `room` of its group. */
   #items = [];
-  #none = make("p", { class: "l-none" }, "No theme has these words in its name.");
   #current = null;
   #active = null;
   /** The text that finds themes, none until one is typed. */
   #typed = "";
 
-  /** The list of `library`'s themes, in `popup`, of the field `input`; `on`
-   * hears of the theme that it comes to, `look(entry)`, `null` of none any
+  /** The list of `library`'s themes, in `popup`, of the field `input`: the
+   * themes in its `room`, and in `none`, which a screen reader hears of, that
+   * the words find none; `on` hears of the theme that it comes to, `look(entry)`, `null` of none any
    * more, and of the one taken, `choose(entry)`. */
-  constructor({ input, popup, library, on }) {
+  constructor({ input, popup, room, none, library, on }) {
     this.#input = input;
     this.#popup = popup;
+    this.#room = room;
+    this.#none = none;
     this.#library = library;
     this.#on = on;
     // What is typed once the list opens takes the name's place.
@@ -204,7 +208,7 @@ export class List {
     for (const room of new Set(this.#items.map((item) => item.room))) {
       room.hidden = !shown.some((item) => item.room === room);
     }
-    this.#none.hidden = shown.length > 0;
+    this.#none.textContent = shown.length ? "" : "No theme has these words in its name.";
   }
 
   /** Makes the items of the library's themes. */
@@ -221,7 +225,7 @@ export class List {
       room.append(...entries.map((entry) => this.#item(entry, room)));
       return [room];
     });
-    this.#popup.replaceChildren(...rooms, this.#none);
+    this.#room.replaceChildren(...rooms);
   }
 
   #item(entry, room) {

@@ -16,17 +16,26 @@ assert.ok(folder, "run by `cargo xtask check-theme-editor`");
 const themes = await open(readFileSync(join(folder, "themes.wasm")));
 const held = JSON.parse(readFileSync(join(folder, "themes.json"), "utf8"));
 
+/** The parts of the page that the list takes. */
+function parts() {
+  const [input, popup, room, none] = ["input", "div", "div", "p"].map((tag) => new Element(tag));
+  popup.append(room, none);
+  popup.hidden = true;
+  return { input, popup, room, none };
+}
+
 /** The list on Nord, and what it told. */
 function page() {
   const library = new Library(themes);
   library.hold(held);
-  const [input, popup] = [new Element("input"), new Element("div")];
-  popup.hidden = true;
+  const { input, popup, room, none } = parts();
   const looked = [];
   const chosen = [];
   const list = new List({
     input,
     popup,
+    room,
+    none,
     library,
     on: {
       look: (entry) => looked.push(entry?.name ?? null),
@@ -49,7 +58,7 @@ function page() {
     input.value = text;
     input.tell("input");
   };
-  return { library, list, input, popup, looked, chosen, items, shown, names, press, type };
+  return { library, list, input, popup, none, looked, chosen, items, shown, names, press, type };
 }
 
 test("the list opens under its field, every theme once in its group", () => {
@@ -96,14 +105,14 @@ test("Escape goes back to the theme that the page edits", () => {
 });
 
 test("no theme of the words is told, and Return takes none", () => {
-  const { popup, chosen, names, press, type, input, looked } = page();
+  const { popup, none, chosen, names, press, type, input, looked } = page();
   type("no such theme");
-  const none = popup.all.find((each) => each.getAttribute("class") === "l-none");
-  assert.deepEqual([names(), none.hidden, looked], [[], false, []]);
+  assert.deepEqual([names(), looked], [[], []]);
+  assert.match(none.textContent, /^No theme/);
   assert.ok(press("ArrowDown") && press("Enter"));
   assert.deepEqual([chosen, input.value, popup.hidden], [[], "Nord", true]);
   type("nord");
-  assert.equal(none.hidden, true);
+  assert.equal(none.textContent, "");
   assert.ok(!press("Enter", { isComposing: true }));
 });
 
@@ -121,14 +130,13 @@ test("the arrows open the list and go on from the theme that the page edits", ()
 
 test("a list opened before the collection came takes its themes", () => {
   const library = new Library(themes);
-  const [input, popup] = [new Element("input"), new Element("div")];
-  popup.hidden = true;
+  const { input, popup, room, none } = parts();
   const looked = [];
   const on = { look: (entry) => looked.push(entry?.name ?? null), choose: () => {} };
-  const list = new List({ input, popup, library, on });
+  const list = new List({ input, popup, room, none, library, on });
   list.show(library.entries[1]);
   list.renew();
-  assert.deepEqual([popup.hidden, popup.children], [true, []]);
+  assert.deepEqual([popup.hidden, room.children], [true, []]);
   input.value = "dracula";
   input.tell("input");
   const shown = () => popup.all.filter((each) => each.getAttribute("role") === "option" && !each.hidden);
