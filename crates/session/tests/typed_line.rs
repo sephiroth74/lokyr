@@ -211,8 +211,10 @@ fn zsh_s_line_follows_its_keys() {
         line.is_some_and(|line| line.below)
     });
     shell.clears();
-    // The second line of a command is no line of it.
+    // The second line of a command is no line of it, once its own prompt
+    // shows, before which the shell may not hear Control-C.
     shell.session.send("echo 'one\r");
+    shell.prints("quote>");
     shell.until("the second line", |line| line.is_none());
     shell.clears();
 }
@@ -249,7 +251,10 @@ fn bash_s_line_follows_its_keys() {
     shell.until("the search", |line| line.is_none());
     shell.session.send("\x03");
     shell.shows("the prompt after the search", &typed("", ""));
+    // Nor is a command's second line, once its own prompt shows, before
+    // which the shell may not hear Control-C.
     shell.session.send("echo 'one\r");
+    shell.prints(">");
     shell.until("the second line", |line| line.is_none());
     shell.session.send("\x03");
     shell.shows("the prompt after the quote", &typed("", ""));
