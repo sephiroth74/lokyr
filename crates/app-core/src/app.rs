@@ -6666,6 +6666,11 @@ impl<B: Backend> App<B> {
                 }
             }
             AppEvent::QuickLookClosed => self.quick_look_closed(platform),
+            // To another window or app, while the preview still shows: the
+            // plugins hear of it now, and no more as the preview closes.
+            AppEvent::QuickLookLeft if self.quick_look != platform.focused_window() => {
+                self.quick_look_closed(platform);
+            }
             _ => {}
         }
     }
@@ -6700,6 +6705,9 @@ impl<B: Backend> App<B> {
         window: WindowId,
         event: WindowEvent,
     ) {
+        if input::goes_on(&event) {
+            self.resolutions.no_preview();
+        }
         // A window of a session that hides, which keeps the keyboard as it
         // animates out of full screen, takes no keys, text, clicks nor
         // scrolls: they would reach the session left.

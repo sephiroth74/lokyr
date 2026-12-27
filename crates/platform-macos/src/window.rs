@@ -2404,6 +2404,12 @@ define_class!(
                 access_focused_of(&window, false);
             }
             self.post(WindowEvent::Focused(false));
+            let ivars = self.ivars();
+            if let Some(shared) = ivars.shared.upgrade()
+                && let Some(preview) = shared.preview()
+            {
+                preview.lost_by(ivars.id);
+            }
         }
 
         #[unsafe(method(windowDidChangeOcclusionState:))]

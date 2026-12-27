@@ -32,6 +32,7 @@ use objc2_foundation::{
 };
 use objc2_uniform_type_identifiers::UTType;
 
+use crate::keys::key_event;
 use crate::open;
 use crate::shared::{Pending, Shared};
 use crate::timer;
@@ -103,8 +104,10 @@ define_class!(
         // key of the system's own menus for the panel, closes it too.
         #[unsafe(method(previewPanel:handleEvent:))]
         fn handle_event(&self, _panel: &AnyObject, event: &NSEvent) -> bool {
-            let closes = closes(event);
-            if closes {
+            let closes = is_command_y(event);
+            // Not of the repeats of the key that opened it, held a little
+            // long.
+            if closes && !event.isARepeat() {
                 self.close();
             }
             closes
@@ -120,8 +123,10 @@ define_class!(
     unsafe impl NSObjectProtocol for Preview {}
 );
 
-/// Whether `event` is Command-Y going down.
-fn closes(event: &NSEvent) -> bool {
+/// Whether `event` is Command-Y going down, or held: of the key that types
+/// `y`, or, on a layout whose letters are not Latin, of the one that types
+/// it on the US English layout, as the app's own keys are.
+fn is_command_y(event: &NSEvent) -> bool {
     if event.r#type() != NSEventType::KeyDown {
         return false;
     }
@@ -131,9 +136,11 @@ fn closes(event: &NSEvent) -> bool {
             | NSEventModifierFlags::Option
             | NSEventModifierFlags::Shift);
     held == NSEventModifierFlags::Command
-        && event
-            .charactersIgnoringModifiers()
-            .is_some_and(|text| text.to_string() == "y")
+        && key_event(event).is_some_and(|key| {
+            let typed = key.unmodified.to_lowercase();
+            typed == "y"
+                || !typed.is_empty() && !typed.is_ascii() && key.code.base_layout() == Some('y')
+        })
 }
 
 impl Preview {
@@ -199,6 +206,30 @@ impl Preview {
         timer::start_posting(ivars.shared.clone(), Instant::now(), || {
             Pending::App(AppEvent::QuickLookClosed)
         });
+    }
+
+    /// The window of `id` lost the keyboard: where it is the one that asked,
+    /// and the panel does not have it on the run loop's next turn, once
+    /// whoever takes it has it, the app learns that it went elsewhere.
+    pub(crate) fn lost_by(&self, id: WindowId) {
+        if !self.is_over(id) {
+            return;
+        }
+        let shared = self.ivars().shared.clone();
+        timer::start_running(Instant::now(), move || {
+            if let Some(shared) = shared.upgrade()
+                && let Some(preview) = shared.preview()
+                && preview.is_over(id)
+                && !preview.ivars().panel.isKeyWindow()
+            {
+                shared.post(Pending::App(AppEvent::QuickLookLeft));
+            }
+        });
+    }
+
+    /// Whether the panel shows something that the window of `id` asked for.
+    fn is_over(&self, id: WindowId) -> bool {
+        self.has_item() && self.ivars().asked.get() == Some(id)
     }
 
     /// Whether the panel has something to show, which a content view
