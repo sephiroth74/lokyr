@@ -1999,8 +1999,13 @@ fn a_command_that_its_shell_marks_is_found_as_its_program_starts_late() {
     run_until(&mut fake, &mut app, |_, app| {
         app.windows[&window].place.1 == "cat"
     });
-    // Its looks end as its program shows.
-    assert!(app.command_looks.is_empty());
+    // Its looks end at the first that finds its program, which a look at
+    // the title may have found before it.
+    let step = |app: &App| app.command_looks.values().next().map(|&(_, step)| step);
+    if let Some(found) = step(&app) {
+        run_until(&mut fake, &mut app, |_, app| step(app) != Some(found));
+        assert_eq!(step(&app), None, "a look more once the program shows");
+    }
 }
 
 #[test]
