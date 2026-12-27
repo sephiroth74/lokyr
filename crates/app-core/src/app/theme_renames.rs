@@ -16,7 +16,7 @@ use lokyr_ui_core::theme as ui_theme;
 
 use super::App;
 use super::installs::shown_path;
-use super::theme_catalog::Places;
+use super::theme_catalog::{Places, is_builtin};
 use crate::drawing::Backend;
 
 /// A theme of the folder whose new name the user is asked: its file and
@@ -107,10 +107,13 @@ impl ThemeFile {
             folder: None,
             held: places.held.clone(),
         };
+        // Its own file at another name is that name to the disk, of another
+        // case or of an accent written otherwise, but where it has two.
         let other_file = |path: &Path| {
-            fs::symlink_metadata(path).is_ok()
-                && !(same_entry(path, &self.path)
-                    && stem.to_lowercase() == self.stem.to_lowercase())
+            fs::symlink_metadata(path).is_ok_and(|found| {
+                !same_entry(path, &self.path)
+                    || has_names(&found) && stem.to_lowercase() != self.stem.to_lowercase()
+            })
         };
         let mut names = vec![stem.to_owned()];
         names.extend(self.names.iter().map(|name| self.name_of(name, stem)));
@@ -120,6 +123,7 @@ impl ThemeFile {
                 .any(|extension| other_file(&folder.join(format!("{name}.{extension}"))))
                 || themes::itermcolors_file(folder, name).is_some_and(|(path, _)| other_file(&path))
                 || own.resolve(name, &builtins).is_ok()
+                || is_builtin(name)
         })
     }
 }
@@ -390,6 +394,20 @@ fn read(path: &Path) -> Result<String, String> {
         .map_err(|error| error.to_string())
         .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()))
         .map_err(|error| format!("{}: {error}", shown_path(path)))
+}
+
+/// Whether the file of `found` has more than one name, hard links.
+fn has_names(found: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        found.nlink() > 1
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = found;
+        false
+    }
 }
 
 /// Whether `one` and `other` are the same entry of a folder, whatever the

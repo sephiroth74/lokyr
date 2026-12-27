@@ -908,6 +908,12 @@ fn a_new_theme_of_an_existing_one_is_written_whole_named_for_its_variant_and_ope
         again.alert
     );
     assert_eq!(again.alert.input.as_deref(), Some("Held Dawn"));
+    let again = answered(&mut fake, &mut app, "lokyr dark");
+    assert!(
+        again.alert.detail.contains("is there already"),
+        "{:?}",
+        again.alert
+    );
     let again = answered(&mut fake, &mut app, ".hidden");
     assert!(
         again.alert.detail.contains("cannot name a theme"),

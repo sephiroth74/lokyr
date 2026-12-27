@@ -50,6 +50,15 @@ impl Places {
     }
 }
 
+/// Whether `name` is a built-in theme's, whatever its case: a file of it in
+/// the themes' folder would take that theme's place, as a disk that ignores
+/// the case gives it for the theme's own name.
+pub(super) fn is_builtin(name: &str) -> bool {
+    [ui_theme::light_spec(), ui_theme::dark_spec()]
+        .iter()
+        .any(|theme| theme.name.to_lowercase() == name.to_lowercase())
+}
+
 /// The files of the themes' folder `directory` whose change may have the
 /// theme `name`, which `error` refused, resolve: those of its name and of
 /// the theme that it lacks, there or not, of either format, and the one of
