@@ -220,6 +220,42 @@ fn zsh_s_line_follows_its_keys() {
 }
 
 #[test]
+fn zsh_s_line_is_whole_beside_a_right_prompt_and_after_a_recall() {
+    let Some(path) = found(&["/bin/zsh", "/usr/bin/zsh"]) else {
+        return;
+    };
+    let right = format!("{ZSH}RPROMPT='[right]'\n");
+    let mut shell = Shell::start("zsh-right", &path, ".zshrc", &right);
+    // Each length around the right prompt, which goes as the line reaches
+    // it, and around the row's end, a space at each place.
+    for length in 44..66 {
+        let long = format!("echo {}", "ab c ".repeat(20));
+        let (first, rest) = long[..length].split_at(length - 6);
+        shell.session.send(first);
+        shell.shows("the line", &typed(first, ""));
+        // Then a key at a time.
+        for at in 1..=rest.len() {
+            shell.session.send(&rest[at - 1..at]);
+            let line = &long[..length - rest.len() + at];
+            shell.shows("the line, a key more", &typed(line, ""));
+        }
+        shell.clears();
+    }
+    // One of the history in the place of a longer one, then typed on.
+    for line in [": make lint ", ": make test --all"] {
+        shell.session.send(line);
+        shell.session.send("\r");
+        shell.shows("the prompt after it", &typed("", ""));
+    }
+    shell.session.send("\x1b[A");
+    shell.shows("the last line", &typed(": make test --all", ""));
+    shell.session.send("\x1b[A");
+    shell.shows("the one before", &typed(": make lint ", ""));
+    shell.session.send("all");
+    shell.shows("typed on", &typed(": make lint all", ""));
+}
+
+#[test]
 fn a_suggestion_of_zsh_s_own_is_the_text_after_the_cursor() {
     let Some(path) = found(&["/bin/zsh", "/usr/bin/zsh"]) else {
         return;

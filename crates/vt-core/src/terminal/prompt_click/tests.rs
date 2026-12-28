@@ -505,6 +505,55 @@ fn a_typed_line_that_wraps_is_one_line_and_a_right_prompt_none_of_it() {
 }
 
 #[test]
+fn a_space_that_an_erase_and_a_move_show_is_the_typed_line_s() {
+    // As zsh draws one over what it takes away.
+    let space = "\x1b[K\x1b[1C";
+    let mut terminal = fed(30, &prompt(";cl=line", &format!("make{space}")));
+    assert_eq!(typed(&terminal), line("make ", "", false));
+    let mut parser = Parser::new();
+    parser.advance(&mut terminal, format!("a{space}lint").as_bytes());
+    assert_eq!(typed(&terminal), line("make a lint", "", false));
+    parser.advance(&mut terminal, b"\x1b[7D");
+    assert_eq!(typed(&terminal), line("make", " a lint", false));
+    // Each of the arrows of a click too.
+    assert_eq!(click(&terminal, 9, 0), Some(PromptClick::Right(3)));
+    // A right prompt of no mark up to the row's edge is none of it, past
+    // the cursor alone.
+    let right = "\x1b7\x1b[25Gright\x1b8";
+    let mut terminal = fed(30, &prompt("", &format!("make{space}all{right}")));
+    assert_eq!(typed(&terminal), line("make all", "", false));
+    parser.advance(&mut terminal, b"\x1b[2D");
+    assert_eq!(typed(&terminal), line("make a", "ll", false));
+    // One that ends a row, and one that starts the next.
+    let terminal = fed(10, &prompt("", &format!("abcdefg{space} x")));
+    assert_eq!(typed(&terminal), line("abcdefg x", "", false));
+    let terminal = fed(10, &prompt("", &format!("abcdefgh \x1b[2D{space}x")));
+    assert_eq!(typed(&terminal), line("abcdefgh x", "", false));
+}
+
+#[test]
+fn an_input_s_mark_of_a_running_program_starts_no_line() {
+    // Of a host's output, or of a file's that holds the mark, over the row
+    // of its own command, or under it.
+    for place in ["\x1b[1;3H", ""] {
+        let mut terminal = fed(40, &prompt("", "ssh box"));
+        let mut parser = Parser::new();
+        parser.advance(&mut terminal, b"\r\n\x1b]133;C\x07");
+        let text = format!("hello\r\n\x1b]133;B\x07{place}ls /usr/");
+        parser.advance(&mut terminal, text.as_bytes());
+        assert_eq!(typed(&terminal), None);
+        assert_eq!(terminal.edited_command_line(), None);
+        // Nor of an end that it tells of its command first.
+        parser.advance(&mut terminal, b"\x1b]133;D\x07\x1b]133;B\x07ls");
+        assert_eq!(typed(&terminal), None);
+        // A whole prompt of its own has one.
+        parser.advance(&mut terminal, b"\r\n");
+        parser.advance(&mut terminal, prompt("", "ls").as_bytes());
+        assert_eq!(typed(&terminal), line("ls", "", false));
+    }
+}
+
+#[test]
 fn lines_under_the_typed_one_are_told_and_a_cursor_in_them_has_none() {
     // A completions' list under it, the cursor back in the line.
     let terminal = fed(40, &prompt("", "cd al\r\nalpha/ alphabet/\x1b[A\r\x1b[7C"));
