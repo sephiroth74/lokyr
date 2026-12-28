@@ -668,13 +668,19 @@ fn each_shell_notes_its_history_and_its_folders_where_they_change() {
         };
         assert!(
             first.starts_with(&format!(
-                "{pid};shell={name};histfile_url={history};path_url=/opt/x%20y:"
+                "{pid};shell={name};idle_escape=1;histfile_url={history};path_url=/opt/x%20y:"
             )),
             "{first:?}"
         );
-        // Nothing changed: its process alone.
+        // Nothing changed: its process alone, and that zsh tells of the line
+        // that it edits.
+        let line = if name == "zsh" { ";line=" } else { "" };
+        assert!(first.ends_with(line), "{first:?}");
         shell.run("true");
-        assert_eq!(note_of(shell.until("note> \x1b]133;B"), &told), pid);
+        assert_eq!(
+            note_of(shell.until("note> \x1b]133;B"), &told),
+            format!("{pid}{line}")
+        );
         // Its folders changed: whole again.
         shell.run("PATH=\"/new:$PATH\"");
         let changed = note_of(shell.until("note> \x1b]133;B"), &told).to_owned();
@@ -686,6 +692,54 @@ fn each_shell_notes_its_history_and_its_folders_where_they_change() {
         shell.run("unset HISTFILE");
         let none = note_of(shell.until("note> \x1b]133;B"), &told).to_owned();
         assert!(none.contains(";histfile_url=;path_url=/new:"), "{none:?}");
+    }
+}
+
+#[test]
+fn each_shell_notes_whether_escape_alone_does_nothing() {
+    let zsh = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]);
+    for path in [zsh, modern_bash()].into_iter().flatten() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let is_zsh = name == "zsh";
+        let start = |vi: bool| {
+            let zshrc = format!("PS1='esc> '\nbindkey -{}\n", if vi { 'v' } else { 'e' });
+            let bashrc = format!("PS1='esc> '\nset -o {}\n", if vi { "vi" } else { "emacs" });
+            let test = format!("escape-{name}-{vi}");
+            let home = home(&test, &[(".zshrc", &zshrc), (".bashrc", &bashrc)]);
+            let shell = Shell::start(&path, &home);
+            let told = shell.told();
+            (shell, told)
+        };
+        let prompt = "esc> \x1b]133;B";
+        let idle = ";idle_escape=1;";
+        let (mut shell, told) = start(true);
+        let note = note_of(shell.until(prompt), &told).to_owned();
+        assert!(note.contains(";shell="), "{note:?}");
+        assert!(!note.contains(idle), "{note:?}");
+        // The keys changed at the first prompt.
+        shell.run(if is_zsh { "bindkey -e" } else { "set -o emacs" });
+        let note = note_of(shell.until(prompt), &told).to_owned();
+        assert!(note.contains(idle), "{note:?}");
+        let (mut shell, told) = start(false);
+        let note = note_of(shell.until(prompt), &told).to_owned();
+        assert!(note.contains(idle), "{note:?}");
+        // At a later one, zsh notes it once its line was in the command
+        // mode.
+        shell.run("true");
+        shell.until(prompt);
+        shell.run(if is_zsh { "bindkey -v" } else { "set -o vi" });
+        let mut note = note_of(shell.until(prompt), &told).to_owned();
+        if is_zsh {
+            assert!(!note.contains(";shell="), "{note:?}");
+            shell.press(b"\x1b");
+            shell.until(";line=c");
+            shell.press(b"i");
+            shell.until(";line=\x07");
+            shell.run("true");
+            note = note_of(shell.until(prompt), &told).to_owned();
+        }
+        assert!(note.contains(";shell="), "{note:?}");
+        assert!(!note.contains(idle), "{note:?}");
     }
 }
 
@@ -763,7 +817,10 @@ fn zsh_tells_its_completions_by_the_terminal_s_key_and_socket() {
     let (mut shell, folder) = start("tells", rc);
     let told = shell.told();
     let note = note_of(shell.until("tells> \x1b]133;B"), &told).to_owned();
-    assert!(note.contains(";shell=zsh;completes=1;"), "{note:?}");
+    assert!(
+        note.contains(";shell=zsh;completes=1;idle_escape=1;"),
+        "{note:?}"
+    );
     let socket = std::os::unix::net::UnixListener::bind(folder.join("zsh")).unwrap();
     // Each ask's answer: the names of the shell's system as it starts, then
     // those of its own.
@@ -809,7 +866,7 @@ fn zsh_tells_its_completions_by_the_terminal_s_key_and_socket() {
     let told = shell.told();
     let note = note_of(shell.until("tells> \x1b]133;B"), &told).to_owned();
     assert!(
-        note.contains(";shell=zsh;histfile_url=") && !note.contains("completes"),
+        note.contains(";shell=zsh;idle_escape=1;histfile_url=") && !note.contains("completes"),
         "{note:?}"
     );
     std::fs::remove_dir_all(&folder).unwrap();

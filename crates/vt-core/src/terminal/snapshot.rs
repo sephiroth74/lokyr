@@ -67,8 +67,10 @@ pub struct Snapshot {
     /// The prompt rows of the block whose rows the view's top shows,
     /// pinned over the view's first rows, as a snapshot of their own.
     sticky: Option<Box<Snapshot>>,
-    /// The line typed at the shell's prompt, while the embedder asks for it.
+    /// The line typed at the shell's prompt, while the embedder asks for
+    /// it, and the number of its cursor's row.
     typed_line: Option<TypedLine>,
+    typed_line_row: Option<i64>,
     /// The command of the pinned rows, the number of its prompt's row and
     /// of the first pinned row, and the epoch of the rows' numbers that they
     /// were copied of, with how many.
@@ -288,6 +290,15 @@ impl Snapshot {
     /// [`Terminal::set_snapshots_typed_line`] asks for it.
     pub fn typed_line(&self) -> Option<&TypedLine> {
         self.typed_line.as_ref()
+    }
+    }
+
+    unstable! {
+    /// The number of the row of that line's cursor, as
+    /// [`Terminal::cursor_cell`] gave it then: another of the same line
+    /// where its prompt moved, as Control-L clears the screen.
+    pub fn typed_line_row(&self) -> Option<i64> {
+        self.typed_line_row
     }
     }
 
@@ -794,6 +805,7 @@ impl Terminal {
             .snapshots_typed_line
             .then(|| self.typed_line())
             .flatten();
+        snapshot.typed_line_row = snapshot.typed_line.as_ref().map(|_| self.cursor_cell().1);
         snapshot.view = view;
     }
 
@@ -1124,6 +1136,7 @@ pub(super) fn copy_of(terminal: &Terminal) -> Snapshot {
         images: Vec::new(),
         sticky: None,
         typed_line: None,
+        typed_line_row: None,
         sticky_of: None,
         sticky_pushed: false,
         view: Vec::new(),

@@ -19,6 +19,9 @@ struct Shell {
     session: Session,
     snapshot: Snapshot,
     home: PathBuf,
+    /// The keys that take a line away: Control-C, unless the shell may
+    /// lose one.
+    clear: &'static str,
 }
 
 impl Shell {
@@ -28,7 +31,10 @@ impl Shell {
     fn start(test: &str, path: &Path, file: &str, text: &str) -> Self {
         let home = std::env::temp_dir().join(format!("lokyr-typed-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        for folder in ["alpha", "alphabet"] {
+        // fish makes completions of every manual where it has none yet, on
+        // and on once the test took the home away.
+        let made = ".cache/fish/generated_completions";
+        for folder in ["alpha", "alphabet", made] {
             std::fs::create_dir_all(home.join(folder)).unwrap();
         }
         let config = home.join(file);
@@ -57,6 +63,7 @@ impl Shell {
             session,
             snapshot: Snapshot::default(),
             home,
+            clear: "\x03",
         };
         shell.shows("its first prompt", &typed("", ""));
         shell
@@ -107,9 +114,26 @@ impl Shell {
         }
     }
 
-    /// Takes the line away, as Control-C does.
+    /// Waits until a row of the screen is `text`, right under one that is
+    /// `above`.
+    fn prints_under(&mut self, above: &str, text: &str) {
+        let start = Instant::now();
+        while !{
+            let terminal = self.session.lock();
+            let is = |y, text: &str| terminal.row_text(y).trim_end() == text;
+            (1..terminal.rows()).any(|y| is(y - 1, above) && is(y, text))
+        } {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "`{text}` under `{above}` never came"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Takes the line away, of the shell's keys for it.
     fn clears(&mut self) {
-        self.session.send("\x03");
+        self.session.send(self.clear);
         self.shows("an empty line", &typed("", ""));
     }
 
@@ -179,6 +203,7 @@ fn typed(before: &str, after: &str) -> TypedLine {
     TypedLine {
         before: before.to_owned(),
         after: after.to_owned(),
+        suggested: false,
         below: false,
         shell: PromptShell::Own,
     }
@@ -220,6 +245,42 @@ fn zsh_s_line_follows_its_keys() {
 }
 
 #[test]
+fn zsh_s_line_is_whole_beside_a_right_prompt_and_after_a_recall() {
+    let Some(path) = found(&["/bin/zsh", "/usr/bin/zsh"]) else {
+        return;
+    };
+    let right = format!("{ZSH}RPROMPT='[right]'\n");
+    let mut shell = Shell::start("zsh-right", &path, ".zshrc", &right);
+    // Each length around the right prompt, which goes as the line reaches
+    // it, and around the row's end, a space at each place.
+    for length in 44..66 {
+        let long = format!("echo {}", "ab c ".repeat(20));
+        let (first, rest) = long[..length].split_at(length - 6);
+        shell.session.send(first);
+        shell.shows("the line", &typed(first, ""));
+        // Then a key at a time.
+        for at in 1..=rest.len() {
+            shell.session.send(&rest[at - 1..at]);
+            let line = &long[..length - rest.len() + at];
+            shell.shows("the line, a key more", &typed(line, ""));
+        }
+        shell.clears();
+    }
+    // One of the history in the place of a longer one, then typed on.
+    for line in [": make lint ", ": make test --all"] {
+        shell.session.send(line);
+        shell.session.send("\r");
+        shell.shows("the prompt after it", &typed("", ""));
+    }
+    shell.session.send("\x1b[A");
+    shell.shows("the last line", &typed(": make test --all", ""));
+    shell.session.send("\x1b[A");
+    shell.shows("the one before", &typed(": make lint ", ""));
+    shell.session.send("all");
+    shell.shows("typed on", &typed(": make lint all", ""));
+}
+
+#[test]
 fn a_suggestion_of_zsh_s_own_is_the_text_after_the_cursor() {
     let Some(path) = found(&["/bin/zsh", "/usr/bin/zsh"]) else {
         return;
@@ -231,7 +292,61 @@ fn a_suggestion_of_zsh_s_own_is_the_text_after_the_cursor() {
     );
     let mut shell = Shell::start("zsh-suggests", &path, ".zshrc", &suggests);
     shell.session.send("ech");
-    shell.shows("its suggestion", &typed("ech", "o hello"));
+    let suggested = TypedLine {
+        suggested: true,
+        ..typed("ech", "o hello")
+    };
+    shell.shows("its suggestion", &suggested);
+    shell.session.send("\x1b[D");
+    shell.until("text typed before it", |line| {
+        line.is_some_and(|line| line.after.starts_with('h') && !line.suggested)
+    });
+    shell.session.send("\x1b[C");
+    shell.shows("the line's end again", &suggested);
+    shell.session.send("o");
+    shell.shows("the line typed on", &typed("echo", ""));
+}
+
+#[test]
+fn zsh_tells_its_vi_command_mode_and_the_spaces_after_the_cursor() {
+    let Some(path) = found(&["/bin/zsh", "/usr/bin/zsh"]) else {
+        return;
+    };
+    // A plugin that puts its own widget in the place of the integration's,
+    // as it loads after the first prompt.
+    let late = "bindkey -v\nKEYTIMEOUT=1\ndrawn() { : }\n\
+                late() { zle -N zle-line-pre-redraw drawn; precmd_functions=(${precmd_functions:#late}) }\n\
+                precmd_functions+=(late)\n";
+    for (test, more) in [("zsh-vi", "bindkey -v\nKEYTIMEOUT=1\n"), ("zsh-late", late)] {
+        let mut shell = Shell::start(test, &path, ".zshrc", &format!("{ZSH}{more}"));
+        // The one put there late stays until the next prompt.
+        shell.session.send("echo next\r");
+        shell.prints("next");
+        shell.shows("the prompt after it", &typed("", ""));
+        shell.session.send("git st");
+        shell.shows("the line", &typed("git st", ""));
+        // Its keys are commands: no line to type in.
+        shell.session.send("\x1b");
+        shell.until("no line", |line| line.is_none());
+        shell.session.send("a at");
+        shell.shows("the line typed on", &typed("git st at", ""));
+        // One entered from there leaves the next prompt its line.
+        shell.clears();
+        shell.session.send(": ok\x1b");
+        shell.until("no line", |line| line.is_none());
+        shell.session.send("\r");
+        shell.shows("the prompt after it", &typed("", ""));
+        // As one taken away does.
+        shell.session.send("ls\x1b");
+        shell.until("no line", |line| line.is_none());
+        shell.clears();
+        // Spaces alone after the cursor are text still.
+        shell.session.send("git ");
+        shell.shows("the line and its space", &typed("git ", ""));
+        shell.session.send("\x1b[D");
+        shell.shows("the cursor before it", &typed("git", " "));
+        shell.clears();
+    }
 }
 
 #[test]
@@ -244,19 +359,21 @@ fn bash_s_line_follows_its_keys() {
         return;
     };
     let mut shell = Shell::start("bash", &path, ".bashrc", BASH);
+    // Control-E, then Control-U: readline loses a Control-C that comes as
+    // it starts to wait for a key, keeps the line and takes the next key.
+    shell.clear = "\x05\x15";
     shell.follows_the_line();
     shell.reads_no_line_of_read();
     // Its history's search is drawn over its prompt: no line of it.
     shell.session.send("\x12");
     shell.until("the search", |line| line.is_none());
-    shell.session.send("\x03");
+    shell.session.send("\x07");
     shell.shows("the prompt after the search", &typed("", ""));
-    // Nor is a command's second line, once its own prompt shows, before
-    // which the shell may not hear Control-C.
+    // Nor is a command's second line, under its own prompt.
     shell.session.send("echo 'one\r");
-    shell.prints(">");
+    shell.prints_under("> echo 'one", ">");
     shell.until("the second line", |line| line.is_none());
-    shell.session.send("\x03");
+    shell.session.send("two'\r");
     shell.shows("the prompt after the quote", &typed("", ""));
 }
 

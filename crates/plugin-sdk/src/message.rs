@@ -968,7 +968,8 @@ pub enum Request {
     /// goes as the line ends or is emptied. The user takes it whole with
     /// `pane.take-suggestion`, or a word of it with
     /// `pane.take-suggestion-word`, in the keys' context `suggestion`, and
-    /// the host types it.
+    /// the host types it; `pane.hide-suggestion` hides every plugin's until
+    /// the line is another.
     SuggestLine {
         /// The pane.
         pane: PaneId,
@@ -2478,9 +2479,10 @@ pub enum Event {
         /// Its view.
         viewport: Viewport,
     },
-    /// The line typed at a pane's prompt changed, or the cursor moved in
-    /// it, as a frame showed it: once a frame at most, of the panes that
-    /// show, to a plugin of `terminal-read`.
+    /// The line typed at a pane's prompt changed, the cursor moved in it,
+    /// or the prompt moved to other rows, as Control-L clears the screen, as
+    /// a frame showed it: once a frame at most, of the panes that show, to a
+    /// plugin of `terminal-read`.
     LineChanged {
         /// The pane.
         pane: PaneId,

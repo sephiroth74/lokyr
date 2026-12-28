@@ -166,9 +166,23 @@ impl At {
         self.line(TypedLine {
             before: before.to_owned(),
             after: after.to_owned(),
+            suggested: false,
             below: false,
             host: None,
         })
+    }
+
+    /// The line `before` with the cursor at its end, after which the shell
+    /// itself suggests `after`, and what the plugin asks for answered.
+    fn suggested(&mut self, before: &str, after: &str) -> &mut Self {
+        self.line(TypedLine {
+            before: before.to_owned(),
+            after: after.to_owned(),
+            suggested: true,
+            below: false,
+            host: None,
+        })
+        .answered()
     }
 
     /// Puts `line` at the prompt, and tells the plugin of it.
@@ -483,6 +497,15 @@ fn return_inserts_the_selected_item_and_closes() {
     // The line that comes of it opens nothing.
     at.typed("ls abc").typed("ls abc/");
     assert_eq!(at.shown(), None);
+    // A word that ends gets a space, at the line's end alone.
+    at.finds(&[file("ab.txt", ".txt")])
+        .typed("ls ab")
+        .key()
+        .enter();
+    assert_eq!(at.inserted(), after("ls ab", ".txt "));
+    at.told("ls ab", " | wc").key().enter();
+    assert_eq!(at.inserted(), after("ls ab", ".txt"));
+    at.typed("ls abc/");
     // A command run before types what the line lacks of it.
     at.finds(&[]).ran(&["ls abc/ -l"]).key().enter();
     assert_eq!(at.inserted(), after("ls abc/", " -l"));
@@ -578,6 +601,29 @@ fn typing_on_narrows_the_popup_down_in_its_place() {
 }
 
 #[test]
+fn the_popup_follows_its_prompt() {
+    let mut at = at("never");
+    at.finds(&[file("ab", "b"), file("ac", "c")])
+        .typed("ls a")
+        .key()
+        .arrow(1);
+    let (column, row) = at.cell();
+    let shown = at.shown();
+    // The same line, whose prompt went to the screen's first row, as ⌃L
+    // has it, and back: the popup, of the item selected, under it.
+    for to in [0, ROW] {
+        let line = at.host.pane(PANE).typed_line.clone();
+        at.host.pane(PANE).cursor.1 = to;
+        let changed = Event::LineChanged { pane: PANE, line };
+        at.host.events(&mut at.plugin, &[changed]).unwrap();
+        assert_eq!(at.cell(), (column, row - ROW + to));
+        assert_eq!(at.shown(), shown);
+    }
+    at.enter();
+    assert_eq!(at.inserted(), after("ls a", "c "));
+}
+
+#[test]
 fn the_popup_closes_with_its_word() {
     // The word ended: of a space, but one that the shell reads as its own.
     let mut at = at("never");
@@ -598,6 +644,7 @@ fn the_popup_closes_with_its_word() {
     at.line(TypedLine {
         before: "ls a".to_owned(),
         after: String::new(),
+        suggested: false,
         below: true,
         host: None,
     });
@@ -685,6 +732,7 @@ fn a_line_of_another_machine_or_of_no_prompt_shows_nothing() {
     let remote = TypedLine {
         before: "l".to_owned(),
         after: String::new(),
+        suggested: false,
         below: false,
         host: Some("mini".to_owned()),
     };
@@ -714,8 +762,8 @@ fn typing_opens_it_with_no_item_selected_where_the_config_says() {
     at.arrow(1);
     assert_eq!(at.shown(), items(["> a.txt"]));
     at.enter();
-    assert_eq!(at.inserted(), after("make a", ".txt"));
-    at.typed("make a.txt");
+    assert_eq!(at.inserted(), after("make a", ".txt "));
+    at.typed("make a.txt ");
     assert_eq!(at.shown(), None);
     // ⌃Space makes one that typing opened the key's: its first item
     // selected, then closed.
@@ -902,7 +950,7 @@ fn a_click_inserts_an_item() {
     at.host
         .ui_event(&mut at.plugin, &on(UiEventKind::Activate { item: 1 }))
         .unwrap();
-    assert_eq!(at.inserted(), after("ls a", "c"));
+    assert_eq!(at.inserted(), after("ls a", "c "));
     assert_eq!(at.shown(), None);
 }
 
@@ -1152,6 +1200,7 @@ fn zsh_s_tab_goes_to_zsh_where_it_finds_nothing_or_knows_better() {
         at.line(TypedLine {
             before: before.to_owned(),
             after: after.to_owned(),
+            suggested: false,
             below,
             host: None,
         })
@@ -1174,6 +1223,30 @@ fn zsh_s_tab_goes_to_zsh_where_it_finds_nothing_or_knows_better() {
     at.host.set_broadcast(window, BroadcastTo::Off);
     at.zsh_tab();
     assert_eq!(at.typed_out(), completed("eckout "));
+}
+
+#[test]
+fn what_the_shell_suggests_after_the_cursor_is_no_text_of_the_word() {
+    let mut at = at("always");
+    at.shell_tells(&[told_of("checkout", "eckout", None)])
+        .finds(&[file("chart.txt", "art.txt")])
+        .ran(&["git checkout main"]);
+    // Tab completes the word, with the space of a line's end.
+    at.suggested("git ch", "erry-pick").zsh_tab();
+    assert_eq!(at.typed_out(), completed("eckout "));
+    // The popup opens as one types, with the commands run before.
+    at.typed("git checkout ").typed("git c");
+    at.suggested("git ch", "erry-pick");
+    let all = ["  chart.txt", "# History", "  git checkout main"];
+    assert_eq!(at.shown(), items(all));
+    // Within a word that is there, neither.
+    let mut at = self::at("always");
+    at.shell_tells(&[told_of("checkout", "eckout", None)])
+        .finds(&[file("chart.txt", "art.txt")]);
+    at.told("git ch", "erry-pick").answered();
+    assert_eq!(at.shown(), None);
+    at.zsh_tab();
+    assert_eq!(at.typed_out(), to_zsh());
 }
 
 #[test]

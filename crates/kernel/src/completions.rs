@@ -409,8 +409,10 @@ impl Server {
         });
     }
 
-    /// Asks `shell` for what completes the last word of `line`.
+    /// Asks `shell` for what completes the last word of `line`, in place of
+    /// what it told before, which may be of another folder.
     fn send(&mut self, shell: &Shell, line: &str) {
+        self.told.take_if(|told| told.token == shell.token);
         self.under.retain(|under| under.token != shell.token);
         self.under.push(Under {
             token: shell.token.clone(),

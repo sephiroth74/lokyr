@@ -328,6 +328,10 @@ pub struct SettingsPage {
     themes_shown: bool,
     themes_variant: Option<ThemeVariant>,
     themes_filter: String,
+    /// The themes that `[theme]` named as the page showed anew, whose cards
+    /// come first until it shows anew once more, whatever it names then:
+    /// none until the app has read the themes' list.
+    themes_first: Option<NamedThemes>,
     /// Whether the themes page's last tree held its filter's field, which
     /// then holds what was typed: a tree after one of the Editor, which
     /// has no such field, or after the page shows anew, gives the field the
@@ -342,6 +346,9 @@ pub struct SettingsPage {
     /// The question of a new theme of New…, whose answer, its name, the
     /// Editor shows.
     creating: Option<u64>,
+    /// The question of a theme's new name, whose answer it is, and the name
+    /// that it had.
+    renaming: Option<(u64, String)>,
     /// The question of a theme of the appearance not in force, for it
     /// alone or both, of the theme's appearance and name.
     using: Option<(u64, ThemeVariant, String)>,
@@ -738,6 +745,7 @@ impl Plugin for SettingsPage {
                     self.themes_variant = None;
                     self.themes_filter.clear();
                     self.themes_filter_held = false;
+                    self.themes_first = None;
                     self.in_editor = false;
                     cx.request_render(themes_page())?;
                 }
@@ -762,6 +770,16 @@ impl Plugin for SettingsPage {
                     self.creating = None;
                     if let (Some(name), true) = (text, self.themes_shown) {
                         self.edit_theme(cx, name)?;
+                    }
+                }
+                // A theme renamed keeps its card's place.
+                Event::Answered { id, text }
+                    if self.renaming.as_ref().is_some_and(|it| it.0 == *id) =>
+                {
+                    if let (Some((_, was)), Some(name)) = (self.renaming.take(), text)
+                        && let Some(first) = &mut self.themes_first
+                    {
+                        first.rename(&was, name);
                     }
                 }
                 // The themes' list read, or anew: their cards, of a page
@@ -921,7 +939,10 @@ impl Plugin for SettingsPage {
                 // A copy, its name asked, used for its appearance, its card
                 // chosen, of no editor opened: Edit shows it in the Editor.
                 THEME_DUPLICATE => cx.copy_theme(&name).map(|_| ()),
-                THEME_RENAME => cx.rename_theme(&name).map(|_| ()),
+                THEME_RENAME => {
+                    self.renaming = Some((cx.rename_theme(&name)?, name));
+                    Ok(())
+                }
                 _ => Ok(()),
             };
         }
@@ -1204,7 +1225,11 @@ impl Plugin for SettingsPage {
             let filter = words(&self.themes_filter);
             let given = (!self.in_editor && !self.themes_filter_held)
                 .then_some(self.themes_filter.as_str());
-            let tree = themes_tree(cx, self.themes_variant, editor, &filter, given);
+            if self.themes_first.is_none() && cx.themes().is_ok_and(|themes| !themes.loading) {
+                self.themes_first = cx.settings().ok().as_ref().map(NamedThemes::of);
+            }
+            let first = self.themes_first.as_ref();
+            let tree = themes_tree(cx, self.themes_variant, first, editor, &filter, given);
             self.themes_filter_held = !self.in_editor;
             return Some(tree);
         }
@@ -4901,15 +4926,62 @@ fn variants_of(in_force: ThemeVariant) -> [ThemeVariant; 2] {
     }
 }
 
+/// The themes that `[theme]` names, of each appearance.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct NamedThemes {
+    light: Option<String>,
+    dark: Option<String>,
+}
+
+impl NamedThemes {
+    /// Those that `settings` name.
+    fn of(settings: &Settings) -> Self {
+        let section = settings
+            .sections
+            .iter()
+            .find(|section| section.name == "theme" && section.plugin.is_none());
+        let named = |variant: &str| {
+            let key = section?.keys.iter().find(|key| key.name == variant)?;
+            match &key.value {
+                Some(Data::Text(name)) => Some(name.clone()),
+                _ => None,
+            }
+        };
+        Self {
+            light: named("light"),
+            dark: named("dark"),
+        }
+    }
+
+    /// The one of the appearance `variant`.
+    fn get(&self, variant: ThemeVariant) -> Option<&str> {
+        match variant {
+            ThemeVariant::Light => self.light.as_deref(),
+            ThemeVariant::Dark => self.dark.as_deref(),
+        }
+    }
+
+    /// The theme `was` is called `name` now.
+    fn rename(&mut self, was: &str, name: &str) {
+        for named in [&mut self.light, &mut self.dark].into_iter().flatten() {
+            if named == was {
+                name.clone_into(named);
+            }
+        }
+    }
+}
+
 /// The page of the themes: a sidebar of the appearances, of the one in
-/// force first, and the themes of `chosen`, or of the one in force, each a
-/// card of a preview of its colors and its name, the one that `[theme]`
-/// names marked, as many to a row as the page's width takes, which a click names in
-/// `[theme]`; a progress while the app reads their list. The filter's
-/// field holds `given`, where there is one, or what was typed in it.
+/// force first, and the themes of `chosen`, or of the one in force, that of
+/// `first` before the others, each a card of a preview of its colors and
+/// its name, the one that `[theme]` names marked, as many to a row as the
+/// page's width takes, which a click names in `[theme]`; a progress while
+/// the app reads their list. The filter's field holds `given`, where there
+/// is one, or what was typed in it.
 fn themes_tree(
     cx: &mut Cx<'_>,
     chosen: Option<ThemeVariant>,
+    first: Option<&NamedThemes>,
     editor: Option<&editor::Editor>,
     filter: &[String],
     given: Option<&str>,
@@ -5037,20 +5109,10 @@ fn themes_tree(
             }),
         );
     } else {
-        let named = settings
-            .as_ref()
-            .and_then(|settings| {
-                settings
-                    .sections
-                    .iter()
-                    .find(|section| section.name == "theme" && section.plugin.is_none())
-            })
-            .and_then(|section| section.keys.iter().find(|key| key.name == word))
-            .and_then(|key| match &key.value {
-                Some(Data::Text(name)) => Some(name.clone()),
-                _ => None,
-            });
-        let names: Vec<(&str, Option<String>)> = themes
+        let named = settings.as_ref().map(NamedThemes::of);
+        let named = named.as_ref().and_then(|named| named.get(variant));
+        let first = first.and_then(|first| first.get(variant));
+        let mut names: Vec<(&str, Option<String>)> = themes
             .iter()
             .flat_map(|themes| &themes.themes)
             .filter(|theme| {
@@ -5064,6 +5126,7 @@ fn themes_tree(
                 (theme.name.as_str(), lacks)
             })
             .collect();
+        names.sort_by_key(|&(name, _)| Some(name) != first);
         if names.is_empty() && !filter.is_empty() {
             children.push(empty(
                 "symbol-color",
@@ -5072,7 +5135,7 @@ fn themes_tree(
             ));
         }
         if !names.is_empty() {
-            children.push(theme_cards(word, &names, named.as_deref()));
+            children.push(theme_cards(word, &names, named));
         }
     }
     let column = Node::container(children).layout(Layout {

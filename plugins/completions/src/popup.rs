@@ -159,8 +159,9 @@ pub(crate) struct Popup {
     pub(crate) selected: Option<usize>,
     /// Whether the user selected it.
     pub(crate) moved: bool,
-    /// The cell that it shows under.
+    /// The cell that it shows under, and the row of the line's cursor then.
     pub(crate) cell: (u16, i64),
+    pub(crate) cursor: Option<i64>,
     /// Whether the pane's shell was asked for its names too.
     pub(crate) shell: bool,
     /// Whether the shell has still to tell its own, in their place.
@@ -219,6 +220,7 @@ impl Popup {
             selected: None,
             moved: false,
             cell: (0, 0),
+            cursor: None,
             shell: false,
             pending: false,
             width,

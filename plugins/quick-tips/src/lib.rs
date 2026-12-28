@@ -165,7 +165,12 @@ const CURATED: [Curated; 100] = [
     ),
     command("switch-tab", "tip-switch-tab", "tabs.switch", Arg::None),
     command("reopen-tab", "tip-reopen-tab", "tabs.reopen", Arg::None),
-    plain("suggestions", "tip-suggestions"),
+    command(
+        "suggestions",
+        "tip-suggestions",
+        "pane.hide-suggestion",
+        Arg::None,
+    ),
     plain("zsh-autosuggestions", "tip-zsh-autosuggestions"),
     command(
         "completions",

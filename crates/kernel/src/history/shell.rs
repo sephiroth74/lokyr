@@ -125,7 +125,8 @@ pub(super) fn parse(bytes: &[u8], kind: ShellKind) -> Lines {
 }
 
 /// zsh's: a command a line, after `: time:duration;` where it keeps the
-/// times, the line breaks of one of several lines each after a backslash,
+/// times, or a backslash before one of `:` where it keeps none, the line
+/// breaks of one of several lines each after a backslash,
 /// and the bytes that its own text marks, some of UTF-8's among them, each
 /// after 0x83 and of its sixth bit turned.
 fn zsh(bytes: &[u8], lines: &mut Lines) {
@@ -156,7 +157,8 @@ fn zsh(bytes: &[u8], lines: &mut Lines) {
     }
 }
 
-/// `row` of zsh's file without the `: time:duration;` before its command.
+/// `row` of zsh's file without the `: time:duration;` before its command,
+/// nor the backslash of one that starts with `:`.
 fn untimed(row: &[u8]) -> &[u8] {
     let digits = |text: &[u8]| text.iter().take_while(|byte| byte.is_ascii_digit()).count();
     let after = |text| {
@@ -167,7 +169,10 @@ fn untimed(row: &[u8]) -> &[u8] {
         let took = digits(rest);
         rest[took..].strip_prefix(b";").filter(|_| took > 0)
     };
-    after(row).unwrap_or(row)
+    after(row).unwrap_or(match row {
+        [b'\\', command @ ..] if command.starts_with(b":") => command,
+        _ => row,
+    })
 }
 
 /// bash's: a command a line, or, where it keeps the times, each after a

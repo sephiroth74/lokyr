@@ -40,6 +40,7 @@ fn line(before: &str, after: &str) -> Option<TypedLine> {
     Some(TypedLine {
         before: before.to_owned(),
         after: after.to_owned(),
+        suggested: false,
         below: false,
         host: None,
     })

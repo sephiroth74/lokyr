@@ -306,13 +306,20 @@ pub struct Pane {
     /// the app asked last.
     tells_entered: bool,
     /// The line typed at the prompt as the last frame that changed it
-    /// showed it, and as `line-changed` told it.
+    /// showed it, with the number of its cursor's row, and as
+    /// `line-changed` told it.
     line_seen: Option<terminal::TypedLine>,
+    line_row: Option<i64>,
+    /// Whether a paste or a text of a command's went to the program, and
+    /// no frame showed what it made of it yet.
+    sent_unseen: AtomicBool,
     line_told: Option<TypedLine>,
     /// Whether the shell that shows that line suggests lines of its own.
     line_suggested: bool,
     /// Whether it is the pane's own, which tells what completes a word.
     line_completed: bool,
+    /// Whether it is the pane's own, in which Escape alone does nothing.
+    line_idle_escape: bool,
     /// Whether its terminal pins the prompt rows of the block at the view's
     /// top, as the app asked last.
     sticky_prompts: bool,
@@ -640,9 +647,12 @@ impl Pane {
             tells_line: false,
             tells_entered: false,
             line_seen: None,
+            line_row: None,
+            sent_unseen: AtomicBool::new(false),
             line_told: None,
             line_suggested: false,
             line_completed: false,
+            line_idle_escape: false,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
@@ -1217,6 +1227,7 @@ impl Pane {
         // elsewhere, as a password's prompt follows its echo turned off.
         if updated {
             self.look_at_input_again();
+            self.sent_unseen.store(false, Ordering::Relaxed);
         }
         updated
     }
@@ -1724,24 +1735,29 @@ impl Pane {
 
     /// The line typed at the prompt as the last frame showed it, or none
     /// once the shell edits none, if it changed since the last time that
-    /// this told it, which it notes, while [`Pane::set_tells_line`] asks
-    /// for it. The processes are looked at only as the line changes, and
-    /// only of a shell that its token does not tell for the pane's own.
+    /// this told it, or its prompt moved to other rows, as Control-L does,
+    /// which it notes, while [`Pane::set_tells_line`] asks for it. The
+    /// processes are looked at only as the line changes, and only of a shell
+    /// that its token does not tell for the pane's own.
     pub fn line_changed(&mut self) -> Option<Option<TypedLine>> {
-        if self.snapshot.typed_line() == self.line_seen.as_ref() {
+        let row = self.snapshot.typed_line_row();
+        let moved = row != self.line_row;
+        if !moved && self.snapshot.typed_line() == self.line_seen.as_ref() {
             return None;
         }
+        self.line_row = row;
         self.line_seen = self.snapshot.typed_line().cloned();
         let line = self.line_seen.clone().and_then(|line| self.of_line(line));
-        if line == self.line_told {
+        if line == self.line_told && !(moved && line.is_some()) {
             return None;
         }
         self.line_told.clone_from(&line);
         let note = line.as_ref().and_then(|_| self.shell_note());
         self.line_suggested = note.as_ref().is_some_and(|note| suggests(note));
         let own = |line: &terminal::TypedLine| line.shell == PromptShell::Own;
-        self.line_completed =
-            self.line_seen.as_ref().is_some_and(own) && note.is_some_and(|note| note.completes);
+        let note = note.filter(|_| self.line_seen.as_ref().is_some_and(own));
+        self.line_completed = note.as_ref().is_some_and(|note| note.completes);
+        self.line_idle_escape = note.is_some_and(|note| note.idle_escape);
         Some(line)
     }
 
@@ -1763,6 +1779,13 @@ impl Pane {
     /// [`Pane::completion_place`] has it: of no lock either.
     pub fn shown_line_completed(&self) -> bool {
         self.line_told.is_some() && self.line_completed
+    }
+
+    /// Whether the shell of that line is the pane's own, in which Escape
+    /// alone does nothing but wait for the key after it, as it notes, so
+    /// that the app may take one: of no lock either.
+    pub fn shown_line_idle_escape(&self) -> bool {
+        self.line_told.is_some() && self.line_idle_escape
     }
 
     /// Whether the shell at the pane's prompt suggests lines of its own as
@@ -1805,6 +1828,7 @@ impl Pane {
             host: self.prompt_host(line.shell)?,
             before: line.before,
             after: line.after,
+            suggested: line.suggested,
             below: line.below,
         })
     }
@@ -2540,6 +2564,7 @@ impl Pane {
     pub fn send_text(&self, text: &str) {
         if let Some(session) = self.writable() {
             session.send(text);
+            self.sent_unseen.store(true, Ordering::Relaxed);
         }
     }
 
@@ -2548,7 +2573,15 @@ impl Pane {
     pub fn paste(&self, text: &str) {
         if let Some(session) = self.writable() {
             session.paste(text);
+            self.sent_unseen.store(true, Ordering::Relaxed);
         }
+    }
+
+    /// Whether a paste, or a text of a command's, went to the program since
+    /// the last frame that its output changed: the line typed at the prompt
+    /// may be another than the one that shows.
+    pub fn sent_unseen(&self) -> bool {
+        self.sent_unseen.load(Ordering::Relaxed)
     }
 
     /// The marks of the searches' matches that the view shows, along the

@@ -47,11 +47,11 @@ In a shell, ⌃Space sets the mark that ⌃X ⌃X goes back to. If you use it, g
 | Key | What it does |
 |---|---|
 | ↓, ↑ | Move to the next item, or to the one before, round the ends |
-| Return | Inserts the selected item and closes the popup |
-| Tab | Inserts the selected item, then a space, so that you type the next word; on a folder, or an option that takes a value, such as `--color=`, goes on into it |
+| Return | Inserts the selected item, then a space, so that you type the next word; closes the popup |
+| Tab | Does the same, but on a folder, or an option that takes a value, such as `--color=`, goes on into it |
 | Escape | Closes the popup |
 
-A click on an item inserts it too. Lokyr types the text for you, so your shell takes it as it takes your keys, and [Broadcast Input](windows-and-tabs.md#type-into-several-panes-at-once) sends it to the other panes too. Inserting an item never runs the line.
+A folder, an option that takes a value and a command that you ran before get no space. A click on an item inserts it as Return does. Lokyr types the text for you, so your shell takes it as it takes your keys, and [Broadcast Input](windows-and-tabs.md#type-into-several-panes-at-once) sends it to the other panes too. Inserting an item never runs the line.
 
 After Tab on a folder, no item is selected: Return runs the line as it is, ↓ moves into the list, and Tab takes its first item.
 
@@ -104,7 +104,7 @@ A popup that opens by itself lists files, folders and commands alone. To see the
 | `completions.show` | ⌥Escape, ⌃Space, at the prompt | Opens the popup, or closes it |
 | `completions.complete` | Tab, at zsh's prompt, with `replace-zsh-tab` | Inserts the only completion, or opens the popup |
 | `completions.move` | ↓, ↑, while the popup shows | Moves the selection by `delta` items |
-| `completions.insert` | Return, Tab, while the popup shows | Inserts the selected item; with `goes-on = true`, as Tab does |
+| `completions.insert` | Return, Tab, while the popup shows | Inserts the selected item; with `goes-on = true`, as Tab does, goes on into a folder |
 | `completions.close` | Escape, while the popup shows | Closes the popup |
 
 **Edit › Show Completions** and the [command palette](plugins/command-palette.md) open the popup too. To open the popup with another key, bind the command at the prompt alone, so that programs still get the key:
@@ -137,6 +137,7 @@ Lokyr keeps the commands that you run for the completions and the [command sugge
 
 - **fish** has completions of its own, so Lokyr shows none in it.
 - **A host over ssh** shows the commands that you ran on that host as [suggestions](suggestions.md), and no popup, as its files are not on your Mac.
+- **zsh's vi mode**: in the command mode, the keys are zsh's, and no popup opens. Press `i` or `a` to type again, and Lokyr's keys are back.
 - **A shell without marks** shows none: Lokyr needs the [shell integration](shell-integration.md), which macOS's own `/bin/bash` gets only when you add it by hand.
 - **A folder of a network volume** is not listed, because it can take long to answer.
 - **In bash**, the popup lists files, folders, commands and your history: no options. A word that bash works out gets no names, such as `$HOME/src` or `*.rs`.

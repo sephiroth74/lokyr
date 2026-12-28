@@ -3236,6 +3236,7 @@ fn commands_and_viewport(world: &World) -> Scenario {
             line: Some(TypedLine {
                 before: "git ch".to_owned(),
                 after: "eckout".to_owned(),
+                suggested: false,
                 below: false,
                 host: None,
             }),

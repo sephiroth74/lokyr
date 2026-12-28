@@ -159,6 +159,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | `pane.annotate` | Annotate… |  |  |
 | [`pane.clear`](plugins/core-actions.md) | Clear |  | ⌘K (`cmd+k`) |
 | `pane.edit-annotation` | Edit Annotation… | `column`, whole number; `row`, whole number |  |
+| `pane.hide-suggestion` | Hide Suggestion |  | Escape (`escape`), while `suggestion && pane.focused` · not released yet |
 | `pane.look-up` | Look Up |  |  |
 | `pane.remove-annotation` | Remove Annotation | `column`, whole number; `row`, whole number |  |
 | `pane.search-web` | Search the Web |  |  |

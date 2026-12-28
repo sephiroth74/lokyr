@@ -220,10 +220,11 @@ pub const BLOCK_SELECTED: [(&str, &str); 3] = [
 pub const IN_SUGGESTION: &str = "suggestion && pane.focused";
 
 /// The bindings that hold while a line is suggested, after the others: →
-/// takes it, and ⌥→ its next word.
-pub const SUGGESTION: [(&str, &str); 2] = [
+/// takes it, ⌥→ its next word, and Escape hides it.
+pub const SUGGESTION: [(&str, &str); 3] = [
     ("right", "pane.take-suggestion"),
     ("alt+right", "pane.take-suggestion-word"),
+    ("escape", "pane.hide-suggestion"),
 ];
 
 /// The context of the keys that open the completions' popup: at a prompt

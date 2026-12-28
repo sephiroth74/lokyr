@@ -3,8 +3,9 @@
 //! while the pane with the keyboard shows a line that it still goes on
 //! from, and the key that takes it after it, as key caps whose click opens
 //! its menu. Its commands take it whole or a word of it, typed for the
-//! user into the panes that take their keys, of the line as it is then;
-//! a key of theirs goes to the shell while there is nothing to take.
+//! user into the panes that take their keys, of the line as it is then, or
+//! hide it until that line changes; a key of theirs goes to the shell while
+//! no suggestion shows.
 
 use std::time::{Duration, Instant};
 
@@ -14,7 +15,7 @@ use lokyr_kernel::l10n::Arg;
 use lokyr_kernel::plugins::{self, Plugins, host};
 use lokyr_kernel::workspace::{Pane, PaneId};
 use lokyr_platform_core::{
-    ContextMenu, KeyEvent, KeyState, MenuItem, MouseButton, Platform, Point, WindowId,
+    ContextMenu, KeyCode, KeyEvent, KeyState, MenuItem, MouseButton, Platform, Point, WindowId,
 };
 use lokyr_render_core::{CellBatch, Item, Rect};
 use lokyr_text_core::FontBackend;
@@ -24,7 +25,9 @@ use lokyr_ui_core::theme::Tokens;
 use lokyr_vt_core::terminal::Snapshot;
 
 use super::menus::shortcut;
-use super::{App, CLEAR_HISTORY, FORGET_COMMAND, TAKE_SUGGESTION, TAKE_SUGGESTION_WORD};
+use super::{
+    App, CLEAR_HISTORY, FORGET_COMMAND, HIDE_SUGGESTION, TAKE_SUGGESTION, TAKE_SUGGESTION_WORD,
+};
 use crate::Backend;
 use crate::window::{NativeMenu, Window};
 
@@ -59,6 +62,17 @@ pub(crate) struct Shown {
     pub(crate) area: Rect,
     /// Where the caps of the key that takes it draw, in pixels, if they do.
     pub(crate) caps: Option<Rect>,
+}
+
+/// The line typed at a pane's prompt at which the user hid what a window
+/// suggested for it: none shows there until the line is another.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Hidden {
+    pane: PaneId,
+    /// The line up to the cursor.
+    typed: String,
+    /// Whether the prompt has shown it, which lags behind what is typed.
+    seen: bool,
 }
 
 /// What the user typed at a pane's prompt that its line does not show yet,
@@ -100,6 +114,9 @@ pub(super) fn shown<'a, B: Backend>(
     if line.below || !line.after.is_empty() || line.before.is_empty() {
         return None;
     }
+    if hides(state, pane, &line.before) {
+        return None;
+    }
     let id = host::PaneId::from(pane.id());
     let (plugin, suggestion) = plugins.suggestion(id, &line.before)?;
     let snapshot = pane.snapshot();
@@ -116,6 +133,31 @@ pub(super) fn shown<'a, B: Backend>(
         rest: &suggestion.line[line.before.len()..],
         key_cap: suggestion.key_cap,
     })
+}
+
+/// Whether the user hid what the window of `state` suggested for `typed` at
+/// the prompt of `pane`.
+fn hides<B: Backend>(state: &Window<B>, pane: &Pane, typed: &str) -> bool {
+    let hidden = state.hidden_suggestion.as_ref();
+    hidden.is_some_and(|hidden| hidden.pane == pane.id() && hidden.typed == typed)
+}
+
+/// Lets go of the line at which the user hid a suggestion in the window of
+/// `state` once `pane`, its pane with the keyboard, shows another.
+pub(super) fn settle_hidden<B: Backend>(state: &mut Window<B>, pane: &Pane) {
+    let other = |hidden: &mut Hidden| {
+        if hidden.pane != pane.id() {
+            return false;
+        }
+        let Some(line) = pane.shown_line() else {
+            return true;
+        };
+        let shows = line.before == hidden.typed;
+        let comes = !hidden.seen && hidden.typed.starts_with(&line.before);
+        hidden.seen |= shows;
+        !shows && !comes
+    };
+    state.hidden_suggestion.take_if(other);
 }
 
 /// Draws `shown`, the suggestion of the prompt of `pane`, over `batch`, the
@@ -191,19 +233,26 @@ fn to_take<B: Backend>(state: &Window<B>, pane: &Pane, now: Instant) -> Option<S
         return None;
     }
     let typed = typed_before(state, pane, &live, now)?;
+    if hides(state, pane, typed) {
+        return None;
+    }
     let rest = shown.line.strip_prefix(typed)?;
     (!rest.is_empty()).then(|| rest.to_owned())
 }
 
 /// The text before the cursor of the prompt of `pane`, whose terminal shows
 /// `live`, with what the user typed in its window, of `state`, that it does
-/// not show yet; none right after a key whose effect did not show yet.
+/// not show yet; none right after a key whose effect did not show yet, or a
+/// paste.
 fn typed_before<'a, B: Backend>(
     state: &'a Window<B>,
     pane: &Pane,
     live: &'a host::TypedLine,
     now: Instant,
 ) -> Option<&'a str> {
+    if pane.sent_unseen() {
+        return None;
+    }
     let ahead = state
         .ahead
         .as_ref()
@@ -221,14 +270,14 @@ fn typed_before<'a, B: Backend>(
     }
 }
 
-/// Whether the command `name` takes a suggestion, whose key goes to the
-/// shell while there is none.
+/// Whether the command `name` takes a suggestion or hides it, whose key goes
+/// to the shell while there is none.
 pub(super) fn takes(name: &str) -> bool {
-    name == TAKE_SUGGESTION || name == TAKE_SUGGESTION_WORD
+    [TAKE_SUGGESTION, TAKE_SUGGESTION_WORD, HIDE_SUGGESTION].contains(&name)
 }
 
-/// What a key of a command that takes a suggestion does in `pane`, of the
-/// window of `state`.
+/// What a key of a command that takes a suggestion, or hides it, does in
+/// the pane with the keyboard.
 pub(super) enum Takes {
     /// It takes it.
     It,
@@ -239,13 +288,21 @@ pub(super) enum Takes {
     Shell,
 }
 
-/// What `key`, bound to a command that takes a suggestion, does in `pane`.
+/// What `key`, bound to `command`, which takes a suggestion or hides it,
+/// does in `pane`: Escape hides one at a prompt where it does nothing else
+/// alone, and is the shell's elsewhere, as in vi's keys, which it ends the
+/// typing of.
 pub(super) fn key_takes<B: Backend>(
     state: &Window<B>,
     pane: Option<&Pane>,
-    key: &KeyEvent,
+    (command, key): (&str, &KeyEvent),
 ) -> Takes {
-    let takes = pane.is_some_and(|pane| to_take(state, pane, Instant::now()).is_some());
+    let is_free = |pane: &&Pane| {
+        command != HIDE_SUGGESTION || key.code != KeyCode::Escape || pane.shown_line_idle_escape()
+    };
+    let takes = pane
+        .filter(is_free)
+        .is_some_and(|pane| to_take(state, pane, Instant::now()).is_some());
     match takes {
         true if key.state == KeyState::Repeated && !state.taken.contains(&key.code) => {
             Takes::Nothing
@@ -267,7 +324,7 @@ pub(super) fn typed<B: Backend>(state: &mut Window<B>, pane: &Pane, text: Option
         Some(ahead) if ahead.pane == pane.id() && now.duration_since(ahead.at) < AWAITED => {
             ahead.line
         }
-        _ => told.after.is_empty().then(|| told.before.clone()),
+        _ => (told.at_end() && !pane.sent_unseen()).then(|| told.before.clone()),
     };
     state.ahead = Some(Ahead {
         pane: pane.id(),
@@ -337,6 +394,30 @@ impl<B: Backend> App<B> {
         state.blink.restart(now);
         self.close_typing_panels(platform, window);
         self.typed_into(window);
+        platform.request_frame(window);
+        Ok(())
+    }
+
+    /// Hides the suggestion that the window that acts, or has the focus,
+    /// shows in its pane with the keyboard, until the line typed there is
+    /// another.
+    pub(super) fn hide_suggestion(&mut self, platform: &mut dyn Platform) -> Result<(), Error> {
+        let none = || Error::new(Code::Failed, "no suggestion shows at the prompt");
+        let window = self
+            .acting
+            .or_else(|| platform.focused_window())
+            .ok_or_else(none)?;
+        let now = Instant::now();
+        let state = self.windows.get_mut(&window).ok_or_else(none)?;
+        let pane = self.workspace.focused(state.window).ok_or_else(none)?;
+        to_take(state, pane, now).ok_or_else(none)?;
+        let live = pane.typed_line().ok_or_else(none)?;
+        let typed = typed_before(state, pane, &live, now).ok_or_else(none)?;
+        state.hidden_suggestion = Some(Hidden {
+            pane: pane.id(),
+            typed: typed.to_owned(),
+            seen: live.before == typed,
+        });
         platform.request_frame(window);
         Ok(())
     }
@@ -457,6 +538,7 @@ impl<B: Backend> App<B> {
             items: vec![
                 item("command-pane-take-suggestion", TAKE_SUGGESTION),
                 item("command-pane-take-suggestion-word", TAKE_SUGGESTION_WORD),
+                item("command-pane-hide-suggestion", HIDE_SUGGESTION),
                 MenuItem::Separator,
                 item("suggestion-forget", FORGET_COMMAND),
                 item("command-history-clear", CLEAR_HISTORY),
@@ -490,6 +572,11 @@ impl<B: Backend> App<B> {
                 let acting = self.acting.replace(window);
                 // The suggestion may have gone while the menu was open.
                 let _ = self.take_suggestion(platform, command == TAKE_SUGGESTION);
+                self.acting = acting;
+            }
+            HIDE_SUGGESTION => {
+                let acting = self.acting.replace(window);
+                let _ = self.hide_suggestion(platform);
                 self.acting = acting;
             }
             FORGET_COMMAND => {

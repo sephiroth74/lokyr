@@ -12,6 +12,8 @@
 //! printed next comes before it, as the shell's cursor went back to its
 //! line, as the proposal's end of the line has it.
 
+use std::ops::Range;
+
 use super::Terminal;
 use crate::page::{Cell, Content, RowFlag, Semantic, Width};
 
@@ -71,9 +73,13 @@ pub enum PromptClick {
 pub struct TypedLine {
     /// Its text before the cursor, the spaces before it too.
     pub before: String,
-    /// Its text from the cursor on, without the spaces that end it: of the
-    /// line, or of a suggestion that the shell shows after it.
+    /// Its text from the cursor on, without the spaces that end it, but one
+    /// where the shell tells that spaces alone follow: of the line, or of a
+    /// suggestion that the shell shows after it.
     pub after: String,
+    /// Whether that text is such a suggestion, none of it typed, where the
+    /// shell tells it.
+    pub suggested: bool,
     /// Whether the shell shows more lines under it: a completions' list, a
     /// search of the history, or the rest of a command of several lines.
     pub below: bool,
@@ -264,8 +270,13 @@ impl Terminal {
     /// while [`Terminal::edited_command_line`] tells one and the cursor is
     /// in its first line. None of a cursor in a line after it, as of a
     /// command of several, nor while the line editor draws over its
-    /// prompt, as readline does through a search of the history.
+    /// prompt, as readline does through a search of the history, nor while
+    /// the shell tells that its keys are commands, as in vi's command mode,
+    /// or waits for the rest of one, as [`Terminal::note_input`] has it.
     pub fn typed_line(&self) -> Option<TypedLine> {
+        if self.input_waits {
+            return None;
+        }
         let (start, _) = self.command_line_start()?;
         // The prompt's own cells, before the input's: of the prompt still.
         let (page, row) = self.screen().rows.screen_row(start.1);
@@ -298,12 +309,34 @@ impl Terminal {
             _ if self.tells_shell_token() => PromptShell::Own,
             _ => PromptShell::Untold,
         };
+        let note = self.line_note().filter(|_| shell == PromptShell::Own);
+        if note.is_some_and(|note| note.commands) {
+            return None;
+        }
+        let follows = note.is_some_and(|note| note.follows);
+        if after.is_empty() && follows {
+            after.push(' ');
+        }
         Some(TypedLine {
             before: self.text_of(before),
+            suggested: note.is_some() && !follows && !after.is_empty(),
             after,
             below: end.is_some(),
             shell,
         })
+    }
+    }
+
+    unstable! {
+    /// Notes `bytes`, the input that the user just sent the program: a key
+    /// that a line editor waits for the rest of, as Escape, Control-X and
+    /// Control-V are where they come alone, takes the next one with it,
+    /// whatever it types, so that [`Terminal::typed_line`] gives no line to
+    /// type in until then, or until the next prompt.
+    pub fn note_input(&mut self, bytes: &[u8]) {
+        if !bytes.is_empty() {
+            self.input_waits = !self.input_waits && matches!(bytes, b"\x1b" | b"\x18" | b"\x16");
+        }
     }
     }
 
@@ -410,11 +443,7 @@ impl Terminal {
         (first.1..=last.1).any(|y| {
             let (page, row) = rows.screen_row(y);
             let cells = page.cells(row);
-            let end = if y == start.1 {
-                input_end(cells, start.0, false)
-            } else {
-                input_end(cells, 0, true)
-            };
+            let end = self.input_of_row(start, y).end;
             let from = if y == first.1 { first.0 } else { 0 };
             let to = if y == last.1 { last.0 } else { u16::MAX };
             cells
@@ -431,7 +460,9 @@ impl Terminal {
 
     /// Where the command line that the shell edits starts, `B`'s mark, and
     /// the row where its prompt starts, while it edits it on the primary
-    /// screen; none otherwise.
+    /// screen; none otherwise, as of an input's mark that comes once the
+    /// command's output started: of the program that runs, or of what it
+    /// prints, which marks no prompt of its own before it.
     fn command_line_start(&self) -> Option<((u16, u16), u16)> {
         // A right prompt drawn, of no end told yet, leaves the input.
         let zone = self.right_prompt.map_or(self.zone, |right| right.zone);
@@ -439,6 +470,12 @@ impl Terminal {
             return None;
         }
         let command = self.last_command();
+        if command
+            .as_ref()
+            .is_some_and(|command| command.output.is_some())
+        {
+            return None;
+        }
         let on_screen = |mark: Option<(u16, i64)>| {
             let (x, row) = mark?;
             Some((x, self.screen_y(row)?))
@@ -452,27 +489,25 @@ impl Terminal {
     }
 
     /// The command line from `start`: its characters, the cells that the
-    /// shell printed since `B` up to the blank cells that end each row's
-    /// input, past which a right prompt that no mark tells is no part of
-    /// it, and the ends of its lines that do not wrap into the next row, to
-    /// its last character other than a space, or to the cursor past it, as
-    /// the blank cells that a line's erase leaves show none and the spaces
-    /// that a line editor erases a character with count not.
-    fn edited_line(&self, (start_x, start_y): (u16, u16)) -> CommandLine {
+    /// shell printed since `B` and the blank ones between them, as
+    /// [`Terminal::input_of_row`] has each row's, and the ends of its lines
+    /// that do not wrap into the next row, to its last character other than
+    /// a space, or to the cursor past it, as the spaces that a line editor
+    /// erases a character with count not.
+    fn edited_line(&self, start: (u16, u16)) -> CommandLine {
         let rows = &self.screen().rows;
         let mut steps = Vec::new();
-        for row_y in start_y..self.rows() {
+        for row_y in start.1..self.rows() {
             let (page, row) = rows.screen_row(row_y);
-            let from = if row_y == start_y { start_x } else { 0 };
-            let cells = page.cells(row);
-            let end = input_end(cells, from, row_y != start_y);
-            for (cell_x, cell) in cells
+            let input = self.input_of_row(start, row_y);
+            for (cell_x, cell) in page
+                .cells(row)
                 .iter()
                 .enumerate()
-                .skip(usize::from(from))
-                .take(end.saturating_sub(usize::from(from)))
+                .take(input.end)
+                .skip(input.start)
             {
-                if cell.semantic() == Semantic::Input
+                if (cell.semantic() == Semantic::Input || is_blank(*cell))
                     && !matches!(cell.width(), Width::SpacerTail | Width::SpacerHead)
                     && let Ok(x) = u16::try_from(cell_x)
                 {
@@ -504,6 +539,62 @@ impl Terminal {
         CommandLine {
             steps: steps.into_iter().map(|(step, _)| step).collect(),
         }
+    }
+
+    /// The columns of the screen's row `y` that hold the command line from
+    /// `start`. The blank cells between its characters are its spaces, which
+    /// a line editor may show by an erase and a move, as zsh does over what
+    /// it takes away; those after them are none, nor those before the first
+    /// of a line that does not go on from the row above, as a line editor
+    /// that indents a continuation line by moving the cursor leaves them,
+    /// as fish does.
+    ///
+    /// A right prompt ends it, which a mark tells, or else its place: text
+    /// up to the row's edge, past the cursor and a blank area, as the
+    /// semantic prompts' input line holds its input, then a blank area,
+    /// then a final prompt.
+    fn input_of_row(&self, start: (u16, u16), y: u16) -> Range<usize> {
+        let rows = &self.screen().rows;
+        let (page, row) = rows.screen_row(y);
+        let cells = page.cells(row);
+        let wraps = |y: u16| {
+            let (page, row) = rows.screen_row(y);
+            page.row(row).has(RowFlag::SoftWrapped)
+        };
+        let first = if y == start.1 {
+            usize::from(start.0).min(cells.len())
+        } else if y.checked_sub(1).is_some_and(wraps) {
+            0
+        } else {
+            cells
+                .iter()
+                .position(|&cell| !is_blank(cell))
+                .unwrap_or(cells.len())
+        };
+        if wraps(y) {
+            return first..cells.len();
+        }
+        let told = cells[first..]
+            .iter()
+            .position(|cell| cell.semantic() == Semantic::Prompt);
+        let stop = told.map_or(cells.len(), |at| first + at);
+        // Up to the cursor, whatever its row shows.
+        let (cursor_y, cursor_x) = self.cursor_place();
+        let typed = if y == cursor_y {
+            (cursor_x as usize).clamp(first, stop)
+        } else {
+            first
+        };
+        let end = cells[typed..stop]
+            .iter()
+            .rposition(|&cell| !is_blank(cell))
+            .map_or(typed, |at| typed + at + 1);
+        // zsh leaves the row's last column blank after its right prompt.
+        if told.is_none() && end + 1 >= cells.len() {
+            let blank = cells[typed..end].iter().position(|&cell| is_blank(cell));
+            return first..blank.map_or(end, |at| typed + at);
+        }
+        first..end
     }
 
     /// The column of the character at column `x` of the screen's row `y`:
@@ -596,32 +687,10 @@ fn shows_text(content: Content) -> bool {
     matches!(content, Content::Char(c) | Content::Grapheme(c) if c != '\0' && c != ' ')
 }
 
-/// Where the input of the row of `cells` ends, from the column `from`: at
-/// its first blank cell that is no input's nor prompt's, as the semantic
-/// prompts' input line holds its input, then a blank area, then a final
-/// prompt, which a shell may draw of no mark; the row's end of none. On a
-/// row after the command line's first, `continued`, the blank cells
-/// before its first input or prompt are none of its end, as a line editor
-/// that indents a continuation line by moving the cursor leaves them, as
-/// fish does.
-fn input_end(cells: &[Cell], from: u16, continued: bool) -> usize {
-    let blank = |cell: &Cell| cell.semantic() == Semantic::Output && !has_character(cell.content());
-    let first = if continued {
-        cells
-            .iter()
-            .enumerate()
-            .skip(usize::from(from))
-            .find(|(_, cell)| !blank(cell))
-            .map_or(cells.len(), |(x, _)| x)
-    } else {
-        usize::from(from)
-    };
-    cells
-        .iter()
-        .enumerate()
-        .skip(first)
-        .find(|(_, cell)| blank(cell))
-        .map_or(cells.len(), |(x, _)| x)
+/// Whether nothing was printed in `cell`, nor in its zone: an erased one,
+/// or one that the cursor moved over.
+fn is_blank(cell: Cell) -> bool {
+    cell.semantic() == Semantic::Output && !has_character(cell.content())
 }
 
 #[cfg(test)]

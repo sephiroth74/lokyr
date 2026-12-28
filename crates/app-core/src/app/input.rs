@@ -571,9 +571,11 @@ impl<B: Backend> App<B> {
             }
             return Taken::Program(vec![key.clone()]);
         }
-        // A key of the sequence under way, held, waits for the next.
+        // A key of the sequence under way, held, waits for the next; an
+        // Escape that closed something, held on, closes nothing more, nor is
+        // it the program's.
         if key.state == KeyState::Repeated
-            && state.resolver.is_pending()
+            && (state.resolver.is_pending() || key.code == KeyCode::Escape)
             && state.taken.contains(&key.code)
         {
             return Taken::Held;
@@ -629,9 +631,9 @@ impl<B: Backend> App<B> {
         }
         match state.resolver.press(&self.keymap, pressed, &context) {
             // A suggestion's key goes to the shell while there is nothing
-            // to take, whatever its binding's context.
+            // to take or hide, whatever its binding's context.
             Resolved::Run(invocation) if suggestions::takes(&invocation.command) => {
-                match suggestions::key_takes(state, pane, key) {
+                match suggestions::key_takes(state, pane, (&invocation.command, key)) {
                     suggestions::Takes::It => {
                         state.held_back.clear();
                         state.take(key.code);

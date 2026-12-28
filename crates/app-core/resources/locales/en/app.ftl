@@ -33,6 +33,7 @@ command-history-forget = Forget Command
 command-history-clear = Clear Command History…
 command-pane-take-suggestion = Accept Suggestion
 command-pane-take-suggestion-word = Accept Next Word of Suggestion
+command-pane-hide-suggestion = Hide Suggestion
 command-pane-new-floating = New Floating Pane
 command-pane-toggle-floating = Show or Hide Floating Panes
 command-pane-float = Float Pane

@@ -64,6 +64,9 @@ pub struct ShellNote {
     /// Whether it tells what completes a word of its line, by a socket of
     /// the embedder's, as a key of Lokyr's own asks it.
     pub completes: bool,
+    /// Whether Escape alone does nothing at its prompt but wait for the key
+    /// after it, as in emacs's keys and not in vi's.
+    pub idle_escape: bool,
 }
 
 /// The lines that wait, and the shells' notes, the one of the shell at the
@@ -75,6 +78,29 @@ pub(super) struct Entering {
     notes: Vec<Arc<ShellNote>>,
     /// Whether the last of `notes` is of the shell at the prompt.
     noted: bool,
+    /// What that shell tells of the line at its prompt, if it does.
+    line: Option<LineNote>,
+}
+
+/// What the terminal's own shell tells of the line that it edits, which its
+/// cells do not show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct LineNote {
+    /// Whether its keys are commands, as in vi's command mode.
+    pub(super) commands: bool,
+    /// Whether text of the line follows the cursor, spaces alone too: what
+    /// shows after the cursor is no text of the line otherwise.
+    pub(super) follows: bool,
+}
+
+impl LineNote {
+    /// The one that a note's `line=` tells, a letter of each that holds.
+    fn of(told: &[u8]) -> Self {
+        Self {
+            commands: told.contains(&b'c'),
+            follows: told.contains(&b't'),
+        }
+    }
 }
 
 impl Terminal {
@@ -116,11 +142,22 @@ impl Terminal {
     /// Takes the note that the terminal's own shell tells before a prompt,
     /// of `options`: its process, `pid=`, and, where they changed since its
     /// last, its name, `shell=`, whether it tells its completions,
-    /// `completes=1`, and its history's file, `histfile_url=`, and the
+    /// `completes=1`, whether Escape alone does nothing there,
+    /// `idle_escape=1`, and its history's file, `histfile_url=`, and the
     /// folders of its programs, `path_url=`, percent-encoded; of its process
     /// alone, the note that it told before holds, as after another shell
-    /// that it started ended.
-    pub(super) fn note_shell<'a>(&mut self, options: impl Iterator<Item = &'a [u8]>) {
+    /// that it started ended. Of `line=` too, it tells of the line that it
+    /// edits, there and in a note of that alone as it changes: `c` of keys
+    /// that are commands, `t` of text of the line after the cursor.
+    pub(super) fn note_shell<'a>(&mut self, options: impl Iterator<Item = &'a [u8]> + Clone) {
+        let of = |name: &'static [u8]| {
+            let mut options = options.clone();
+            options.find_map(|option| option.strip_prefix(name))
+        };
+        self.entering.line = of(b"line=").map(LineNote::of);
+        if self.entering.line.is_some() && of(b"pid=").is_none() {
+            return;
+        }
         let text = |value: &[u8], most: usize| {
             let decoded = String::from_utf8(percent_decoded(value)).ok()?;
             (!decoded.is_empty() && decoded.len() <= most && !decoded.chars().any(char::is_control))
@@ -143,6 +180,7 @@ impl Terminal {
                 b"histfile_url" => note.history = text(value, MOST_FILE),
                 b"path_url" => note.path = text(value, MOST_FOLDERS),
                 b"completes" => note.completes = value == b"1",
+                b"idle_escape" => note.idle_escape = value == b"1",
                 _ => {}
             }
         }
@@ -170,6 +208,18 @@ impl Terminal {
     pub(super) fn forget_shell_notes(&mut self) {
         self.entering.notes = Vec::new();
         self.entering.noted = false;
+        self.forget_line_note();
+    }
+
+    /// What the terminal's own shell tells of the line that it edits, if it
+    /// does.
+    pub(super) fn line_note(&self) -> Option<LineNote> {
+        self.entering.line
+    }
+
+    /// Lets go of it, as the line is entered.
+    pub(super) fn forget_line_note(&mut self) {
+        self.entering.line = None;
     }
 
     /// Keeps the line of the last command, which its output's mark just

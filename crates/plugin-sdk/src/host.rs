@@ -1161,9 +1161,14 @@ pub struct TypedLine {
     /// Its text before the cursor, the spaces before it too; empty of
     /// nothing typed.
     pub before: String,
-    /// Its text from the cursor on, without the spaces that end it: of the
-    /// line, or of a suggestion that the shell shows after it.
+    /// Its text from the cursor on, without the spaces that end it, but one
+    /// where zsh tells that spaces alone follow: of the line, or of a
+    /// suggestion that the shell shows after it.
     pub after: String,
+    /// Whether that text is such a suggestion, none of it typed, as zsh
+    /// tells it of zsh-autosuggestions'.
+    #[serde(default)]
+    pub suggested: bool,
     /// Whether the shell shows more lines under it: a completions' list, a
     /// search of its history, or the rest of a command of several lines.
     pub below: bool,
@@ -1171,6 +1176,14 @@ pub struct TypedLine {
     /// of this one.
     #[serde(default)]
     pub host: Option<String>,
+}
+
+impl TypedLine {
+    /// Whether the cursor is at the line's end, whatever the shell suggests
+    /// after it.
+    pub fn at_end(&self) -> bool {
+        self.after.is_empty() || self.suggested
+    }
 }
 
 /// Whether a pane whose shell edits `line`, or none, keeps the line that a

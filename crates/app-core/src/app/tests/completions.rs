@@ -8,7 +8,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use lokyr_kernel::commands::{Category, Command};
-use lokyr_kernel::plugins::host::{AskShell, BroadcastTo, Completion, CompletionKind};
+use lokyr_kernel::plugins::host::{AskShell, BroadcastTo, Completion, CompletionKind, Suggestion};
 use lokyr_kernel::plugins::ui::{PanelId, ViewId};
 use lokyr_kernel::plugins::view::Key as NodeKey;
 use lokyr_kernel::plugins::view::Kind as Node;
@@ -16,7 +16,9 @@ use lokyr_kernel::plugins::{Cx, Plugin};
 use lokyr_kernel::workspace::{Direction, Environment, Side};
 
 use super::floating::command;
-use super::suggestions::{PROMPT, drawn, echoing, echoing_script, read, tap, until_typed};
+use super::suggestions::{
+    ESCAPE, PROMPT, Suggests, drawn, echoing, echoing_script, read, suggested, tap, until_typed,
+};
 use super::*;
 
 /// A plugin whose command asks for what completes the word at the focused
@@ -108,7 +110,6 @@ fn what_completes_a_word_is_found_in_the_folder_of_the_pane_s_shell() {
 }
 
 /// The keys of the popup: their code and their text.
-const ESCAPE: (KeyCode, &str, Modifiers) = (KeyCode::Escape, "\u{1b}", Modifiers::NONE);
 const RETURN: (KeyCode, &str, Modifiers) = (KeyCode::Enter, "\r", Modifiers::NONE);
 const DOWN: (KeyCode, &str, Modifiers) = (KeyCode::ArrowDown, "\u{f701}", Modifiers::NONE);
 const TAB: (KeyCode, &str, Modifiers) = (KeyCode::Tab, "\t", Modifiers::NONE);
@@ -232,7 +233,7 @@ fn the_keys_open_the_popup_at_the_prompt_and_go_to_the_program_elsewhere() {
     // come right after one another each of the selection before it.
     tap(&mut fake, &mut app, window, DOWN);
     tap(&mut fake, &mut app, window, RETURN);
-    until_typed(&mut fake, &mut app, window, "cat final\\ draft");
+    until_typed(&mut fake, &mut app, window, "cat final\\ draft ");
     until_items(&mut fake, &mut app, window, None);
     // With no popup, Return is the shell's, which reads what was typed, and
     // the program has the keys.
@@ -306,7 +307,7 @@ fn a_popup_of_typing_selects_nothing_and_leaves_return_to_the_shell() {
     tap(&mut fake, &mut app, window, DOWN);
     until_items(&mut fake, &mut app, window, Some(&["> old"]));
     tap(&mut fake, &mut app, window, RETURN);
-    until_typed(&mut fake, &mut app, window, "cat films/old");
+    until_typed(&mut fake, &mut app, window, "cat films/old ");
     assert_eq!(read(&mut fake, &mut app, window), "ilms/old");
     drop(app);
     std::fs::remove_dir_all(base).unwrap();
@@ -325,6 +326,12 @@ fn zsh() -> Option<PathBuf> {
 /// a completion of its own, `more` the rest of its file; drawn, once its
 /// prompt shows; and the socket that zsh tells its completions by.
 fn of_zsh(zsh: PathBuf, base: &Path, config: &str, more: &str) -> (Fake, App, WindowId, PathBuf) {
+    let app = completes(config, shell("read line"));
+    app_of_zsh(app, zsh, base, more)
+}
+
+/// As [`of_zsh`], the window of `app`, not started yet.
+fn app_of_zsh(app: App, zsh: PathBuf, base: &Path, more: &str) -> (Fake, App, WindowId, PathBuf) {
     // Of no history's file, which a zsh that goes would write there as the
     // test takes the folder away.
     let file = "PS1='> '\nunset HISTFILE\nbindkey -e\nautoload -Uz compinit && compinit -i -d \"$HOME/dump\"\n\
@@ -332,7 +339,7 @@ fn of_zsh(zsh: PathBuf, base: &Path, config: &str, more: &str) -> (Fake, App, Wi
          _greet() { _arguments '--loud[raise the voice]' '--name=[whom to greet]:name:(Ada)' }\n\
          compdef _greet greet\n";
     std::fs::write(base.join(".zshrc"), format!("{file}{more}")).unwrap();
-    let mut app = completes(config, shell("read line")).with_state(Some(base.join("state")));
+    let mut app = app.with_state(Some(base.join("state")));
     app.environment.shell_integration =
         Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../pty/shell-integration"));
     let socket = app.environment.shell_completions.clone().unwrap();
@@ -438,6 +445,204 @@ fn tab_at_zsh_s_prompt_completes_the_word_where_the_config_says() {
     let (mut fake, mut app, window, _) = of_zsh(zsh, &base, "", own);
     tab_at(&mut fake, &mut app, window, "greet --l");
     until_typed(&mut fake, &mut app, window, "greet --l[zsh]");
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn the_popup_goes_with_the_prompt_that_a_cleared_screen_moves() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-clear");
+    let (mut fake, mut app, window, _) = of_zsh(zsh, &base, "", "");
+    app.pane(window).text("print -l one two three\r");
+    until_typed(&mut fake, &mut app, window, "");
+    app.pane(window).text("greet --");
+    until_typed(&mut fake, &mut app, window, "greet --");
+    tap(&mut fake, &mut app, window, CTRL_SPACE);
+    let all = ["> --loud", "--name"];
+    until_items(&mut fake, &mut app, window, Some(&all));
+    // The rows of the pane above the popup: those of the prompt and of what
+    // is above it, then the prompt's alone.
+    let above = |app: &App| {
+        let view = app.windows[&window].views[0];
+        let frame = panel(app, window, "popup").and_then(|popup| popup.frame);
+        frame.map(|it| (it.y - view.rect.y as f32) / f32::from(view.grid.cell_height))
+    };
+    assert_eq!(above(&app), Some(5.0));
+    app.pane(window).text("\u{c}");
+    run_until(&mut fake, &mut app, |_, app| above(app) == Some(1.0));
+    until_items(&mut fake, &mut app, window, Some(&all));
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn a_plugin_s_suggestion_after_zsh_s_line_is_no_text_of_the_word() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-suggested");
+    // zsh's own Tab shows that it came; and a plugin of zsh's suggests the
+    // rest of the line after the cursor, as it draws the line.
+    let own = "_own() { LBUFFER+='[zsh]' }\nzle -N _own\nbindkey '^I' _own\n\
+               _rest() { POSTDISPLAY=; [[ $BUFFER == ('greet --l'|'cat fil') ]] && POSTDISPLAY='x y' }\n\
+               zle -N zle-line-pre-redraw _rest\n";
+    let on = "replace-zsh-tab = true\nas-you-type = \"always\"\n";
+    let (mut fake, mut app, window, _) = of_zsh(zsh, &base, on, own);
+    app.pane(window).text("greet --l");
+    let shows_it = |app: &App| {
+        let line = app.pane(window).typed_line();
+        line.is_some_and(|line| line.suggested && line.after == "x y")
+    };
+    run_until(&mut fake, &mut app, |_, app| shows_it(app));
+    tap(&mut fake, &mut app, window, TAB);
+    until_typed(&mut fake, &mut app, window, "greet --loud ");
+    // The popup of typing comes too.
+    app.pane(window).text("\u{15}cat fi");
+    until_typed(&mut fake, &mut app, window, "cat fi");
+    app.pane(window).text("l");
+    until_items(&mut fake, &mut app, window, Some(&["films/"]));
+    assert!(shows_it(&app));
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn escape_hides_a_suggestion_and_leaves_zsh_s_keys_as_they_were() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-hides");
+    let start = |more: &str| {
+        let line = Suggestion::new("greet --loud Ada");
+        let suggests = Suggests(Rc::new(RefCell::new((Some(line), 0))));
+        let app = completes("replace-zsh-tab = true\n", shell("read line"))
+            .with_plugin("lokyr/suggests", Box::new(suggests));
+        let (mut fake, mut app, window, _) = app_of_zsh(app, zsh.clone(), &base, more);
+        app.pane(window).text("greet --");
+        until_typed(&mut fake, &mut app, window, "greet --");
+        assert!(suggested(&app, window).is_some());
+        (fake, app, window)
+    };
+    // zsh, which would type the next key as it is after Escape, sees none:
+    // Tab is the popup's at once.
+    let (mut fake, mut app, window) = start("");
+    tap(&mut fake, &mut app, window, ESCAPE);
+    tap(&mut fake, &mut app, window, TAB);
+    until_items(&mut fake, &mut app, window, Some(&["> --loud", "--name"]));
+    assert_eq!(suggested(&app, window), None);
+    // Escape closes the popup, and then is zsh's: a prefix, of the word
+    // before here.
+    tap(&mut fake, &mut app, window, ESCAPE);
+    until_items(&mut fake, &mut app, window, None);
+    tap(&mut fake, &mut app, window, ESCAPE);
+    tap(
+        &mut fake,
+        &mut app,
+        window,
+        (KeyCode::KeyB, "b", Modifiers::NONE),
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        let line = app.pane(window).typed_line();
+        line.is_some_and(|line| line.before.len() < "greet --".len())
+    });
+    drop(app);
+    // Of vi's keys, it is zsh's at once, whose line's keys are commands.
+    let (mut fake, mut app, window) = start("bindkey -v\nKEYTIMEOUT=1\n");
+    tap(&mut fake, &mut app, window, ESCAPE);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.pane(window).typed_line().is_none() && suggested(app, window).is_none()
+    });
+    app.pane(window).text("A");
+    until_typed(&mut fake, &mut app, window, "greet --");
+    assert!(suggested(&app, window).is_some());
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn the_keys_are_zsh_s_while_it_waits_for_the_rest_of_one() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-waits");
+    // zsh's own Tab shows that it came.
+    let own = "_own() { LBUFFER+='[zsh]' }\nzle -N _own\nbindkey '^I' _own\n";
+    let (mut fake, mut app, window, _) = of_zsh(zsh, &base, "replace-zsh-tab = true\n", own);
+    let ctrl_v = (KeyCode::KeyV, "\u{16}", CTRL);
+    let ctrl_x = (KeyCode::KeyX, "\u{18}", CTRL);
+    // Right after the key, and once a frame showed that it came.
+    for waits in [false, true] {
+        for first in [ESCAPE, ctrl_x] {
+            app.pane(window).text("\u{15}greet --l");
+            until_typed(&mut fake, &mut app, window, "greet --l");
+            tap(&mut fake, &mut app, window, first);
+            if waits {
+                run_until(&mut fake, &mut app, |fake, app| {
+                    app.pane(window).shown_line().is_none()
+                        && !fake.command_enabled("completions.show")
+                });
+            }
+            // Lokyr's key asks zsh for nothing, whose own it ends, unless it
+            // comes before the frame, as the next letter does then.
+            tap(&mut fake, &mut app, window, CTRL_SPACE);
+            app.pane(window).text("o");
+            app.pane(window).text("o");
+            run_until_or(
+                &mut fake,
+                &mut app,
+                |_, app| {
+                    let line = app.pane(window).shown_line();
+                    line.is_some_and(|line| {
+                        line.before == "greet --loo" || (!waits && line.before == "greet --lo")
+                    })
+                },
+                |app| format!("{first:?} {waits}: {}", screen(app, window)[0]),
+            );
+            assert_eq!(items(&app, window), None, "{first:?} {waits}");
+        }
+    }
+    // Control-V types the next key as it is, Tab too.
+    app.pane(window).text("\u{15}greet --l");
+    until_typed(&mut fake, &mut app, window, "greet --l");
+    tap(&mut fake, &mut app, window, ctrl_v);
+    tap(&mut fake, &mut app, window, TAB);
+    app.pane(window).text(".");
+    run_until(&mut fake, &mut app, |_, app| {
+        let line = app.pane(window).shown_line();
+        line.is_some_and(|line| {
+            let typed = line.before.strip_prefix("greet --l");
+            typed.is_some_and(|typed| typed.len() > 1 && typed.trim() == ".")
+        })
+    });
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn the_keys_are_zsh_s_where_its_line_s_keys_are_commands() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-vi");
+    let own = "bindkey -v\nKEYTIMEOUT=1\n";
+    let (mut fake, mut app, window, _) = of_zsh(zsh, &base, "", own);
+    app.pane(window).text("greet --");
+    until_typed(&mut fake, &mut app, window, "greet --");
+    assert!(fake.command_enabled("completions.show"));
+    app.pane(window).text("\u{1b}");
+    run_until(&mut fake, &mut app, |fake, app| {
+        app.pane(window).typed_line().is_none() && !fake.command_enabled("completions.show")
+    });
+    tap(&mut fake, &mut app, window, CTRL_SPACE);
+    // Typed in again, its line comes back.
+    app.pane(window).text("A");
+    until_typed(&mut fake, &mut app, window, "greet --");
+    assert_eq!(items(&app, window), None);
+    tap(&mut fake, &mut app, window, CTRL_SPACE);
+    until_items(&mut fake, &mut app, window, Some(&["> --loud", "--name"]));
     drop(app);
     std::fs::remove_dir_all(base).unwrap();
 }

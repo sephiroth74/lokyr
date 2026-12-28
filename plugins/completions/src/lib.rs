@@ -332,7 +332,7 @@ impl Completions {
             return self.insert(cx, None, true);
         }
         let line = cx.typed_line(pane)?.filter(|line| {
-            let within = line.after.starts_with(|c: char| !c.is_whitespace());
+            let within = !line.at_end() && !line.after.starts_with(char::is_whitespace);
             !line.below && !within && !line.before.trim().is_empty()
         });
         let Some(line) = line.filter(|_| !broadcasts(cx, pane)) else {
@@ -392,7 +392,7 @@ impl Completions {
         let names = cx.completions(pane, MOST_NAMES, by.shell);
         // A command run before goes on from the whole line, so at its end
         // alone; one typed after a space is kept out of the history.
-        let past = (line.after.is_empty() && !line.below && !line.before.starts_with(' '))
+        let past = (line.at_end() && !line.below && !line.before.starts_with(' '))
             .then(|| cx.past_commands(pane, &line.before, MOST_PAST));
         self.look = Some(Look {
             pane,
@@ -470,12 +470,34 @@ impl Completions {
         // word goes on in it.
         let cursor = cx.cursor_cell(pane).ok().flatten();
         popup.cell = (cell.0, cursor.map_or(cell.1, |(_, row)| row.max(cell.1)));
+        popup.cursor = cursor.map(|(_, row)| row);
         let stays = shown.is_some_and(|shown| shown.cell == popup.cell);
         if !stays {
             self.close(cx);
             cx.open_panel(POPUP, options(popup.anchor(), Role::Overlay, true))?;
         }
         self.popup = Some(popup);
+        self.render(cx)
+    }
+
+    /// Puts the popup under its word again, where the prompt moved to other
+    /// rows with the same line, as Control-L clears the screen.
+    fn follow_prompt(&mut self, cx: &mut Cx<'_>, pane: PaneId) -> Result<(), Error> {
+        let Some((_, row)) = cx.cursor_cell(pane)? else {
+            return Ok(());
+        };
+        let Some(popup) = &mut self.popup else {
+            return Ok(());
+        };
+        let by = popup.cursor.map_or(0, |cursor| row - cursor);
+        if by == 0 {
+            return Ok(());
+        }
+        popup.cell.1 += by;
+        popup.cursor = Some(row);
+        let options = options(popup.anchor(), Role::Overlay, true);
+        self.shut(cx);
+        cx.open_panel(POPUP, options)?;
         self.render(cx)
     }
 
@@ -509,7 +531,14 @@ impl Completions {
 
     /// Closes the popup, if it shows.
     fn close(&mut self, cx: &mut Cx<'_>) {
-        if self.popup.take().is_some() && cx.close_panel(POPUP).is_ok() {
+        if self.popup.take().is_some() {
+            self.shut(cx);
+        }
+    }
+
+    /// Closes its panel, whose close that the host tells is the plugin's.
+    fn shut(&mut self, cx: &mut Cx<'_>) {
+        if cx.close_panel(POPUP).is_ok() {
             self.closing += 1;
         }
     }
@@ -625,6 +654,10 @@ impl Completions {
             ..By::default()
         };
         if line.before == popup.line && !line.below {
+            let _ = self.follow_prompt(cx, pane);
+            let Some(popup) = &self.popup else {
+                return;
+            };
             // What the shell has still to tell of it goes on.
             let of_another = |look: &Look| look.line != line.before;
             if !popup.pending {
@@ -668,7 +701,7 @@ impl Completions {
             .take_if(|word| word.pane == pane && !word.holds(pane, before));
         self.as_you_type != AsYouType::Never
             && self.dismissed.is_none()
-            && line.after.is_empty()
+            && line.at_end()
             && !line.below
             && line.host.is_none()
             && !before.ends_with(char::is_whitespace)
@@ -690,9 +723,9 @@ impl Completions {
     }
 
     /// Inserts the popup's item `item`, else the selected one, else, as Tab
-    /// asks of a popup of none selected, the first: `goes_on` types a space
-    /// after a word that ends, and goes on with one that does not, as into
-    /// a folder.
+    /// asks of a popup of none selected, the first, and a space after a
+    /// word that ends, at the line's end; `goes_on` goes on with one that
+    /// does not, as into a folder.
     fn insert(&mut self, cx: &mut Cx<'_>, item: Option<usize>, goes_on: bool) -> Result<(), Error> {
         let Some(popup) = &self.popup else {
             return Ok(());
@@ -705,13 +738,10 @@ impl Completions {
         else {
             return Ok(());
         };
-        let ends = self
-            .lines
-            .get(&pane)
-            .is_none_or(|line| line.after.is_empty());
+        let ends = self.lines.get(&pane).is_none_or(TypedLine::at_end);
         let mut insert = item.insert.clone();
         let into = goes_on && item.goes_on;
-        if goes_on && ends && matches!(item.what, What::Name(_)) && !into {
+        if ends && matches!(item.what, What::Name(_)) && !item.goes_on {
             insert.push(' ');
         }
         let (line, erase, shell) = (popup.line.clone(), item.erase, popup.shell);

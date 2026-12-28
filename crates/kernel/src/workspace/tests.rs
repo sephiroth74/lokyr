@@ -1460,6 +1460,7 @@ fn a_frame_tells_the_typed_line_once_as_it_changes_while_it_is_asked() {
     let mut pane = pane(concat!(
         "stty -icanon -echo; ",
         r"printf '\033]133;A\007$ \033]133;B\007git'; read line; printf ' st'; read line; ",
+        r"printf '\r\n\033]133;A\007$ \033]133;B\007git st'; read line; ",
         r"printf '\033]133;C\007\r\ndone'; read line",
     ));
     // Frames until one tells a line, or ten seconds.
@@ -1500,6 +1501,9 @@ fn a_frame_tells_the_typed_line_once_as_it_changes_while_it_is_asked() {
     pane.update();
     assert_eq!(pane.line_changed(), Some(Some(line_of("git", None))));
     // As it changes, and gone as the command runs.
+    pane.text("\n");
+    while told(&mut pane) != Some(line_of("git st", None)) {}
+    // The same, of a prompt on other rows.
     pane.text("\n");
     while told(&mut pane) != Some(line_of("git st", None)) {}
     pane.text("\n");
@@ -3080,10 +3084,15 @@ fn a_tab_shows_its_most_urgent_agent_and_its_done_agents_are_seen_as_it_shows() 
         )),
         "{events:?}"
     );
-    std::thread::sleep(Duration::from_millis(1200));
-    workspace.collect(&workspace.pane_ids(), Instant::now());
-    workspace.collect(&[], Instant::now() + Duration::from_secs(4));
+    // The other worked, of an output that came apart from the keys' echo.
     let state = |workspace: &Workspace, id| workspace.pane(id).unwrap().agent().unwrap().state();
+    let start = Instant::now();
+    while state(&workspace, second).is_none() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+        workspace.collect(&workspace.pane_ids(), Instant::now());
+    }
+    workspace.collect(&[], Instant::now() + Duration::from_secs(4));
     assert_eq!(state(&workspace, second), Some(Done));
     assert_eq!(workspace.tab(tab).unwrap().marks().agent, Some(Waiting));
     // Another tab, then this one again: done is seen, waiting is not.
@@ -3809,7 +3818,15 @@ fn a_closed_tab_kept_reads_its_output_and_comes_back_at_its_place_until_its_time
     }));
     // Its program prints meanwhile, which comes back with it, at its
     // place, shown.
-    std::thread::sleep(Duration::from_millis(1200));
+    let start = Instant::now();
+    let printed = |workspace: &Workspace| {
+        let pane = workspace.kept_pane(kept_pane).unwrap();
+        pane.terminal().unwrap().row_text(1) == "two"
+    };
+    while !printed(&workspace) {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert_eq!(workspace.reopen_tab(window), Some(second));
     assert_eq!(
         workspace.window(window).unwrap().tabs(),

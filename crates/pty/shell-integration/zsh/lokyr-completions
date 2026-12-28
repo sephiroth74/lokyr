@@ -17,6 +17,9 @@
 builtin exec {_lokyr_held}<&0
 builtin exec </dev/null >/dev/null 2>/dev/null
 
+# The history is the shell's to write, whatever ends the copy.
+[[ "${(t)HISTFILE-}" == *readonly* ]] || builtin unset HISTFILE
+
 # The most completions told, and the most hundredths of a second that they
 # take.
 builtin typeset -gi _lokyr_most=4000 _lokyr_longest=500
@@ -39,8 +42,8 @@ _lokyr_compadd() {
         r: R: M+: F: E: a k f e q Q n U l 1 2 C
     if (( $#_lokyr_show )); then
         case "$_lokyr_show[2]" in
-            (\(*) builtin eval "_lokyr_shows=$_lokyr_show[2]" ;;
-            (*) _lokyr_shows=("${(@P)_lokyr_show[2]}") ;;
+            (\(*) _lokyr_parts "$_lokyr_show[2]" ;;
+            ([[:IDENT:]]##) _lokyr_shows=("${(@P)_lokyr_show[2]}") ;;
         esac
     fi
     builtin compadd -A _lokyr_hits -D _lokyr_shows "$@"
@@ -95,6 +98,19 @@ _lokyr_compadd() {
     # colors zsh has no terminal here to measure them of, and breaks.
     zparseopts -D -E X+:=_lokyr_show x+:=_lokyr_show
     builtin compadd "$@"
+}
+
+# The texts of the list `$1`, in parentheses, into `_lokyr_shows`, as
+# `compadd` itself reads one: apart at its blanks and commas, a character
+# after a backslash as it is, and nothing else of the shell's in it read.
+_lokyr_parts() {
+    builtin local MATCH _lokyr_text
+    builtin local -i MBEGIN MEND
+    builtin local -A _lokyr_ends
+    _lokyr_ends=(' ' $'\0' $'\t' $'\0' $'\n' $'\0' ',' $'\0' ')' $'\1')
+    _lokyr_text=${${1[2,-1]}//(#m)(\\?|[$' \t\n',\)])/${_lokyr_ends[$MATCH]-${MATCH#\\}}}
+    # The first parenthesis closes it.
+    _lokyr_shows=("${(@)${(@0)${_lokyr_text%%$'\1'*}}:#}")
 }
 
 # The word that the shell reads of `$1`, as it goes on the line within the
@@ -152,12 +168,15 @@ _lokyr_watch() {
     builtin local -a _lokyr_ready
     zmodload zsh/system zsh/zselect zsh/zutil || builtin return
     builtin exec {_lokyr_pipe}< <(_lokyr_tell)
-    _lokyr_maker=$!
+    # Not `$!`, which stays the shell's own last job.
+    _lokyr_maker="${sysparams[procsubstpid]-}"
     zselect -t $_lokyr_longest -a _lokyr_ready -r $_lokyr_pipe $_lokyr_held
     [[ " $_lokyr_ready " == *" $_lokyr_pipe "* ]] && builtin return
-    builtin kill -KILL $_lokyr_maker
+    (( _lokyr_maker > 1 )) && builtin kill -KILL $_lokyr_maker
     # Its group, where it leads one of its own: never the shell's.
     builtin kill -0 -- -$sysparams[pid] && builtin kill -KILL -- -$sysparams[pid]
 }
+# Its end is the copy's, which goes as a process substitution does: by an
+# `exit`, the shell would write its history again, and run what its user has
+# it do as it ends.
 _lokyr_watch
-builtin exit

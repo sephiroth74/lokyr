@@ -214,6 +214,7 @@ fn every() -> Vec<Event> {
             line: Some(TypedLine {
                 before: "git ".to_owned(),
                 after: String::new(),
+                suggested: false,
                 below: false,
                 host: Some("server".to_owned()),
             }),

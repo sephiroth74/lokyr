@@ -308,6 +308,9 @@ const TAKE_SUGGESTION: &str = "pane.take-suggestion";
 /// The command that types the next word of the line suggested at the
 /// prompt.
 const TAKE_SUGGESTION_WORD: &str = "pane.take-suggestion-word";
+/// The command that hides the line suggested at the prompt, until the one
+/// typed there changes.
+const HIDE_SUGGESTION: &str = "pane.hide-suggestion";
 
 /// Shows the cursor guide, the band across the cursor's row, or hides it,
 /// in every window, until the config's `[cursor] guide` changes.
@@ -4113,6 +4116,7 @@ impl<B: Backend> App<B> {
                 TAKE_SUGGESTION | TAKE_SUGGESTION_WORD => {
                     self.take_suggestion(platform, name == TAKE_SUGGESTION)
                 }
+                HIDE_SUGGESTION => self.hide_suggestion(platform),
                 FORGET_COMMAND => self.forget_command(platform, &args),
                 CLEAR_HISTORY => {
                     self.ask_clear_history(platform);
@@ -7329,6 +7333,7 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             "pane-take-suggestion-word",
             Category::Edit,
         ),
+        (HIDE_SUGGESTION, "pane-hide-suggestion", Category::Edit),
         (CURSOR_GUIDE, "window-toggle-cursor-guide", Category::View),
         (OPACITY, "window-toggle-opacity", Category::View),
         (QUIT, "app-quit", Category::App),
@@ -7477,7 +7482,8 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         SWITCH_SESSION | NEW_FLOATING | TOGGLE_FLOATING | FLOAT_PANE | DOCK_PANE | NEW_WINDOW
         | CLOSE_WINDOW | GOTO_WINDOW | NEXT_WINDOW | PREVIOUS_WINDOW | NEXT_AGENT
         | FLOAT_ON_TOP | SETTINGS_TAB | QUIT | MAN_PAGE | MAN_SEARCH => vec![WorkspaceWrite],
-        SET_TITLE | CURSOR_GUIDE | OPACITY | ANNOTATE | EDIT_NOTE | REMOVE_NOTE => {
+        SET_TITLE | CURSOR_GUIDE | OPACITY | ANNOTATE | EDIT_NOTE | REMOVE_NOTE
+        | HIDE_SUGGESTION => {
             vec![PaneView]
         }
         NEW_THEME | IMPORT_THEMES => vec![Config],
