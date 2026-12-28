@@ -12,12 +12,17 @@ Lokyr is a fast terminal for macOS, written in Rust. Every feature that you see,
 
 - [Shell integration](shell-integration.md): how your shell reports its prompts and commands, so that you can jump between them, see which failed, and click in the command line; over ssh too, on the hosts where you install it, with your tailnet's hosts a shortcut away and files sent to them by Taildrop · Since 1.8.
 - [Blocks](blocks.md): each command and its output as a block that you select, copy and jump between, under a pinned prompt; off by default.
+- [Command suggestions](suggestions.md): the rest of a command that you ran before, in faint text after what you type, this folder's first. · not released yet
+- [Completions](completions.md): a popup of the files, folders, commands and options that complete the word at the prompt. · not released yet
 - [AI agents](agents.md): what a tab shows of the AI coding agents that run in it, and how to find the one that needs you.
 - [Progress and status](progress-and-status.md): a program's progress on its tab and across the window's top, and how to get it from Gradle, Claude Code and cargo.
 - [Notifications](notifications.md): the notifications of programs, agents, long commands and the bell, and how to allow them.
 - [Mouse and selection](mouse-and-selection.md): selecting and copying text, ⌘-click on links and paths, the context menu, notes on the text that you select, scrolling, and programs that take the mouse.
+- [Fonts and cursor](fonts-and-cursor.md): choosing the font and its size, and how the cursor looks, blinks and moves.
+- [Images](images.md): the pictures that programs show in the terminal, animated GIFs and images inside tmux among them.
 - [Windows and tabs](windows-and-tabs.md): opening, moving between and restoring windows, the tabs' drags, titles, colors, pins and groups, a tab's split panes as cards, and read-only panes.
 - [Floating panes and popups](floating-panes.md): panes that float over a tab's splits, and popups that run a command, such as `lazygit`, and close when it ends. · Since 1.5
+- [tmux control mode](tmux.md): tmux's windows and panes as Lokyr's own tabs and splits, on your Mac or over ssh. · Since 1.9
 - [Sessions](sessions.md): groups of windows, such as one for each project, that you switch between, with the programs of the hidden ones running. · Since 1.5
 - [Layouts](layouts.md): a session saved to a file, which opens again as a new session with new shells. · Since 1.5
 - [Links](links.md): ⌘-click on URLs, paths and programs' links, a path's line in your editor, and hints from the keyboard, with patterns of your own.

@@ -169,5 +169,6 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 
 ## See also
 
+- [Images](images.md), and the programs that show them
 - [Windows and tabs](windows-and-tabs.md)
 - [Splits](plugins/splits.md)

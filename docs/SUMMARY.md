@@ -18,6 +18,8 @@ The pages of Lokyr's documentation, in their groups and their order: lokyr.dev s
 - [Progress and status](progress-and-status.md)
 - [Notifications](notifications.md)
 - [Mouse and selection](mouse-and-selection.md)
+- [Fonts and cursor](fonts-and-cursor.md)
+- [Images](images.md)
 - [Windows and tabs](windows-and-tabs.md)
 - [Floating panes and popups](floating-panes.md)
 - [tmux control mode](tmux.md)
