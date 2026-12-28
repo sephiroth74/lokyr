@@ -16,6 +16,7 @@ tip-suggestions = As you type a command, the rest of one that you ran before sho
 tip-zsh-autosuggestions = If you use zsh-autosuggestions, set [plugins.suggestions] replace-zsh-autosuggestions = true in the config to see Lokyr's suggestions in its place, with no change to your zsh files.
 tip-completions = At the prompt, press { $keys } to see what completes the word that you type: files, folders, commands, in zsh a command's options too, and the commands that you ran before. The arrows move, Return inserts, and Tab goes on into a folder.
 tip-completions-as-you-type = Set [plugins.completions] as-you-type = "parameters" in the config, and the completions show by themselves as you type a file or a folder after a command.
+tip-zsh-tab = Set [plugins.completions] replace-zsh-tab = true in the config, and Tab at zsh's prompt opens Lokyr's popup, in place of zsh's list or of fzf-tab's menu.
 tip-command-history = Type a space before a command, such as one that holds a password, and Lokyr never keeps nor suggests it; Clear Command History… in the command palette forgets every one that it kept.
 tip-search = Press { $keys } to find text in the pane, its scrollback with it.
 tip-find-all = Press { $keys } to search every tab's panes at once, and go to the match that you choose.

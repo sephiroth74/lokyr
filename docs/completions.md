@@ -55,6 +55,25 @@ A click on an item inserts it too. Lokyr types the text for you, so your shell t
 
 After Tab on a folder, no item is selected: Return runs the line as it is, ↓ moves into the list, and Tab takes its first item.
 
+## Use Tab in zsh
+
+By default Tab stays your shell's: zsh shows its own list, or the menu of a plugin such as fzf-tab. To have Lokyr answer Tab at zsh's prompt, set in your config:
+
+```toml
+[plugins.completions]
+replace-zsh-tab = true
+```
+
+Type `cd ` or `git `, and press Tab. Lokyr asks your zsh what completes the word:
+
+- **One completion**: Lokyr inserts it at once, and the line is ready for the next word.
+- **Several**: the popup opens, its first item selected. Press Tab or Return to insert it, or ↓ to reach another.
+- **None**: the Tab goes to zsh, which does what it does without this setting.
+
+Tab goes straight to zsh on an empty line, in the middle of a word, and while [Broadcast Input](windows-and-tabs.md#type-into-several-panes-at-once) is on. In bash, in fish, over ssh and in programs such as vim, nothing changes.
+
+The popup narrows down by the start of a name. It has no fuzzy search, no preview and no selection of several items: if you use those in your zsh plugin's menu, leave the setting off and keep ⌥Escape for the popup.
+
 ## Show the popup as you type
 
 By default the popup opens only when you press the key. To have it open by itself, set in your config:
@@ -76,12 +95,14 @@ A popup that opens by itself lists files, folders and commands alone. To see the
 
 - [`enabled`](CONFIGURATION.md#pluginscompletions): whether the completions are on.
 - [`as-you-type`](CONFIGURATION.md#as-you-type): whether the popup opens by itself.
+- [`replace-zsh-tab`](CONFIGURATION.md#replace-zsh-tab): whether Tab at zsh's prompt is Lokyr's.
 
 ## Commands and keys
 
 | Command | Default keys | What it does |
 |---|---|---|
 | `completions.show` | ⌥Escape, ⌃Space, at the prompt | Opens the popup, or closes it |
+| `completions.complete` | Tab, at zsh's prompt, with `replace-zsh-tab` | Inserts the only completion, or opens the popup |
 | `completions.move` | ↓, ↑, while the popup shows | Moves the selection by `delta` items |
 | `completions.insert` | Return, Tab, while the popup shows | Inserts the selected item; with `goes-on = true`, as Tab does |
 | `completions.close` | Escape, while the popup shows | Closes the popup |
@@ -99,7 +120,7 @@ Your shell marks where its prompt ends, with the [shell integration](shell-integ
 
 In zsh, your key also asks the shell in the pane. The shell makes a copy of itself, which runs the same completion functions that Tab runs, and sends Lokyr what they find. The copy ends once it has answered, when you run a line, or after five seconds. Your prompt stays free meanwhile, and nothing that goes wrong in the copy reaches it. While you type on, Lokyr narrows the list that it has, and asks your shell again only at the next word.
 
-When zsh takes longer than a third of a second, the popup shows the files and folders that Lokyr found, then what zsh tells takes their place.
+When zsh takes longer than a third of a second, the popup shows the files and folders that Lokyr found, then what zsh tells takes their place. With `replace-zsh-tab`, Tab waits for zsh's answer alone.
 
 ## Turn completions off
 
@@ -120,6 +141,7 @@ Lokyr keeps the commands that you run for the completions and the [command sugge
 - **A folder of a network volume** is not listed, because it can take long to answer.
 - **In bash**, the popup lists files, folders, commands and your history: no options. A word that bash works out gets no names, such as `$HOME/src` or `*.rs`.
 - **A completion of zsh's that takes more than five seconds** is stopped, and the popup keeps what Lokyr found on your disk.
+- **Keys that you type right after Tab**, with `replace-zsh-tab`, reach the line before zsh's answer does. Lokyr then completes the word as it is by then, or nothing once you began another word.
 - **zsh corrects no typing mistake here**: the popup lists what goes on from what you typed, even when your zsh completes approximate words.
 - **A folder of more than 10,000 entries** shows a part of them, and the popup lists 256 names at most. Type a letter more to see the others.
 - **Files whose name starts with a dot** show once you type the dot.

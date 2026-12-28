@@ -5,8 +5,10 @@
 //! from the typed line. A key opens it, or typing, as the config says;
 //! ↑ and ↓ move in it, Return and Tab insert, and Escape closes it, while
 //! the keyboard stays the pane's, so that the text typed still goes to the
-//! shell and narrows it down. Like every built-in plugin, it depends only
-//! on the plugin SDK.
+//! shell and narrows it down. Where the config asks for it, Tab at zsh's
+//! prompt inserts what completes the word, or opens the popup of several,
+//! and goes to the shell where zsh finds nothing. Like every built-in
+//! plugin, it depends only on the plugin SDK.
 
 #![forbid(unsafe_code)]
 
@@ -15,7 +17,9 @@ use std::time::Duration;
 
 use lokyr_plugin_sdk::command::{Args, Category, Code, Command, Error, Kind, Param, Value};
 use lokyr_plugin_sdk::event::WorkspaceEvent;
-use lokyr_plugin_sdk::host::{AskShell, Completion, PaneId, PastCommand, TypedLine};
+use lokyr_plugin_sdk::host::{
+    AskShell, Binding, BroadcastTo, Completion, PaneId, PastCommand, TypedLine,
+};
 use lokyr_plugin_sdk::message::{Data, Event};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
 use lokyr_plugin_sdk::ui::{Anchor, PanelId, PanelOptions, Role, UiEvent, ViewId};
@@ -38,6 +42,12 @@ const INSERT: &str = "completions.insert";
 
 /// The command that closes the popup.
 const CLOSE: &str = "completions.close";
+
+/// The command of Tab at zsh's prompt, in the shell's place.
+const COMPLETE: &str = "completions.complete";
+
+/// The key that runs it, as the config asks.
+const TAB: &str = "tab";
 
 /// The popup's panel, whose contexts the keys name:
 /// `completions.popup.open` and `completions.popup.selected`.
@@ -89,6 +99,8 @@ enum AsYouType {
 #[derive(Debug, Default)]
 pub struct Completions {
     as_you_type: AsYouType,
+    /// Whether Tab at zsh's prompt is its own, as the config says.
+    replaces_tab: bool,
     /// Whether it follows the lines typed at the prompts, which the host
     /// then tells it at each change: from its first popup on, or its start
     /// where typing opens them.
@@ -168,6 +180,19 @@ struct By {
     /// Whether the pane's shell is asked too: at a key alone, as it may run
     /// programs, and as the popup that a key opened goes on.
     shell: AskShell,
+    /// Whether it is Tab in the shell's place, which inserts the only one,
+    /// and goes to the shell where there is none.
+    tab: bool,
+}
+
+impl By {
+    /// Tab at zsh's prompt.
+    const TAB: Self = Self {
+        key: true,
+        asked: false,
+        shell: AskShell::Alone,
+        tab: true,
+    };
 }
 
 /// An ask of the host's.
@@ -213,14 +238,29 @@ struct Names {
 impl Completions {
     /// Takes the config's section.
     fn configure(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
-        self.as_you_type = match cx.config()? {
-            Data::Map(config) => match config.get("as-you-type") {
-                Some(Data::Text(when)) if when == "always" => AsYouType::Always,
-                Some(Data::Text(when)) if when == "parameters" => AsYouType::Parameters,
-                _ => AsYouType::Never,
-            },
+        let config = match cx.config()? {
+            Data::Map(config) => config,
+            _ => BTreeMap::new(),
+        };
+        self.as_you_type = match config.get("as-you-type") {
+            Some(Data::Text(when)) if when == "always" => AsYouType::Always,
+            Some(Data::Text(when)) if when == "parameters" => AsYouType::Parameters,
             _ => AsYouType::Never,
         };
+        let replaces = config.get("replace-zsh-tab") == Some(&Data::Boolean(true));
+        if replaces && !self.replaces_tab {
+            cx.bind(Binding {
+                keys: TAB.to_owned(),
+                command: COMPLETE.to_owned(),
+                args: Args::new(),
+                when: Some(format!(
+                    "{AT_ZSH} && pane.focused && !completions.{POPUP}.open"
+                )),
+            })?;
+        } else if !replaces && self.replaces_tab {
+            cx.unbind(TAB)?;
+        }
+        self.replaces_tab = replaces;
         match self.as_you_type {
             AsYouType::Never => Ok(()),
             AsYouType::Always | AsYouType::Parameters => self.follow(cx),
@@ -254,8 +294,8 @@ impl Completions {
             if let Some(line) = cx.typed_line(pane)? {
                 let by = By {
                     key: true,
-                    asked: false,
                     shell: AskShell::Now,
+                    ..By::default()
                 };
                 self.look_at(cx, pane, &line, by);
             }
@@ -270,12 +310,80 @@ impl Completions {
                     key: true,
                     asked: true,
                     shell: AskShell::Now,
+                    tab: false,
                 };
                 self.look_at(cx, pane, &line, by);
                 self.finish(cx)
             }
             None => self.found_nothing(cx, pane),
         }
+    }
+
+    /// Tab at zsh's prompt, in the shell's place: the only completion that
+    /// zsh finds, inserted, or the popup of several; and the shell's own
+    /// Tab where it finds none, or where it knows better: a cursor within a
+    /// word, a list under the line, and panes that take the keys together,
+    /// each of its own folder.
+    fn complete(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        let Some(pane) = cx.focused_pane() else {
+            return Ok(());
+        };
+        if self.popup.as_ref().is_some_and(|popup| popup.pane == pane) {
+            return self.insert(cx, None, true);
+        }
+        let line = cx.typed_line(pane)?.filter(|line| {
+            let within = line.after.starts_with(|c: char| !c.is_whitespace());
+            !line.below && !within && !line.before.trim().is_empty()
+        });
+        let Some(line) = line.filter(|_| !broadcasts(cx, pane)) else {
+            self.look.take_if(|look| look.pane == pane);
+            return to_the_shell(cx, pane);
+        };
+        let of_it = |look: &Look| look.by.tab && look.pane == pane && look.line == line.before;
+        if self.look.as_ref().is_some_and(of_it) {
+            // Pressed again before the first was answered.
+            return Ok(());
+        }
+        self.follow(cx)?;
+        self.dismissed = None;
+        self.awaited = None;
+        self.look_at(cx, pane, &line, By::TAB);
+        self.finish_tab(cx)
+    }
+
+    /// Does what Tab does with what zsh found, once it came: none, the only
+    /// one, or the popup of several, which waits for the commands run
+    /// before too.
+    fn finish_tab(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        let Some(Look {
+            names: Asked::Came(names),
+            ..
+        }) = &self.look
+        else {
+            return Ok(());
+        };
+        if names.completions.len() > 1 {
+            return self.finish(cx);
+        }
+        let Some(Look {
+            pane,
+            line,
+            names: Asked::Came(names),
+            ..
+        }) = self.look.take()
+        else {
+            return Ok(());
+        };
+        let Some(only) = names.completions.first() else {
+            return to_the_shell(cx, pane);
+        };
+        let insert = if only.goes_on {
+            only.insert.clone()
+        } else {
+            format!("{} ", only.insert)
+        };
+        self.type_in(cx, pane, &line, (only.erase, &insert), None)?;
+        Ok(())
     }
 
     /// Asks for what completes `line` at `pane`'s prompt, in place of the
@@ -444,6 +552,18 @@ impl Completions {
         if let Some(look) = self.look.take_if(|look| look.pane == pane)
             && look.by.key
         {
+            // Tab is of the word that it was pressed at, and of its line.
+            let typed = line.before.strip_prefix(look.line.as_str());
+            if look.by.tab {
+                match typed {
+                    Some("") => self.look = Some(look),
+                    Some(typed) if !ends_word(typed) && !typed.contains('/') => {
+                        self.look_at(cx, pane, line, look.by);
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // The key's popup, typed on before it came.
             let shell = AskShell::Again;
             self.look_at(cx, pane, line, By { shell, ..look.by });
@@ -496,12 +616,12 @@ impl Completions {
         let (pane, by_key) = (popup.pane, popup.by_key);
         let by = By {
             key: by_key,
-            asked: false,
             shell: if popup.shell {
                 AskShell::Again
             } else {
                 AskShell::Never
             },
+            ..By::default()
         };
         if line.before == popup.line && !line.below {
             // What the shell has still to tell of it goes on.
@@ -593,22 +713,10 @@ impl Completions {
         if goes_on && ends && matches!(item.what, What::Name(_)) && !into {
             insert.push(' ');
         }
-        match cx.complete_line(pane, &popup.line, item.erase, &insert) {
-            Ok(()) => {}
-            // Another line by now, whose completions are on their way.
-            Err(error) if error.code == Code::Unavailable => return Ok(()),
-            Err(error) => return Err(error),
+        let (line, erase, shell) = (popup.line.clone(), item.erase, popup.shell);
+        if !self.type_in(cx, pane, &line, (erase, &insert), into.then_some(shell))? {
+            return Ok(());
         }
-        let kept = popup.line.chars().count().saturating_sub(item.erase);
-        let mut target: String = popup.line.chars().take(kept).collect();
-        target.push_str(&insert);
-        self.awaited = Some(Awaited {
-            pane,
-            from: popup.line.clone(),
-            target,
-            goes_on: into,
-            shell: popup.shell,
-        });
         if into {
             // Until the folder's items come.
             self.look = None;
@@ -616,6 +724,37 @@ impl Completions {
             self.dismiss(cx);
         }
         Ok(())
+    }
+
+    /// Types what completes `line` at `pane`'s prompt: `erase` characters
+    /// erased, then `insert`; the popup goes on with the line that comes of
+    /// it as `goes_on` says, asking the shell then or not. Whether it did:
+    /// not where the line is another by now, whose completions are on their
+    /// way.
+    fn type_in(
+        &mut self,
+        cx: &mut Cx<'_>,
+        pane: PaneId,
+        line: &str,
+        (erase, insert): (usize, &str),
+        goes_on: Option<bool>,
+    ) -> Result<bool, Error> {
+        match cx.complete_line(pane, line, erase, insert) {
+            Ok(()) => {}
+            Err(error) if error.code == Code::Unavailable => return Ok(false),
+            Err(error) => return Err(error),
+        }
+        let kept = line.chars().count().saturating_sub(erase);
+        let mut target: String = line.chars().take(kept).collect();
+        target.push_str(insert);
+        self.awaited = Some(Awaited {
+            pane,
+            from: line.to_owned(),
+            target,
+            goes_on: goes_on.is_some(),
+            shell: goes_on == Some(true),
+        });
+        Ok(true)
     }
 
     /// The panel `id` closed: of a click outside it, or a key.
@@ -633,6 +772,23 @@ impl Completions {
             }
         }
     }
+}
+
+/// Gives `pane`'s shell the Tab that it would have had, as the user's keys
+/// reach it.
+fn to_the_shell(cx: &mut Cx<'_>, pane: PaneId) -> Result<(), Error> {
+    cx.send_text_broadcast(pane, "\t")
+}
+
+/// Whether the keys typed in `pane`, which has the keyboard, go to other
+/// panes too.
+fn broadcasts(cx: &mut Cx<'_>, pane: PaneId) -> bool {
+    let window = cx.focused_window();
+    window
+        .and_then(|window| cx.broadcast(window).ok())
+        .is_some_and(|broadcast| {
+            broadcast.to != BroadcastTo::Off && !broadcast.left_out.contains(&pane)
+        })
 }
 
 /// Whether the end of `typed`, a word as the shell reads it, is a space that
@@ -710,6 +866,9 @@ fn message(cx: &mut Cx<'_>, id: &str) -> String {
 /// The context of the prompts that Lokyr completes.
 const AT_PROMPT: &str = "pane.prompt && !pane.fish && !pane.read-only";
 
+/// The context of zsh's prompt, whose Tab Lokyr can take the place of.
+const AT_ZSH: &str = "pane.zsh && !pane.read-only";
+
 impl Plugin for Completions {
     fn activate(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
         self.configure(cx)?;
@@ -759,6 +918,12 @@ impl Plugin for Completions {
             "Close the Completions",
             Vec::new(),
             format!("completions.{POPUP}.open"),
+        ))?;
+        cx.register_command(command(
+            COMPLETE,
+            "Complete the Word",
+            Vec::new(),
+            AT_ZSH.to_owned(),
         ))
     }
 
@@ -785,6 +950,7 @@ impl Plugin for Completions {
                 self.dismiss(cx);
                 Ok(())
             }
+            COMPLETE => self.complete(cx),
             _ => Err(Error::new(
                 Code::NotFound,
                 format!("the plugin has no command `{name}`"),
@@ -806,17 +972,23 @@ impl Plugin for Completions {
                     pending,
                     ..
                 } => {
-                    let took = self.look.as_mut().is_some_and(|look| {
-                        look.more = pending.then_some(*id);
-                        look.names.take(*id, || Names {
-                            line: line.clone(),
-                            command: *command,
-                            start: *start,
-                            cell: *cell,
-                            completions: completions.clone(),
-                        })
-                    });
-                    if took {
+                    let names = || Names {
+                        line: line.clone(),
+                        command: *command,
+                        start: *start,
+                        cell: *cell,
+                        completions: completions.clone(),
+                    };
+                    let Some(look) = &mut self.look else {
+                        continue;
+                    };
+                    if !look.names.take(*id, names) {
+                        continue;
+                    }
+                    look.more = pending.then_some(*id);
+                    if look.by.tab {
+                        self.finish_tab(cx)?;
+                    } else {
                         self.finish(cx)?;
                     }
                 }
@@ -825,6 +997,7 @@ impl Plugin for Completions {
                         .look
                         .as_mut()
                         .is_some_and(|look| look.past.take(*id, || commands.clone()));
+                    // Tab's names, which came, are several.
                     if took {
                         self.finish(cx)?;
                     }

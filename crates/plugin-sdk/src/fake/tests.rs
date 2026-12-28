@@ -731,7 +731,63 @@ fn an_ask_of_the_shell_too_gives_its_own_completions_where_it_tells_some() {
         cx.completions(PaneId(1), 10, host::AskShell::Again)
             .map(drop)
     });
-    assert_eq!(asked(&mut host, &mut again), [(vec![own], false)]);
+    assert_eq!(asked(&mut host, &mut again), [(vec![own.clone()], false)]);
+    // The shell's alone: none of a shell that tells none.
+    let mut alone = Probe::new(|cx, _| {
+        cx.completions(PaneId(1), 10, host::AskShell::Alone)?;
+        cx.completions(PaneId(2), 10, host::AskShell::Alone)
+            .map(drop)
+    });
+    assert_eq!(
+        asked(&mut host, &mut alone),
+        [(vec![own], false), (Vec::new(), false)]
+    );
+}
+
+#[test]
+fn a_plugin_takes_the_bindings_of_a_key_away_however_it_is_written() {
+    let mut host = FakeHost::new("lokyr/probe");
+    let away = Rc::new(RefCell::new(None::<String>));
+    let told = Rc::clone(&away);
+    let mut probe = Probe::new(move |cx, _| {
+        if let Some(keys) = &*told.borrow() {
+            return cx.unbind(keys);
+        }
+        for (keys, when) in [
+            ("cmd+shift+]", None),
+            ("cmd+}", Some("selection")),
+            ("global:ctrl+j", None),
+            ("ctrl+j", None),
+        ] {
+            cx.bind(Binding {
+                keys: keys.to_owned(),
+                command: "probe.go".to_owned(),
+                args: Args::new(),
+                when: when.map(str::to_owned),
+            })?;
+        }
+        Ok(())
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let mut without = |keys: &str| {
+        *away.borrow_mut() = Some(keys.to_owned());
+        let done = host.command(&mut probe, "probe.go", Args::new());
+        let left: Vec<String> = host
+            .bindings()
+            .iter()
+            .map(|binding| binding.keys.clone())
+            .collect();
+        (done.err().map(|error| error.code), left)
+    };
+    let of = |keys: &[&str]| keys.iter().map(|&keys| keys.to_owned()).collect::<Vec<_>>();
+    assert_eq!(without("cmd+}"), (None, of(&["global:ctrl+j", "ctrl+j"])));
+    assert_eq!(without("cmd+k"), (None, of(&["global:ctrl+j", "ctrl+j"])));
+    assert_eq!(without("ctrl+j"), (None, of(&["global:ctrl+j"])));
+    assert_eq!(
+        without("ctrl+"),
+        (Some(Code::InvalidBinding), of(&["global:ctrl+j"]))
+    );
+    assert_eq!(without("global:ctrl+j"), (None, Vec::new()));
 }
 
 #[test]

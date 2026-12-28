@@ -6,6 +6,7 @@ command-completions-show = Show Completions
 command-completions-move = Move in the Completions
 command-completions-insert = Insert the Completion
 command-completions-close = Close the Completions
+command-completions-complete = Complete the Word
 
 # What an accessibility client calls the popup's list, the title of the
 # commands run before, and what shows where nothing completes the word.

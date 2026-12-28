@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use lokyr_kernel::completions::{Completions, Found, Place};
 use lokyr_kernel::l10n::{KERNEL, Texts};
 use lokyr_kernel::workspace::{Environment, Grid, Pane, Settings};
-use lokyr_plugin_sdk::host::CompletionKind;
+use lokyr_plugin_sdk::host::{AskShell, CompletionKind};
 use lokyr_pty::Program;
 use lokyr_vt_core::terminal::Colors;
 
@@ -158,7 +158,7 @@ impl At {
             path: None,
             ..self.types(line)
         };
-        let shell = self.pane.completer(true);
+        let shell = self.pane.completer(AskShell::Now);
         assert!(shell.is_some());
         let asked = self.completions.ask(Some(place), 1000, shell);
         until(&format!("an answer for {line:?}"), || {
@@ -388,7 +388,7 @@ fn a_completion_that_hangs_leaves_the_prompt_free_and_no_process_behind() {
     let asks = |line: &str| {
         let place = at.types(line);
         at.completions
-            .ask(Some(place), 1000, at.pane.completer(true))
+            .ask(Some(place), 1000, at.pane.completer(AskShell::Now))
     };
     // Another ask ends it.
     let asked = asks("hang ");

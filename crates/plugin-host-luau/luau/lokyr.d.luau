@@ -22,6 +22,7 @@ export type Error = string
 export type Cx = {
     register_command: (command: Command) -> (true?, string?, number?),
     bind: (binding: Binding) -> (true?, string?, number?),
+    unbind: (text: string) -> (true?, string?, number?),
     subscribe: (names: { string }) -> (true?, string?, number?),
     emit: (name: string, schema: string, value: Data) -> (true?, string?, number?),
     commands: () -> ({ CommandInfo }?, string?, number?),
@@ -540,6 +541,7 @@ export type AskShell =
     | "never"
     | "now"
     | "again"
+    | "alone"
 
 export type AutomationAnswer =
     | "done"

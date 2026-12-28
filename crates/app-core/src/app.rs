@@ -355,9 +355,13 @@ const CONTEXT_ONLY: [&str; 4] = [LOOK_UP, MAN_PAGE, MAN_SEARCH, SEARCH_WEB];
 /// context menu has, as it is of the cursor, not of the cell clicked.
 const SHOW_COMPLETIONS: &str = "completions.show";
 
-/// The commands of the completions' popup, whose keys act while it shows:
-/// no menu has them.
-const OF_COMPLETIONS: [&str; 2] = ["completions.insert", "completions.close"];
+/// The commands of the completions' popup, whose keys act while it shows,
+/// and of the Tab that opens it at zsh's prompt: no menu has them.
+const OF_COMPLETIONS: [&str; 3] = [
+    "completions.insert",
+    "completions.close",
+    "completions.complete",
+];
 
 /// The commands that give the app an appearance, as the View menu's
 /// Appearance chooses it, each with its own and its title's message.
@@ -1875,14 +1879,17 @@ impl<B: Backend> App<B> {
         self.environment.shell_suggestions =
             state.as_ref().map(|state| state.join(suggestions::REST));
         self.environment.shell_completions = state.as_ref().and_then(|_| {
-            // A folder of this run's alone, under the system's temporary
-            // one, as a socket's path is short.
+            // A folder of this app's alone, whatever others its process
+            // makes at the same moment, under the system's temporary one, as
+            // a socket's path is short.
+            static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
             let since =
                 std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH);
             let folder = format!(
-                "lokyr-{}-{:x}",
+                "lokyr-{}-{:x}-{}",
                 std::process::id(),
-                since.unwrap_or_default().as_nanos()
+                since.unwrap_or_default().as_nanos(),
+                MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
             );
             self.completions
                 .set_shells(std::env::temp_dir().join(folder))
@@ -7112,12 +7119,16 @@ fn context(pane: Option<&Pane>) -> Context {
 }
 
 /// Holds in `context` the prompt of `pane`, whose shell edits a line there,
-/// as its last frame shows it, and whether it is fish's.
+/// as its last frame shows it, and whether it is fish's, or this machine's
+/// zsh's, which tells what completes a word of it.
 fn hold_prompt(pane: &Pane, context: &mut Context) {
     if pane.shown_line().is_some() {
         context.hold(PROMPT);
         if pane.shown_line_suggested() {
             context.hold("pane.fish");
+        }
+        if pane.shown_line_completed() {
+            context.hold("pane.zsh");
         }
     }
 }

@@ -32,10 +32,7 @@ struct At {
 fn at(as_you_type: &str) -> At {
     let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
     let mut plugin = Completions::default();
-    host.set_config(Data::Map(BTreeMap::from([(
-        "as-you-type".to_owned(),
-        Data::Text(as_you_type.to_owned()),
-    )])));
+    host.set_config(config(as_you_type, false));
     host.pane(PANE);
     host.focus(Some(PANE));
     host.activate(&mut plugin).unwrap();
@@ -43,6 +40,14 @@ fn at(as_you_type: &str) -> At {
     at.told("", "");
     at.host.take_done();
     at
+}
+
+/// The config's section of `as_you_type`, of Tab in zsh's place or not.
+fn config(as_you_type: &str, replaces_tab: bool) -> Data {
+    Data::Map(BTreeMap::from([
+        ("as-you-type".to_owned(), Data::Text(as_you_type.to_owned())),
+        ("replace-zsh-tab".to_owned(), Data::Boolean(replaces_tab)),
+    ]))
 }
 
 /// A name of `kind` that types `insert`.
@@ -209,6 +214,26 @@ impl At {
     /// ↓, or ↑ of a number below zero, as many times.
     fn arrow(&mut self, by: i64) -> &mut Self {
         self.run(MOVE, Some(("delta", Value::Integer(by))))
+    }
+
+    /// Tab at zsh's prompt, as the config gives it to the plugin, with the
+    /// answers that come of it.
+    fn zsh_tab(&mut self) -> &mut Self {
+        self.run(COMPLETE, None).answered()
+    }
+
+    /// The texts that the plugin gave the shell since the last look, as the
+    /// user's keys reach it, and those that it completed.
+    fn typed_out(&mut self) -> (Vec<String>, Vec<String>) {
+        let (mut keys, mut completed) = (Vec::new(), Vec::new());
+        for done in self.host.take_done() {
+            match done {
+                Request::SendTextBroadcast { pane: PANE, text } => keys.push(text),
+                Request::CompleteLine { insert, .. } => completed.push(insert),
+                _ => {}
+            }
+        }
+        (keys, completed)
     }
 
     /// Return.
@@ -999,6 +1024,188 @@ fn the_shell_s_names_take_the_place_of_those_that_showed_while_it_looked() {
     assert!(at.plugin.look.is_none() && at.shown().is_none());
 }
 
+/// The Tab that went to the shell.
+fn to_zsh() -> (Vec<String>, Vec<String>) {
+    (vec!["\t".to_owned()], Vec::new())
+}
+
+/// The completion `text` that Tab inserted.
+fn completed(text: &str) -> (Vec<String>, Vec<String>) {
+    (Vec::new(), vec![text.to_owned()])
+}
+
+/// Nothing typed.
+fn untyped() -> (Vec<String>, Vec<String>) {
+    (Vec::new(), Vec::new())
+}
+
+#[test]
+fn zsh_s_tab_inserts_the_only_one_and_opens_the_popup_of_several() {
+    let mut at = at("never");
+    // What the host finds is never its own.
+    at.finds(&[file("chart.txt", "art.txt"), file("chi", "i")])
+        .ran(&["git checkout main"])
+        .shell_tells(&[told_of("checkout", "eckout", Some("switch branches"))])
+        .typed("git ch")
+        .zsh_tab();
+    assert_eq!(at.asks(), [AskShell::Alone]);
+    assert_eq!(at.shown(), None);
+    assert_eq!(at.typed_out(), completed("eckout "));
+    // Its line comes, and nothing more.
+    at.typed("git checkout ");
+    assert_eq!((at.shown(), at.asks()), (None, Vec::new()));
+    // Into a folder, or an option of a value, without a space.
+    at.shell_tells(&[folder("src", "rc/")])
+        .typed("cd s")
+        .zsh_tab();
+    assert_eq!(at.typed_out(), completed("rc/"));
+    at.typed("cd src/");
+    assert_eq!((at.shown(), at.asks()), (None, vec![AskShell::Alone]));
+    // Several: the popup, of the first selected, with the commands run
+    // before.
+    at.shell_tells(&[
+        told_of("checkout", "eckout", Some("switch branches")),
+        told_of("cherry", "erry", None),
+    ])
+    .typed("git ch")
+    .zsh_tab();
+    assert_eq!(at.typed_out(), untyped());
+    assert_eq!(
+        at.shown(),
+        items([
+            "> checkout switch branches",
+            "  cherry",
+            "# History",
+            "  git checkout main",
+        ])
+    );
+    // Whose keys are the popup's, and typing narrows it.
+    at.asks();
+    at.shell_tells(&[told_of("cherry", "rry", None)])
+        .typed("git che");
+    assert_eq!(at.asks(), [AskShell::Again]);
+    let history = ["> cherry", "# History", "  git checkout main"];
+    assert_eq!(at.shown(), items(history));
+    at.tab();
+    assert_eq!(at.typed_out(), completed("rry "));
+    assert_eq!(at.shown(), None);
+}
+
+#[test]
+fn zsh_s_tab_goes_to_zsh_where_it_finds_nothing_or_knows_better() {
+    let mut at = at("never");
+    at.finds(&[file("chart.txt", "art.txt")])
+        .ran(&["git ch"])
+        .typed("git ch")
+        .zsh_tab();
+    assert_eq!(at.typed_out(), to_zsh());
+    assert_eq!(at.shown(), None);
+    // No panel tells of nothing: the shell has its turn.
+    assert!(at.host.panels().is_empty());
+    // At once, asking for nothing: a line of nothing, a cursor within a
+    // word, a list under the line, none of the shell's.
+    at.shell_tells(&[told_of("checkout", "eckout", None)]);
+    at.asks();
+    for (before, after, below) in [
+        ("", "", false),
+        ("  ", "", false),
+        ("git ch", "eck", false),
+        ("git ch", "", true),
+    ] {
+        at.line(TypedLine {
+            before: before.to_owned(),
+            after: after.to_owned(),
+            below,
+            host: None,
+        })
+        .run(COMPLETE, None);
+        assert_eq!(at.typed_out(), to_zsh(), "{before:?} {after:?} {below}");
+        assert_eq!(at.asks(), [], "{before:?} {after:?} {below}");
+    }
+    at.host.pane(PANE).typed_line = None;
+    at.run(COMPLETE, None);
+    assert_eq!(at.typed_out(), to_zsh());
+    // Before a space, the word ends at the cursor.
+    at.told("git ch", " --quiet").zsh_tab();
+    assert_eq!(at.typed_out(), completed("eckout "));
+    // Panes that take the keys together have each its own Tab.
+    at.typed("git ch");
+    let window = lokyr_plugin_sdk::host::WindowId(1);
+    at.host.set_broadcast(window, BroadcastTo::Window);
+    at.run(COMPLETE, None);
+    assert_eq!(at.typed_out(), to_zsh());
+    at.host.set_broadcast(window, BroadcastTo::Off);
+    at.zsh_tab();
+    assert_eq!(at.typed_out(), completed("eckout "));
+}
+
+#[test]
+fn zsh_s_tab_is_of_the_word_that_it_was_pressed_at() {
+    let mut at = at("never");
+    at.shell_tells(&[told_of("checkout", "eckout", None)])
+        .typed("git ch");
+    // Pressed again before the answer: one.
+    at.run(COMPLETE, None).run(COMPLETE, None).answered();
+    assert_eq!(at.asks(), [AskShell::Alone]);
+    assert_eq!(at.typed_out(), completed("eckout "));
+    // Typed on in the word: what completes it now.
+    at.typed("git ch").run(COMPLETE, None);
+    at.asks();
+    at.shell_tells(&[told_of("checkout", "ckout", None)])
+        .typed("git che");
+    assert_eq!(at.asks(), [AskShell::Alone]);
+    assert_eq!(at.typed_out(), completed("ckout "));
+    // Past it, back before it, or entered: none, nor the shell's Tab.
+    at.shell_tells(&[]);
+    for next in ["git ch ", "git ch/", "git c", "cd ch"] {
+        at.typed("git ch").run(COMPLETE, None);
+        at.asks();
+        at.typed(next);
+        assert_eq!(at.typed_out(), untyped(), "{next:?}");
+        assert_eq!(at.asks(), [], "{next:?}");
+        assert!(at.plugin.look.is_none(), "{next:?}");
+    }
+    at.typed("git ch").run(COMPLETE, None);
+    let entered = Event::LineChanged {
+        pane: PANE,
+        line: None,
+    };
+    at.host.events(&mut at.plugin, &[entered]).unwrap();
+    at.answered();
+    assert_eq!(at.typed_out(), untyped());
+}
+
+#[test]
+fn zsh_s_tab_is_the_plugin_s_as_the_config_says() {
+    let mut at = at("never");
+    let bound = |at: &At| {
+        let bindings = at.host.bindings().iter();
+        bindings
+            .map(|binding| (binding.keys.clone(), binding.command.clone()))
+            .collect::<Vec<_>>()
+    };
+    let tab = [(TAB.to_owned(), COMPLETE.to_owned())];
+    let set = |at: &mut At, on: bool| {
+        at.host.set_config(config("never", on));
+        let changed = [Event::ConfigChanged];
+        at.host.events(&mut at.plugin, &changed).unwrap();
+    };
+    assert_eq!(bound(&at), []);
+    for _ in 0..2 {
+        set(&mut at, true);
+        assert_eq!(bound(&at), tab);
+        set(&mut at, true);
+        assert_eq!(bound(&at), tab);
+        set(&mut at, false);
+        assert_eq!(bound(&at), []);
+    }
+    set(&mut at, true);
+    assert_eq!(
+        at.host.bindings()[0].when.as_deref(),
+        Some("pane.zsh && !pane.read-only && pane.focused && !completions.popup.open")
+    );
+}
+
 #[test]
 fn descriptions_come_after_the_names_in_a_column_of_their_own() {
     use lokyr_plugin_sdk::view::{Kind, Length};
@@ -1121,11 +1328,12 @@ fn its_commands_hold_in_their_contexts() {
             (MOVE, "completions.popup.open"),
             (INSERT, "completions.popup.open"),
             (CLOSE, "completions.popup.open"),
+            (COMPLETE, "pane.zsh && !pane.read-only"),
         ]
     );
     // Every text of the plugin is in both catalogs.
     for (_, catalog) in CATALOGS {
-        for id in ["show", "move", "insert", "close"] {
+        for id in ["show", "move", "insert", "close", "complete"] {
             assert!(catalog.contains(&format!("command-completions-{id} = ")));
         }
         for (id, _) in ENGLISH {

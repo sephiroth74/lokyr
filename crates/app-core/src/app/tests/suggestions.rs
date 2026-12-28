@@ -119,10 +119,18 @@ fn suggested(app: &App, window: WindowId) -> Option<&str> {
 /// Waits until `window` shows the line `before` typed at its prompt, with
 /// nothing after the cursor, as a line that ends holds for a moment, and
 /// the suggestion that the plugins tell for it.
+#[track_caller]
 pub(super) fn until_typed(fake: &mut Fake, app: &mut App, window: WindowId, before: &str) {
-    run_until(fake, app, |_, app| {
+    let typed = |_: &Fake, app: &App| {
         let line = app.pane(window).shown_line();
         line.is_some_and(|line| line.before == before && line.after.is_empty())
+    };
+    run_until_or(fake, app, typed, |app| {
+        let line = app.pane(window).shown_line();
+        format!(
+            "{before:?} rather than {line:?}, of the screen\n{}",
+            screen(app, window).join("\n").trim_end()
+        )
     });
     settled(fake, app, window);
 }

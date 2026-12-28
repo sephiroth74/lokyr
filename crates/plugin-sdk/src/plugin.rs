@@ -286,6 +286,12 @@ impl<'a> Cx<'a> {
         self.done(Request::Bind(binding))
     }
 
+    /// Takes away the bindings that the plugin made of `keys`, in every
+    /// context, as where its config binds them no more.
+    pub fn unbind(&mut self, keys: &str) -> Result<(), Error> {
+        self.done(Request::Unbind(keys.to_owned()))
+    }
+
     /// Subscribes to the events of `names`: the workspace's, as
     /// `tab-created`, or plugins' own, as `search.progress`, which
     /// [`on_event`](Plugin::on_event) takes from the next batch on.

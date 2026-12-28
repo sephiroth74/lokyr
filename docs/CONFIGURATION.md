@@ -310,6 +310,7 @@ replace-zsh-autosuggestions = false  # true | false: in place of zsh-autosuggest
 
 [plugins.completions]
 as-you-type = "never"                # "never" | "always" | "parameters": the popup by itself
+replace-zsh-tab = false              # true: Tab at zsh's prompt opens the popup
 ```
 
 ## `config_version`
@@ -1907,8 +1908,8 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
   - a table with the `command`, its `args`, as `{ command = "tabs.goto", args = { index = 1 } }`, and its context, `when`;
   - an array of such tables, for the keys in several contexts;
   - `false`, which takes away the defaults of the keys.
-- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `pane.prompt`, `pane.fish`, `selection`, `alternate-screen` and `suggestion`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
-  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8. `suggestion` holds while a command is suggested at the prompt of the pane with the keyboard; a key bound to `pane.take-suggestion` or to `pane.take-suggestion-word` goes to the shell while none is, with this context or without it · not released yet. `pane.prompt` holds while the shell of the pane with the keyboard edits a command line at its prompt, as its [marks](#shell-integration) tell · not released yet. `pane.fish` holds while that shell is fish · not released yet.
+- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `pane.prompt`, `pane.fish`, `pane.zsh`, `selection`, `alternate-screen` and `suggestion`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
+  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8. `suggestion` holds while a command is suggested at the prompt of the pane with the keyboard; a key bound to `pane.take-suggestion` or to `pane.take-suggestion-word` goes to the shell while none is, with this context or without it · not released yet. `pane.prompt` holds while the shell of the pane with the keyboard edits a command line at its prompt, as its [marks](#shell-integration) tell · not released yet. `pane.fish` holds while that shell is fish, and `pane.zsh` while it is the pane's own zsh, on this Mac, which tells Lokyr its [completions](completions.md) · not released yet.
   - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel whose list has an item selected takes a third name, such as `completions.popup.selected` of the popup of the [completions](completions.md) · not released yet. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection`, `alternate-screen` and `suggestion` have no names but these.
 - **Which binding wins**: of those of the keys that hold, the last; your bindings come after the defaults.
 - A key that a binding takes runs its command again as it repeats, held down, and its release reaches nothing.
@@ -2987,3 +2988,18 @@ Whether the popup of the completions also opens by itself as you type.
 - With `"parameters"`, it opens as you type what follows a command, such as a file, and not as you type the command itself.
 - A popup that opens by itself selects nothing, so that Return still runs your command: ↓ moves into it, and Tab inserts its first item.
 - A popup that opens by itself lists files, folders and commands alone: press ⌥Escape for the options and arguments that zsh knows, as finding them can run a program.
+
+### `replace-zsh-tab`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether Tab at zsh's prompt is Lokyr's, in place of zsh's own list of completions, or of the menu that a plugin of zsh's shows.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `false` |
+
+- With `true`, Tab asks your zsh what completes the word. It inserts the only completion at once, and opens the popup where there are several.
+- Where zsh finds nothing, the Tab goes to zsh, as without this setting.
+- With `false`, Tab always goes to zsh, and ⌥Escape opens the popup.
+- It holds at the prompt of zsh on this Mac, with the [shell integration](#shell-integration). In bash, in fish, over `ssh` and in programs, Tab stays theirs. While [Broadcast Input](windows-and-tabs.md#type-into-several-panes-at-once) is on, Tab goes to each pane's shell.

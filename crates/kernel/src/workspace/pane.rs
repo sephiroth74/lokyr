@@ -23,7 +23,7 @@ use lokyr_vt_core::terminal::{
 };
 use lokyr_vt_core::unicode::{Normalization, Tables, Widths};
 
-use lokyr_plugin_sdk::host::{ShellCommand, TypedLine, ViewFold, Viewport};
+use lokyr_plugin_sdk::host::{AskShell, ShellCommand, TypedLine, ViewFold, Viewport};
 
 use super::agent::{Agent, Told};
 use super::gateway::{Gateway, Promise};
@@ -311,6 +311,8 @@ pub struct Pane {
     line_told: Option<TypedLine>,
     /// Whether the shell that shows that line suggests lines of its own.
     line_suggested: bool,
+    /// Whether it is the pane's own, which tells what completes a word.
+    line_completed: bool,
     /// Whether its terminal pins the prompt rows of the block at the view's
     /// top, as the app asked last.
     sticky_prompts: bool,
@@ -640,6 +642,7 @@ impl Pane {
             line_seen: None,
             line_told: None,
             line_suggested: false,
+            line_completed: false,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
@@ -1117,15 +1120,17 @@ impl Pane {
     }
 
     /// What asks the shell of [`Pane::completion_place`] for what completes
-    /// the word at its cursor, `anew` or where what it told last does not;
-    /// none of a pane of no such shell.
-    pub fn completer(&self, anew: bool) -> Option<crate::completions::Shell> {
+    /// the word at its cursor, as `asks` says: where what it told last does
+    /// not, or anew, and for what it alone tells; none of a pane of no such
+    /// shell.
+    pub fn completer(&self, asks: AskShell) -> Option<crate::completions::Shell> {
         let session = self.session.as_ref()?;
         let token = session.shell_token()?.to_owned();
         let input = session.input();
         Some(crate::completions::Shell {
             token,
-            anew,
+            anew: asks != AskShell::Again,
+            alone: asks == AskShell::Alone,
             ask: Box::new(move || input.write(crate::completions::KEY)),
         })
     }
@@ -1732,7 +1737,11 @@ impl Pane {
             return None;
         }
         self.line_told.clone_from(&line);
-        self.line_suggested = line.is_some() && self.shell_suggests();
+        let note = line.as_ref().and_then(|_| self.shell_note());
+        self.line_suggested = note.as_ref().is_some_and(|note| suggests(note));
+        let own = |line: &terminal::TypedLine| line.shell == PromptShell::Own;
+        self.line_completed =
+            self.line_seen.as_ref().is_some_and(own) && note.is_some_and(|note| note.completes);
         Some(line)
     }
 
@@ -1749,13 +1758,24 @@ impl Pane {
         self.line_told.is_some() && self.line_suggested
     }
 
+    /// Whether the shell of that line is the pane's own, which tells what
+    /// completes a word of it, as zsh does by Lokyr's integration, as
+    /// [`Pane::completion_place`] has it: of no lock either.
+    pub fn shown_line_completed(&self) -> bool {
+        self.line_told.is_some() && self.line_completed
+    }
+
     /// Whether the shell at the pane's prompt suggests lines of its own as
     /// one types, as fish does, as the pane's own shell noted itself.
     pub fn shell_suggests(&self) -> bool {
+        self.shell_note().is_some_and(|note| suggests(&note))
+    }
+
+    /// What the pane's own shell noted of itself last.
+    fn shell_note(&self) -> Option<Arc<terminal::ShellNote>> {
         self.session
             .as_ref()
             .and_then(|session| session.lock().shell_note())
-            .is_some_and(|note| note.shell == "fish")
     }
 
     /// Forgets the line that [`Pane::line_changed`] told, so that the next
@@ -3059,6 +3079,12 @@ impl Pane {
         }
         programs.into_iter().find(|name| !is_shell(name))
     }
+}
+
+/// Whether the shell of `note` suggests lines of its own as one types, as
+/// fish does.
+fn suggests(note: &terminal::ShellNote) -> bool {
+    note.shell == "fish"
 }
 
 /// Whether `program`, by its name, is a shell at its prompt, or tmux or

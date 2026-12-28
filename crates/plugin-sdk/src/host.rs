@@ -1243,6 +1243,10 @@ pub enum AskShell {
     /// It narrows what the shell told last, as the user typed on, and asks
     /// again where that tells nothing of the line, as of its next word.
     Again,
+    /// It asks now, for what the shell alone tells: none of the host's own
+    /// where it tells nothing, and one answer, once it told. As for a key
+    /// that goes to the shell where nothing completes the word.
+    Alone,
 }
 
 /// What completes a line typed at a prompt, as

@@ -337,6 +337,60 @@ pub(super) fn text_once(app: &App, pane: PaneId, wanted: &str) -> String {
 }
 
 #[test]
+fn a_plugin_takes_its_own_keys_away_in_every_context() {
+    let mut app = App::default();
+    let mut plugins = Plugins::new();
+    let binds = |cx: &mut Cx<'_>, name: &str| {
+        cx.register_command(command(&format!("{name}.hello")))?;
+        for (keys, when) in [
+            ("cmd+}", None),
+            ("cmd+shift+]", Some("selection")),
+            ("tab", Some("pane.zsh")),
+            ("global:ctrl+`", None),
+        ] {
+            cx.bind(binding(keys, &format!("{name}.hello"), when))?;
+        }
+        Ok(())
+    };
+    plugins
+        .add(
+            "greeter",
+            scripted(
+                move |cx| binds(cx, "greeter"),
+                |cx, _, args| match args.get("keys") {
+                    Some(Value::String(keys)) => cx.unbind(keys),
+                    _ => Ok(()),
+                },
+            ),
+        )
+        .unwrap();
+    plugins
+        .add(
+            "other",
+            scripted(move |cx| binds(cx, "other"), |_, _, _| Ok(())),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    assert!(plugins.take_declarations_changed());
+    let mut without = |keys: &str| {
+        let args = Args::from([("keys".to_owned(), Value::String(keys.to_owned()))]);
+        let ran = plugins.run("greeter.hello", args, &mut app.context());
+        let left = plugins.bindings().count() + plugins.global_bindings().count();
+        (ran, left, plugins.take_declarations_changed())
+    };
+    // The other plugin's four stay.
+    assert_eq!(without("cmd+{"), (Ok(()), 8, false));
+    assert_eq!(without("cmd+shift+]"), (Ok(()), 6, true));
+    assert_eq!(without("ctrl+`"), (Ok(()), 6, false));
+    assert_eq!(without("global:ctrl+`"), (Ok(()), 5, true));
+    assert_eq!(without("tab"), (Ok(()), 4, true));
+    assert_eq!(without("tab"), (Ok(()), 4, false));
+    let (refused, left, changed) = without("hyper+k");
+    assert_eq!(refused.unwrap_err().code, Code::InvalidBinding);
+    assert_eq!((left, changed), (4, false));
+}
+
+#[test]
 fn a_plugin_registers_a_command_and_a_binding_through_the_sdk() {
     let mut app = App::default();
     let mut plugins = Plugins::new();

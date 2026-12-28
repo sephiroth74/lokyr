@@ -450,6 +450,15 @@
   {
     "capabilities": [],
     "category": "edit",
+    "name": "completions.complete",
+    "params": [],
+    "plugin": "lokyr/completions",
+    "title": "Complete the Word",
+    "when": "pane.zsh && !pane.read-only"
+  },
+  {
+    "capabilities": [],
+    "category": "edit",
     "name": "completions.insert",
     "params": [
       {

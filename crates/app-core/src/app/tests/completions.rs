@@ -4,6 +4,7 @@
 //! and typed at the prompt, after what the line already has of it.
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 
 use lokyr_kernel::commands::{Category, Command};
@@ -163,17 +164,17 @@ fn items(app: &App, window: WindowId) -> Option<Vec<String>> {
 }
 
 /// Waits until `window`'s popup shows `expected`.
+#[track_caller]
 fn until_items(fake: &mut Fake, app: &mut App, window: WindowId, expected: Option<&[&str]>) {
-    run_until(fake, app, |_, app| {
-        items(app, window).as_deref()
-            == expected
-                .map(|items| {
-                    items
-                        .iter()
-                        .map(|&item| item.to_owned())
-                        .collect::<Vec<_>>()
-                })
-                .as_deref()
+    let expected: Option<Vec<String>> =
+        expected.map(|items| items.iter().map(|&item| item.to_owned()).collect());
+    let shown = |_: &Fake, app: &App| items(app, window) == expected;
+    run_until_or(fake, app, shown, |app| {
+        format!(
+            "{expected:?} rather than {:?}, of the screen\n{}",
+            items(app, window),
+            screen(app, window).join("\n").trim_end()
+        )
     });
 }
 
@@ -319,22 +320,19 @@ fn zsh() -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-#[test]
-fn the_key_shows_what_zsh_itself_completes_the_word_with() {
-    let Some(zsh) = zsh() else {
-        return;
-    };
-    let base = shelf("completions-zsh");
-    // A command of the shell's own, of a completion of its own.
-    std::fs::write(
-        base.join(".zshrc"),
-        "PS1='> '\nbindkey -e\nautoload -Uz compinit && compinit -i -d \"$HOME/dump\"\n\
+/// The app of the completions' keys `config` and a window of a zsh in the
+/// folder `base`, of its own files alone: a prompt, and a command `greet` of
+/// a completion of its own, `more` the rest of its file; drawn, once its
+/// prompt shows; and the socket that zsh tells its completions by.
+fn of_zsh(zsh: PathBuf, base: &Path, config: &str, more: &str) -> (Fake, App, WindowId, PathBuf) {
+    // Of no history's file, which a zsh that goes would write there as the
+    // test takes the folder away.
+    let file = "PS1='> '\nunset HISTFILE\nbindkey -e\nautoload -Uz compinit && compinit -i -d \"$HOME/dump\"\n\
          greet() { : }\n\
          _greet() { _arguments '--loud[raise the voice]' '--name=[whom to greet]:name:(Ada)' }\n\
-         compdef _greet greet\n",
-    )
-    .unwrap();
-    let mut app = completes("", shell("read line")).with_state(Some(base.join("state")));
+         compdef _greet greet\n";
+    std::fs::write(base.join(".zshrc"), format!("{file}{more}")).unwrap();
+    let mut app = completes(config, shell("read line")).with_state(Some(base.join("state")));
     app.environment.shell_integration =
         Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../pty/shell-integration"));
     let socket = app.environment.shell_completions.clone().unwrap();
@@ -350,13 +348,23 @@ fn the_key_shows_what_zsh_itself_completes_the_word_with() {
         &mut fake,
         &Program::command(zsh, [""; 0]),
         None,
-        Some(base.clone()),
+        Some(base.to_owned()),
         of_home.into(),
     );
     let window = fake.windows().find(|&window| window != first).unwrap();
     app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
     fake.send(&mut app, window, WindowEvent::Focused(true));
     until_typed(&mut fake, &mut app, window, "");
+    (fake, app, window, socket)
+}
+
+#[test]
+fn the_key_shows_what_zsh_itself_completes_the_word_with() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-zsh");
+    let (mut fake, mut app, window, socket) = of_zsh(zsh, &base, "", "");
     // The key's names of a line that a look at the disk finds nothing for:
     // asked again on a machine so busy that the shell's time was too short.
     app.pane(window).text("greet --");
@@ -387,6 +395,92 @@ fn the_key_shows_what_zsh_itself_completes_the_word_with() {
     assert!(!socket.exists() && !socket.parent().unwrap().exists());
     drop(app);
     std::fs::remove_dir_all(base).unwrap();
+}
+
+/// Presses Tab at the line `line` of `window`'s zsh, typed there after
+/// what it holds is erased.
+fn tab_at(fake: &mut Fake, app: &mut App, window: WindowId, line: &str) {
+    app.pane(window).text(&format!("\u{15}{line}"));
+    until_typed(fake, app, window, line);
+    tap(fake, app, window, TAB);
+}
+
+#[test]
+fn tab_at_zsh_s_prompt_completes_the_word_where_the_config_says() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-tab");
+    // zsh's own Tab shows that it came.
+    let own = "_own() { LBUFFER+='[zsh]' }\nzle -N _own\nbindkey '^I' _own\n";
+    let on = "replace-zsh-tab = true\n";
+    let (mut fake, mut app, window, _) = of_zsh(zsh.clone(), &base, on, own);
+    // The only one, inserted, the popup never shown.
+    tab_at(&mut fake, &mut app, window, "greet --l");
+    until_typed(&mut fake, &mut app, window, "greet --loud ");
+    assert_eq!(items(&app, window), None);
+    // Several, in the popup, whose Tab inserts.
+    tab_at(&mut fake, &mut app, window, "greet --");
+    until_items(&mut fake, &mut app, window, Some(&["> --loud", "--name"]));
+    tap(&mut fake, &mut app, window, DOWN);
+    tap(&mut fake, &mut app, window, TAB);
+    until_items(&mut fake, &mut app, window, Some(&["Ada"]));
+    tap(&mut fake, &mut app, window, ESCAPE);
+    until_items(&mut fake, &mut app, window, None);
+    // None, and an empty line: zsh's own.
+    tab_at(&mut fake, &mut app, window, "greet --x");
+    until_typed(&mut fake, &mut app, window, "greet --x[zsh]");
+    tab_at(&mut fake, &mut app, window, "");
+    until_typed(&mut fake, &mut app, window, "[zsh]");
+    assert_eq!(items(&app, window), None);
+    drop(app);
+    // Off, as by default.
+    let (mut fake, mut app, window, _) = of_zsh(zsh, &base, "", own);
+    tab_at(&mut fake, &mut app, window, "greet --l");
+    until_typed(&mut fake, &mut app, window, "greet --l[zsh]");
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn tab_stays_the_program_s_away_from_zsh_s_prompt() {
+    // The byte of the key read, in its place.
+    let read = "dd bs=1 count=1 2>/dev/null | od -An -tx1 | tr -s ' '";
+    // A zsh that tells its completions, whose line ran.
+    let zsh = "m 'E;pid=1;shell=zsh;completes=1'; m C; echo";
+    // What shows the text `ma`, then the byte of the key that it reads:
+    // the prompts of other shells, and of a zsh that tells no completions; a
+    // program that zsh runs; and the prompt of another machine's shell, of a
+    // program that zsh runs as well.
+    for script in [
+        format!("m 'E;pid=1;shell=bash'; p 'ma'; {read}"),
+        format!("m 'E;pid=1;shell=fish'; p 'ma'; {read}"),
+        format!("m 'E;pid=1;shell=zsh'; p 'ma'; {read}"),
+        format!("{zsh}; printf 'ma'; {read}"),
+        format!(
+            "{zsh}; exec perl -e '$| = 1; \
+             print \"\\e]7;file://far.example/srv\\a\\e]133;A\\a> \\e]133;B\\ama\"; \
+             sysread STDIN, my $key, 1; printf \" %02x\", ord $key; <STDIN>'"
+        ),
+    ] {
+        let program = shell(&format!(
+            "stty -icanon -echo; {PROMPT} p; read -r line; {script}; read -r line"
+        ));
+        let (mut fake, mut app, window) = completing("replace-zsh-tab = true\n", program);
+        app.pane(window).text("\n");
+        run_until(&mut fake, &mut app, |_, app| shows(app, window, "ma"));
+        if script.contains("p 'ma'") || script.contains("far") {
+            until_typed(&mut fake, &mut app, window, "ma");
+        }
+        tap(&mut fake, &mut app, window, TAB);
+        run_until_or(
+            &mut fake,
+            &mut app,
+            |_, app| shows(app, window, "ma 09"),
+            |app| format!("{script}: {}", screen(app, window)[..4].join("\n")),
+        );
+        assert_eq!(items(&app, window), None);
+    }
 }
 
 /// A plugin that keeps the keys of the commands that it is told, as the

@@ -144,6 +144,7 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | Command | Title | Arguments | Default keys |
 |---|---|---|---|
 | `completions.close` | Close the Completions |  | Escape (`escape`), while `completions.popup.open && pane.focused` · not released yet |
+| `completions.complete` | Complete the Word |  | · not released yet |
 | `completions.insert` | Insert the Completion | `goes-on`, `true` or `false`, `false` by default | Return (`enter`), while `completions.popup.selected && pane.focused`; Tab (`tab`), `goes-on = true`, while `completions.popup.open && pane.focused` · not released yet |
 | `completions.move` | Move in the Completions | `delta`, whole number | ↓ (`down`), `delta = 1`, while `completions.popup.open && pane.focused`; ↑ (`up`), `delta = -1`, while `completions.popup.selected && pane.focused` · not released yet |
 | `completions.show` | Show Completions |  | ⌥Escape (`alt+escape`), while `pane.prompt && !pane.fish && !pane.read-only && pane.focused`; ⌃Space (`ctrl+space`), while `pane.prompt && !pane.fish && !pane.read-only && pane.focused` · not released yet |

@@ -1336,11 +1336,12 @@ fn kind(request: &Request) -> usize {
         Request::ReplaceShellSuggestions(_) => 184,
         Request::Completions { .. } => 185,
         Request::CompleteLine { .. } => 186,
+        Request::Unbind(_) => 187,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 187;
+const KINDS: usize = 188;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

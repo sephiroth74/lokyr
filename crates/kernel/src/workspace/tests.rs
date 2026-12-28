@@ -1399,6 +1399,63 @@ fn a_prompt_that_its_shell_draws_again_is_where_the_last_frame_told_it() {
 }
 
 #[test]
+fn the_line_of_the_pane_s_own_shell_that_tells_completions_is_told_apart_from_any_other() {
+    use crate::ssh::Seen;
+    // A shell that notes itself as `note` tells, at a prompt of the text
+    // `line`; then prompts of no note nor token, as a host's shell marks
+    // its own.
+    let own = |note: &str, line: &str| {
+        format!(
+            "printf '\\r\\n\\033]133;E;lokyr_token=t;pid=1;{note}\\007\\033]133;A;lokyr_token=t\\007$ \
+             \\033]133;B\\007{line}'; read line; "
+        )
+    };
+    let script = format!(
+        "stty -icanon -echo; read line; {}{}{}printf '\\033]133;C;lokyr_token=t\\007\\r\\n\\033]133;A\\007> \
+         \\033]133;B\\007far'; read line",
+        own("shell=bash", "one"),
+        own("shell=zsh", "two"),
+        own("shell=zsh;completes=1", "three"),
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&script));
+    let id = workspace.active_pane(window).unwrap();
+    let pane = workspace.pane_mut(id).unwrap();
+    pane.terminal().unwrap().set_shell_token(Some("t"));
+    pane.set_tells_line(true);
+    assert!(!pane.shown_line_completed());
+    // The next line, as a frame tells it.
+    let next = |pane: &mut Pane, text: &str| {
+        pane.text("\n");
+        let start = Instant::now();
+        loop {
+            pane.update();
+            pane.line_changed();
+            if pane.shown_line().is_some_and(|line| line.before == text) {
+                return pane.shown_line_completed();
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "{text}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    assert!(!next(pane, "one"));
+    assert!(!next(pane, "two"));
+    assert!(next(pane, "three"));
+    // The host's, of the same note of the pane's own shell.
+    let ssh = Seen {
+        program: "/usr/bin/ssh".into(),
+        args: vec!["me@box".to_owned()],
+        directory: None,
+    };
+    workspace.set_pane_ssh(id, Some(ssh));
+    let pane = workspace.pane_mut(id).unwrap();
+    assert!(!next(pane, "far"));
+    assert_eq!(pane.shown_line(), Some(&line_of("far", Some("box"))));
+    let note = pane.terminal().unwrap().shell_note();
+    assert!(note.is_some_and(|note| note.completes));
+}
+
+#[test]
 fn a_frame_tells_the_typed_line_once_as_it_changes_while_it_is_asked() {
     let mut pane = pane(concat!(
         "stty -icanon -echo; ",

@@ -7242,14 +7242,16 @@ impl Host<'_, '_> {
             Asked::Completions { pane, limit, shell } => {
                 let found = self.pane(pane)?;
                 let place = found.completion_place();
-                let shell = match shell {
+                let completer = match shell {
                     host::AskShell::Never => None,
                     shell => place
                         .as_ref()
                         .filter(|place| place.completes)
-                        .and_then(|_| found.completer(shell == host::AskShell::Now)),
+                        .and_then(|_| found.completer(shell)),
                 };
-                let asked = self.context.completions.ask(place, limit, shell);
+                // What the shell alone tells is nothing of none.
+                let place = place.filter(|_| shell != host::AskShell::Alone || completer.is_some());
+                let asked = self.context.completions.ask(place, limit, completer);
                 let id = new_id();
                 self.out.reads.push(Read {
                     id,
@@ -9183,6 +9185,7 @@ impl Host<'_, '_> {
                 | Asked::StartTimer { .. }
                 | Asked::CancelTimer(_)
                 | Asked::WatchDoubleTap(_)
+                | Asked::Unbind(_)
         ) {
             self.within_declared()?;
         }
@@ -9267,6 +9270,21 @@ impl Host<'_, '_> {
                 };
                 if !self.state.bindings.contains(&binding) {
                     self.state.bindings.push(binding);
+                    *self.declarations_changed = true;
+                }
+            }
+            Asked::Unbind(keys) => {
+                let (global, keys) = keymap::keys_of(&keys)
+                    .map_err(|message| Error::new(Code::InvalidBinding, message))?;
+                let (bindings, globals) =
+                    (&mut self.state.bindings, &mut self.state.global_bindings);
+                let made = bindings.len() + globals.len();
+                if global {
+                    globals.retain(|(combo, _)| combo.canonical() != keys[0]);
+                } else {
+                    bindings.retain(|binding| !keymap::same_keys(&binding.keys, &keys));
+                }
+                if bindings.len() + globals.len() != made {
                     *self.declarations_changed = true;
                 }
             }

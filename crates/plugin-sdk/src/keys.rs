@@ -478,6 +478,17 @@ pub fn same_keys(keys: &[Combo], other: &[Combo]) -> bool {
             .all(|(one, two)| one.canonical() == two.canonical())
 }
 
+/// The keys that a binding names by `text`, to compare with another's:
+/// whether they are a global key's, of [`GLOBAL`], and their combinations as
+/// [`Combo::canonical`] writes them.
+pub fn keys_of(text: &str) -> Result<(bool, Vec<Combo>), String> {
+    let (global, keys) = match text.strip_prefix(GLOBAL) {
+        Some(key) => (true, vec![parse_global(key)?]),
+        None => (false, parse_keys(text)?),
+    };
+    Ok((global, keys.into_iter().map(Combo::canonical).collect()))
+}
+
 /// The combination of the keys of a global binding, `text` after
 /// [`GLOBAL`]: one key, which no sequence follows, with Command, Control
 /// or Alt, or a function key, alone or not; neither the wheel nor a
@@ -540,11 +551,12 @@ pub enum When {
 
 /// The names of the host's contexts that a `when` can use, beside those of
 /// the plugins' panels, which [`is_panel_context`] tells.
-pub const CONTEXTS: [&str; 7] = [
+pub const CONTEXTS: [&str; 8] = [
     "pane.focused",
     "pane.read-only",
     "pane.prompt",
     "pane.fish",
+    "pane.zsh",
     "selection",
     "alternate-screen",
     "suggestion",

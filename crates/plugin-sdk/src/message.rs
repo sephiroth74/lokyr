@@ -125,6 +125,10 @@ pub enum Request {
     RegisterCommand(Command),
     /// Binds keys to a command, which needs not be registered yet.
     Bind(Binding),
+    /// Takes away the bindings that the plugin made of these keys, in every
+    /// context, however they are written, as `cmd+}` those of
+    /// `cmd+shift+]`: another plugin's, and the config's, stay.
+    Unbind(String),
     /// Subscribes to the events of these names: the workspace's, as
     /// `tab-created`, or plugins' own, as `search.progress`.
     Subscribe(Vec<String>),
@@ -1898,6 +1902,7 @@ impl Request {
             // declarations, its config and its state.
             Self::RegisterCommand(_)
             | Self::Bind(_)
+            | Self::Unbind(_)
             | Self::Subscribe(_)
             | Self::Emit { .. }
             | Self::RunCommand { .. }
@@ -2146,6 +2151,7 @@ impl Request {
             | Self::SetFont(_) => Effect::App,
             Self::RegisterCommand(_)
             | Self::Bind(_)
+            | Self::Unbind(_)
             | Self::Subscribe(_)
             | Self::AddMenuItem(_)
             | Self::StartTimer { .. }
@@ -2858,6 +2864,7 @@ impl Request {
         match self {
             Self::RegisterCommand { .. }
             | Self::Bind { .. }
+            | Self::Unbind(_)
             | Self::Subscribe { .. }
             | Self::WatchDoubleTap { .. }
             | Self::Emit { .. }
@@ -3191,7 +3198,7 @@ mod tests {
         };
         let reads = [Capability::TerminalRead, Capability::ProcessRead];
         assert_eq!(asks(AskShell::Never), reads);
-        for shell in [AskShell::Now, AskShell::Again] {
+        for shell in [AskShell::Now, AskShell::Again, AskShell::Alone] {
             let writes = [&reads[..], &[Capability::PtyWrite]].concat();
             assert_eq!(asks(shell), writes, "{shell:?}");
         }

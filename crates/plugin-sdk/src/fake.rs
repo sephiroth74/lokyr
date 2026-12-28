@@ -5409,6 +5409,7 @@ impl Calling<'_> {
             Request::Completions { pane, limit, shell } => {
                 let held = host.held(*pane)?;
                 let told = match shell {
+                    host::AskShell::Alone => &held.shell_completions,
                     host::AskShell::Now | host::AskShell::Again
                         if !held.shell_completions.is_empty() =>
                     {
@@ -6943,6 +6944,13 @@ impl Calling<'_> {
                 if !self.host.bindings.contains(&binding) {
                     self.host.bindings.push(binding);
                 }
+            }
+            Request::Unbind(keys) => {
+                let keys = crate::keys::keys_of(&keys)
+                    .map_err(|message| Error::new(Code::InvalidBinding, message))?;
+                self.host
+                    .bindings
+                    .retain(|binding| crate::keys::keys_of(&binding.keys).as_ref() != Ok(&keys));
             }
             Request::AddMenuItem(item) => {
                 item.check()?;

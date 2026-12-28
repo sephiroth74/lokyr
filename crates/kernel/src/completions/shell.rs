@@ -32,6 +32,9 @@ pub struct Shell {
     /// Whether it is asked anew, rather than where what it told last tells
     /// nothing of the line.
     pub anew: bool,
+    /// Whether what it tells is all that the ask takes, none of what the
+    /// look finds.
+    pub alone: bool,
     /// Writes the key.
     pub ask: Box<dyn Fn() + Send>,
 }

@@ -598,9 +598,10 @@ type Completion = { kind: CompletionKind, name: string, erase: number?, insert: 
 type CompletionKind = "command" | "folder" | "file" | "option" | "argument"
 
 -- Whether `completions` asks the pane's own shell too: not at all, "never", as while the user types; "now", as at the
--- user's key; or "again", as they type on after it, which narrows what the shell told last and asks it only where that
--- tells nothing of the line, as of its next word · not released yet.
-type AskShell = "never" | "now" | "again"
+-- user's key; "again", as they type on after it, which narrows what the shell told last and asks it only where that
+-- tells nothing of the line, as of its next word; or "alone", as "now" but for what the shell alone tells, in one
+-- answer, of no names of Lokyr's own, as for a key that gives way to the shell's own · not released yet.
+type AskShell = "never" | "now" | "again" | "alone"
 
 -- A command line that a plugin suggests for the one being typed at a pane's prompt: the whole line, the text already
 -- typed too, of one line with no control character nor one that hides, 4096 bytes at most; and whether the key that
@@ -904,7 +905,8 @@ type MenuBarItem = {
 -- `namespace.panel.focused` too, of its id, as "search.find-all.focused" · Since 1.6; and `suggestion` holds while a
 -- line suggested at the prompt shows in the pane that has the keyboard · not released yet; `namespace.panel.selected`
 -- while a list of the panel has an item selected, `pane.prompt` while the shell of that pane edits a line at its
--- prompt, and `pane.fish` while that shell is fish · not released yet. A key taken from every
+-- prompt, `pane.fish` while that shell is fish, and `pane.zsh` while it is the pane's own zsh, on this Mac, which tells
+-- `completions` · not released yet. A key taken from every
 -- app, with `global-hotkey`, starts with "global:", as "global:ctrl+`", without `when`: one key, by its place on the US
 -- layout, with Command, Control or Alt, or a function key; the config's global keys come first.
 type Binding = { keys: string, command: string, args: Args?, when: string? }
@@ -936,6 +938,9 @@ type Cx = {
     -- Declarations, at once.
     register_command: (command: Command) -> (boolean, Error?),
     bind: (binding: Binding) -> (boolean, Error?),
+    -- Takes away the plugin's own bindings of `keys`, however they are written, in every context, as one that a key of
+    -- its config turns off; none of another plugin's nor of the config's · not released yet.
+    unbind: (keys: string) -> (boolean, Error?),
     -- An item of a menu, of a registered command and its arguments, which the plugin may run, for as long as it runs.
     add_menu_item: (item: MenuItem) -> (boolean, Error?),
     -- The workspace's events, as "tab-created", the pointer's, "pointer", the windows' focus, "window-focus", and plugins' own, as
@@ -1400,7 +1405,8 @@ type Cx = {
     -- integration: a copy of it runs its completion functions, and what they find comes in place of the names above, in
     -- the shell's order: a command's options and arguments, with what they do, and the words that those functions work
     -- out. They may run programs, so ask at the user's key alone. Where it tells nothing within 300 ms, the names above
-    -- come first, `pending`, and the shell is waited for 5.5 seconds at most · not released yet.
+    -- come first, `pending`, and the shell is waited for 5.5 seconds at most; "alone" waits as long, for the shell's
+    -- alone · not released yet.
     completions: (pane: PaneId, limit: number, shell: AskShell?) -> (number?, Error?),
     -- Requires `pty-write`: types at the pane's prompt what completes the line before the cursor, `line`, as the user
     -- types it, into every pane that takes their keys, as a broadcast has them: `erase` characters erased, then

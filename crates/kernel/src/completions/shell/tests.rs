@@ -449,6 +449,16 @@ impl Serving {
     /// Asks the shell `token` for `line`, whose files the look finds in the
     /// folder of `place`.
     fn ask_of(&mut self, token: &str, place: Place, anew: bool) -> Asked {
+        self.asks(token, place, anew, false)
+    }
+
+    /// Asks the shell `t` for what it alone tells of `line`, whose files the
+    /// look would find in the folder of `place`.
+    fn alone(&mut self, place: Place) -> Asked {
+        self.asks("t", place, true, true)
+    }
+
+    fn asks(&mut self, token: &str, place: Place, anew: bool, alone: bool) -> Asked {
         let (asked, answer) = asked();
         let keys = self.keys.clone();
         let key = token.to_owned();
@@ -458,6 +468,7 @@ impl Serving {
             shell: Some(Shell {
                 token: token.to_owned(),
                 anew,
+                alone,
                 ask: Box::new(move || keys.send(key.clone()).unwrap()),
             }),
             answer,
@@ -593,6 +604,34 @@ fn a_shell_that_finds_nothing_leaves_the_look_s_names() {
     // A line of nothing asks none: every command completes it.
     let asked = at.key("  ");
     assert!(came(&asked).is_some() && at.asked().len() == 2);
+}
+
+#[test]
+fn what_the_shell_alone_tells_comes_once_and_is_nothing_of_the_look_s() {
+    let folder = Folder::of("alone", &["notes"]);
+    let mut at = Serving::new();
+    // Late: nothing meanwhile.
+    let asked = at.alone(folder.at("cat n"));
+    assert_eq!(at.asked(), ["t"]);
+    assert_eq!(at.settles(PATIENCE), Some(LATEST));
+    assert_eq!(came(&asked), None);
+    at.tells("t", "cat n", "n", &[word("nine")]);
+    assert_eq!(came(&asked), Some((of([("nine", "ine")]), false)));
+    // None, of its line all the same.
+    let asked = at.alone(folder.at("cat n"));
+    at.tells("t", "cat n", "n", &[]);
+    let found = asked.take().unwrap();
+    assert_eq!((typed(&found), found.pending), (of([]), false));
+    assert_eq!((found.line.as_str(), found.complete), ("cat n", true));
+    // One that never tells.
+    let asked = at.alone(folder.at("cat n"));
+    at.settles(LATEST);
+    assert_eq!(came(&asked), Some((of([]), false)));
+    // A line of nothing asks none.
+    at.asked();
+    let asked = at.alone(folder.at("  "));
+    assert_eq!(came(&asked), Some((of([]), false)));
+    assert_eq!(at.asked(), [""; 0]);
 }
 
 #[test]

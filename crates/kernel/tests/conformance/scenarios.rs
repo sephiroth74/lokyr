@@ -3770,6 +3770,14 @@ fn declarations() -> Scenario {
                 bind("cmd+k", "conformer.ask", Some("pane.focused &&")),
                 invalid("the expression ends early"),
             ),
+            // Its keys taken away, however they are written, and those of
+            // no binding.
+            (Request::Unbind("cmd+K".to_owned()), Response::Done),
+            (Request::Unbind("cmd+shift+k".to_owned()), Response::Done),
+            (
+                Request::Unbind("cmd+shfit+k".to_owned()),
+                invalid("`shfit` is not a modifier, in `cmd+shfit+k`"),
+            ),
             (item("conformer.ask", Args::new()), Response::Done),
             // The same item ticked: its tick changed.
             (ticked("conformer.ask", Args::new(), true), Response::Done),
@@ -3816,6 +3824,13 @@ fn declarations() -> Scenario {
             (
                 bind("global:ctrl+`", "conformer.ask", Some("pane.focused")),
                 invalid("a global key holds everywhere, without `when`, in `global:ctrl+``"),
+            ),
+            (Request::Unbind("global:ctrl+`".to_owned()), Response::Done),
+            (
+                Request::Unbind("global:k".to_owned()),
+                invalid(
+                    "a global key takes `cmd`, `ctrl` or `alt`, but a function key, as it takes the key from every app, in `k`",
+                ),
             ),
             (
                 Request::Subscribe(vec!["window-opened".to_owned(), "window-focus".to_owned()]),
@@ -4463,6 +4478,10 @@ fn state_and_rows(world: &World) -> Scenario {
                         Response::Reading(0),
                     ),
                     (completions(world.pane, AskShell::Now), Response::Reading(0)),
+                    (
+                        completions(world.pane, AskShell::Alone),
+                        Response::Reading(0),
+                    ),
                     (
                         completions(NO_PANE, AskShell::Again),
                         failed(Code::NotFound, "there is no pane 999999"),

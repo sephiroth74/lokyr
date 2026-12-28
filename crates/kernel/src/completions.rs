@@ -345,7 +345,18 @@ impl Server {
             return;
         };
         // Every command there is completes a line of nothing.
-        let Some(shell) = shell.filter(|_| !place.line.trim().is_empty()) else {
+        let empty = place.line.trim().is_empty();
+        if empty && shell.as_ref().is_some_and(|shell| shell.alone) {
+            let nothing = Found {
+                line: place.line,
+                command: true,
+                complete: true,
+                ..Found::default()
+            };
+            self.give(&answer, nothing);
+            return;
+        }
+        let Some(shell) = shell.filter(|_| !empty) else {
             let found = self.look(place, limit, &answer);
             self.give(&answer, found);
             return;
@@ -375,8 +386,17 @@ impl Server {
                 }
             }
         }
-        // While the shell looks.
-        let own = self.look(place.clone(), limit, &answer);
+        // While the shell looks, but for what it alone tells.
+        let own = if shell.alone {
+            Found {
+                line: place.line.clone(),
+                command,
+                complete: true,
+                ..Found::default()
+            }
+        } else {
+            self.look(place.clone(), limit, &answer)
+        };
         self.waiting.push(Waiting {
             place,
             command,
