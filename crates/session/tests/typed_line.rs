@@ -19,6 +19,9 @@ struct Shell {
     session: Session,
     snapshot: Snapshot,
     home: PathBuf,
+    /// The keys that take a line away: Control-C, unless the shell may
+    /// lose one.
+    clear: &'static str,
 }
 
 impl Shell {
@@ -60,6 +63,7 @@ impl Shell {
             session,
             snapshot: Snapshot::default(),
             home,
+            clear: "\x03",
         };
         shell.shows("its first prompt", &typed("", ""));
         shell
@@ -110,9 +114,26 @@ impl Shell {
         }
     }
 
-    /// Takes the line away, as Control-C does.
+    /// Waits until a row of the screen is `text`, right under one that is
+    /// `above`.
+    fn prints_under(&mut self, above: &str, text: &str) {
+        let start = Instant::now();
+        while !{
+            let terminal = self.session.lock();
+            let is = |y, text: &str| terminal.row_text(y).trim_end() == text;
+            (1..terminal.rows()).any(|y| is(y - 1, above) && is(y, text))
+        } {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "`{text}` under `{above}` never came"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Takes the line away, of the shell's keys for it.
     fn clears(&mut self) {
-        self.session.send("\x03");
+        self.session.send(self.clear);
         self.shows("an empty line", &typed("", ""));
     }
 
@@ -338,19 +359,21 @@ fn bash_s_line_follows_its_keys() {
         return;
     };
     let mut shell = Shell::start("bash", &path, ".bashrc", BASH);
+    // Control-E, then Control-U: readline loses a Control-C that comes as
+    // it starts to wait for a key, keeps the line and takes the next key.
+    shell.clear = "\x05\x15";
     shell.follows_the_line();
     shell.reads_no_line_of_read();
     // Its history's search is drawn over its prompt: no line of it.
     shell.session.send("\x12");
     shell.until("the search", |line| line.is_none());
-    shell.session.send("\x03");
+    shell.session.send("\x07");
     shell.shows("the prompt after the search", &typed("", ""));
-    // Nor is a command's second line, once its own prompt shows, before
-    // which the shell may not hear Control-C.
+    // Nor is a command's second line, under its own prompt.
     shell.session.send("echo 'one\r");
-    shell.prints(">");
+    shell.prints_under("> echo 'one", ">");
     shell.until("the second line", |line| line.is_none());
-    shell.session.send("\x03");
+    shell.session.send("two'\r");
     shell.shows("the prompt after the quote", &typed("", ""));
 }
 
