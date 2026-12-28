@@ -26,7 +26,7 @@ use lokyr_vt_core::input::{Key, Wheel};
 
 pub use lokyr_plugin_sdk::keys::{
     CONTEXTS, Combo, Direction, GLOBAL, Mods, Named, Press, When, check_typed_keys,
-    is_panel_context, macos_text, parse_global, parse_keys, same_keys,
+    is_panel_context, keys_of, macos_text, parse_global, parse_keys, same_keys,
 };
 
 use crate::commands::{Args, Value};
@@ -197,6 +197,16 @@ impl Keymap {
         &self.bindings
     }
 
+    /// Whether a binding looks at the context `name`.
+    pub fn mentions(&self, name: &str) -> bool {
+        self.bindings.iter().any(|binding| {
+            binding
+                .when
+                .as_ref()
+                .is_some_and(|when| when.mentions(name))
+        })
+    }
+
     /// The keys that a menu's item shows for `command`, run without
     /// arguments: of its bindings of one key, in every context, whose key
     /// no later binding takes, alone or as the first of a sequence, as a
@@ -232,6 +242,40 @@ impl Keymap {
             .or_else(|| (0..self.defaults).find_map(shown))
     }
 
+    /// The key that runs `command` without arguments where the contexts
+    /// `held` hold: of its bindings of one key, whose key runs it there
+    /// rather than another binding's, the user's last, or else the
+    /// defaults' first.
+    pub fn key_in(&self, command: &str, held: &[&str]) -> Option<Combo> {
+        let context = Context::new(held.iter().copied());
+        let runs = |at: usize| {
+            let binding = &self.bindings[at];
+            let [combo] = binding.keys[..] else {
+                return None;
+            };
+            let ours = |binding: &Binding| {
+                binding.invocation.command == command && binding.invocation.args.is_empty()
+            };
+            (ours(binding)
+                && binding.holds(&context)
+                && matches!(combo.press, Press::Char(_) | Press::Named(_))
+                && self.exact(&[combo], &context).is_some_and(ours))
+            .then_some(combo)
+        };
+        (self.defaults..self.bindings.len())
+            .rev()
+            .find_map(runs)
+            .or_else(|| (0..self.defaults).find_map(runs))
+    }
+
+    /// The key that runs `command` without arguments in a pane where `when`,
+    /// the command's own context, holds, as [`Keymap::key_in`] finds it.
+    pub fn key_where(&self, command: &str, when: &When) -> Option<Combo> {
+        let mut held = vec!["pane.focused"];
+        names_held(when, true, &mut held);
+        self.key_in(command, &held)
+    }
+
     /// The binding of `keys` that holds in `context`, the last of them.
     fn exact(&self, keys: &[Combo], context: &Context) -> Option<&Binding> {
         self.bindings
@@ -248,6 +292,19 @@ impl Keymap {
                 && same_keys(&binding.keys[..keys.len()], keys)
                 && binding.holds(context)
         })
+    }
+}
+
+/// Adds to `names` those that `when` has hold for it to be `value`, both of
+/// an `||`.
+fn names_held<'a>(when: &'a When, value: bool, names: &mut Vec<&'a str>) {
+    match when {
+        When::Name(name) => names.extend(value.then_some(name.as_str())),
+        When::Not(when) => names_held(when, !value, names),
+        When::And(a, b) | When::Or(a, b) => {
+            names_held(a, value, names);
+            names_held(b, value, names);
+        }
     }
 }
 

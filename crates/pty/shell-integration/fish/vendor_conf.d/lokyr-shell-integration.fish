@@ -65,9 +65,11 @@ end
 
 # {{ The app's own panes alone, which a host's integration leaves out.
 # fish 4 and later mark their prompts themselves, of no token: a note of it
-# before each, which the terminal takes for the next prompt's start.
+# before each, which the terminal takes for the next prompt's start, and
+# what shell it is.
 if set -q __lokyr_token[1]; and test (string split . -- $version)[1] -ge 4
     function __lokyr_token_note --on-event fish_prompt
+        printf '\e]133;E;lokyr_token=%s;pid=%s;shell=fish\a' $__lokyr_token $fish_pid
         printf '\e]133;T;lokyr_token=%s\a' $__lokyr_token
     end
 end

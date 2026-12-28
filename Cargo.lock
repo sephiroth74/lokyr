@@ -1003,6 +1003,7 @@ version = "1.9.1"
 dependencies = [
  "base64 0.23.1",
  "lokyr-app-core",
+ "lokyr-completions",
  "lokyr-font-coretext",
  "lokyr-kernel",
  "lokyr-pkg-model",
@@ -1034,6 +1035,7 @@ dependencies = [
  "lokyr-blocks",
  "lokyr-command-header",
  "lokyr-command-palette",
+ "lokyr-completions",
  "lokyr-copy-mode",
  "lokyr-core-actions",
  "lokyr-kernel",
@@ -1051,6 +1053,7 @@ dependencies = [
  "lokyr-search-plugin",
  "lokyr-settings",
  "lokyr-splits",
+ "lokyr-suggestions",
  "lokyr-tabs",
  "lokyr-text-core",
  "lokyr-ui-core",
@@ -1085,6 +1088,13 @@ dependencies = [
 
 [[package]]
 name = "lokyr-command-palette"
+version = "1.9.1"
+dependencies = [
+ "lokyr-plugin-sdk",
+]
+
+[[package]]
+name = "lokyr-completions"
 version = "1.9.1"
 dependencies = [
  "lokyr-plugin-sdk",
@@ -1362,6 +1372,13 @@ dependencies = [
 
 [[package]]
 name = "lokyr-splits"
+version = "1.9.1"
+dependencies = [
+ "lokyr-plugin-sdk",
+]
+
+[[package]]
+name = "lokyr-suggestions"
 version = "1.9.1"
 dependencies = [
  "lokyr-plugin-sdk",

@@ -17,13 +17,13 @@ use lokyr_vt_core::page::Style;
 use lokyr_vt_core::page::{Rgb, Scrollback};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
-    self, ClipboardRequest, Colors, FoldMark, InputModes, Look, Origin, RowCells, Scroll, Selected,
-    SelectedCells, SelectionShape, SelectionUnit, Snapshot, StickyWhileRunning, Terminal,
-    WORD_SEPARATORS,
+    self, ClipboardRequest, Colors, FoldMark, InputModes, Look, Origin, PromptShell, RowCells,
+    Scroll, Selected, SelectedCells, SelectionShape, SelectionUnit, Snapshot, StickyWhileRunning,
+    Terminal, WORD_SEPARATORS,
 };
 use lokyr_vt_core::unicode::{Normalization, Tables, Widths};
 
-use lokyr_plugin_sdk::host::{ShellCommand, ViewFold, Viewport};
+use lokyr_plugin_sdk::host::{AskShell, ShellCommand, TypedLine, ViewFold, Viewport};
 
 use super::agent::{Agent, Told};
 use super::gateway::{Gateway, Promise};
@@ -124,6 +124,13 @@ pub struct Environment {
     /// The directory of the shells' integration, which the user's shell
     /// loads, if the config has it.
     pub shell_integration: Option<PathBuf>,
+    /// The file that is there while the suggestions of a plugin show in
+    /// place of the shells' own, which the shells' integration looks for.
+    pub shell_suggestions: Option<PathBuf>,
+    /// The socket that the shells tell what completes a word by, as
+    /// [`Completions::set_shells`](crate::completions::Completions::set_shells)
+    /// gives it.
+    pub shell_completions: Option<PathBuf>,
     /// What the pane shows before its program's first output, as a pane
     /// that opens again shows what it showed as the app quit; none of a
     /// new pane.
@@ -144,6 +151,8 @@ impl Default for Environment {
             directory: None,
             version: env!("CARGO_PKG_VERSION").to_owned(),
             shell_integration: None,
+            shell_suggestions: None,
+            shell_completions: None,
             restored: None,
             variables: Vec::new(),
         }
@@ -290,6 +299,20 @@ pub struct Pane {
     /// The view that a frame showed as it was last told, whose change
     /// tells `viewport-changed`.
     told_viewport: Option<Viewport>,
+    /// Whether its terminal's snapshots take the line typed at the prompt,
+    /// as the app asked last.
+    tells_line: bool,
+    /// Whether its terminal keeps the lines of the commands that start, as
+    /// the app asked last.
+    tells_entered: bool,
+    /// The line typed at the prompt as the last frame that changed it
+    /// showed it, and as `line-changed` told it.
+    line_seen: Option<terminal::TypedLine>,
+    line_told: Option<TypedLine>,
+    /// Whether the shell that shows that line suggests lines of its own.
+    line_suggested: bool,
+    /// Whether it is the pane's own, which tells what completes a word.
+    line_completed: bool,
     /// Whether its terminal pins the prompt rows of the block at the view's
     /// top, as the app asked last.
     sticky_prompts: bool,
@@ -413,6 +436,10 @@ fn pty_options(
     pty.version.clone_from(&environment.version);
     pty.shell_integration
         .clone_from(&environment.shell_integration);
+    pty.shell_suggestions
+        .clone_from(&environment.shell_suggestions);
+    pty.shell_completions
+        .clone_from(&environment.shell_completions);
     pty.env = environment
         .variables
         .iter()
@@ -610,6 +637,12 @@ impl Pane {
             progress: None,
             slices: 0,
             told_viewport: None,
+            tells_line: false,
+            tells_entered: false,
+            line_seen: None,
+            line_told: None,
+            line_suggested: false,
+            line_completed: false,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
@@ -903,6 +936,203 @@ impl Pane {
             session.lock().set_sticky_prompts(on);
             self.sticky_prompts = on;
         }
+    }
+
+    /// Has its terminal's snapshots take the line typed at the prompt, or
+    /// not, for [`Pane::line_changed`], as
+    /// [`Terminal::set_snapshots_typed_line`] does: of the terminal's lock
+    /// only as the ask changes.
+    pub fn set_tells_line(&mut self, on: bool) {
+        if self.tells_line == on {
+            return;
+        }
+        if let Some(session) = &self.session {
+            session.lock().set_snapshots_typed_line(on);
+            self.tells_line = on;
+        }
+    }
+
+    /// Has its terminal keep the line of each command that starts, or not,
+    /// for [`Pane::take_started`], as [`Terminal::set_tells_entered`] does:
+    /// of the terminal's lock only as the ask changes.
+    pub fn set_tells_entered(&mut self, on: bool) {
+        if self.tells_entered == on {
+            return;
+        }
+        if let Some(session) = &self.session {
+            session.lock().set_tells_entered(on);
+            self.tells_entered = on;
+        }
+    }
+
+    /// The commands that started since the last call, for the history of
+    /// them, while [`Pane::set_tells_entered`] asks for them: those of its
+    /// own shell, of this machine, and, while an `ssh` is in its foreground,
+    /// as [`Pane::ssh`] keeps it, the others, of its host. None of any other
+    /// marks, as a program's output may hold them.
+    pub fn take_started(&self) -> Vec<crate::history::Started> {
+        if !self.tells_entered {
+            return Vec::new();
+        }
+        let Some(session) = &self.session else {
+            return Vec::new();
+        };
+        let entered = session.lock().take_entered();
+        if entered.is_empty() {
+            return Vec::new();
+        }
+        let ssh = self.ssh_destination().map(|destination| destination.host);
+        let here = lokyr_pty::host_name();
+        entered
+            .into_iter()
+            .filter_map(|entered| {
+                let away = !entered.own;
+                if away && ssh.is_none() {
+                    return None;
+                }
+                let (host, folder) = self.told_place(entered.folder.as_deref(), &here);
+                let is_there = host.is_some() == away;
+                Some(crate::history::Started {
+                    run: crate::history::Run {
+                        pane: self.id.get(),
+                        command: entered.id,
+                    },
+                    line: entered.line,
+                    folder: folder.filter(|_| is_there),
+                    machine: away.then(|| crate::history::Machine {
+                        ssh: ssh.clone(),
+                        host,
+                    }),
+                    time: entered.started,
+                })
+            })
+            .collect()
+    }
+
+    /// The machine that `told`, a folder of OSC 7, is of, by its name, none
+    /// of this one, whose name is `here`; and its path.
+    fn told_place(
+        &self,
+        told: Option<&terminal::WorkingDirectory>,
+        here: &str,
+    ) -> (Option<String>, Option<String>) {
+        let Some(told) = told else {
+            return (None, None);
+        };
+        let host = (!self.is_here(&told.host, here)).then(|| told.host.clone());
+        (host, Some(told.path.clone()))
+    }
+
+    /// Where the shell at its prompt is, as the history of the commands
+    /// looks for them: its machine, the folder that it told, and the file of
+    /// its own history, of the pane's own shell, as it noted it. None of a
+    /// pane that shows no prompt, as [`Pane::typed_line`] tells it; one that
+    /// its shell draws again, which shows no line for a moment, is where
+    /// the last frame told it, [`Pane::shown_line`].
+    pub fn history_place(&self) -> Option<crate::history::Place> {
+        use crate::history::{Machine, Place, ShellFile, ShellKind};
+        let (line, told, note) = {
+            let terminal = self.session.as_ref()?.lock();
+            (
+                terminal.typed_line(),
+                terminal.working_directory().cloned(),
+                terminal.shell_note(),
+            )
+        };
+        let line = match line {
+            Some(line) => self.of_line(line)?,
+            None => self.line_told.clone()?,
+        };
+        let away = line.host.is_some();
+        let (host, folder) = self.told_place(told.as_ref(), &lokyr_pty::host_name());
+        let is_there = host.is_some() == away;
+        Some(Place {
+            machine: away.then(|| Machine {
+                ssh: self.ssh_destination().map(|destination| destination.host),
+                host,
+            }),
+            folder: folder.filter(|_| is_there),
+            shell: note.filter(|_| !away).and_then(|note| {
+                Some(ShellFile {
+                    kind: ShellKind::of_name(&note.shell)?,
+                    path: PathBuf::from(note.history.as_ref()?),
+                })
+            }),
+        })
+    }
+
+    /// Where the shell at its prompt edits a line, for a look at what may
+    /// complete the word at the cursor: of a shell of this machine alone,
+    /// whose line is one, and not fish's, which completes words itself; the
+    /// line and the folder as [`Pane::history_place`] takes them, and the
+    /// folder that the system tells, of its shell or of its program. The
+    /// pane's own shell tells its own completions while its prompt shows, as
+    /// its note says, unless the pane takes no keys.
+    pub fn completion_place(&self) -> Option<crate::completions::Place> {
+        let (line, told, note, cursor) = {
+            let terminal = self.session.as_ref()?.lock();
+            (
+                terminal.typed_line(),
+                terminal.working_directory().cloned(),
+                terminal.shell_note(),
+                crate::completions::Cursor {
+                    cell: terminal.cursor_cell(),
+                    columns: self.grid.columns,
+                    widths: terminal.widths(),
+                },
+            )
+        };
+        // The cursor of a prompt that its shell draws again is anywhere.
+        let cursor = line.is_some().then_some(cursor);
+        let completes = !self.read_only
+            && line
+                .as_ref()
+                .is_some_and(|line| line.shell == PromptShell::Own)
+            && note.as_ref().is_some_and(|note| note.completes);
+        let line = match line {
+            Some(line) => self.of_line(line)?,
+            None => self.line_told.clone()?,
+        };
+        if line.host.is_some() || line.below {
+            return None;
+        }
+        let shell = match &note {
+            Some(note) => Some(note.shell.clone()),
+            None => self
+                .foreground_program()
+                .filter(|program| is_shell(program)),
+        };
+        if shell.as_deref() == Some("fish") {
+            return None;
+        }
+        let (host, told) = self.told_place(told.as_ref(), &lokyr_pty::host_name());
+        Some(crate::completions::Place {
+            line: line.before,
+            told: told.filter(|_| host.is_none()).map(PathBuf::from),
+            folder: self.new_pane_directory(),
+            path: note
+                .and_then(|note| note.path.clone())
+                .or_else(|| std::env::var("PATH").ok()),
+            shell,
+            cursor,
+            completes,
+        })
+    }
+
+    /// What asks the shell of [`Pane::completion_place`] for what completes
+    /// the word at its cursor, as `asks` says: where what it told last does
+    /// not, or anew, and for what it alone tells; none of a pane of no such
+    /// shell.
+    pub fn completer(&self, asks: AskShell) -> Option<crate::completions::Shell> {
+        let session = self.session.as_ref()?;
+        let token = session.shell_token()?.to_owned();
+        let input = session.input();
+        Some(crate::completions::Shell {
+            token,
+            anew: asks != AskShell::Again,
+            alone: asks == AskShell::Alone,
+            ask: Box::new(move || input.write(crate::completions::KEY)),
+        })
     }
 
     /// Matches each line of its program's output against `triggers` from
@@ -1490,6 +1720,116 @@ impl Pane {
     /// views hears it.
     pub fn tell_viewport_again(&mut self) {
         self.told_viewport = None;
+    }
+
+    /// The line typed at the prompt as the last frame showed it, or none
+    /// once the shell edits none, if it changed since the last time that
+    /// this told it, which it notes, while [`Pane::set_tells_line`] asks
+    /// for it. The processes are looked at only as the line changes, and
+    /// only of a shell that its token does not tell for the pane's own.
+    pub fn line_changed(&mut self) -> Option<Option<TypedLine>> {
+        if self.snapshot.typed_line() == self.line_seen.as_ref() {
+            return None;
+        }
+        self.line_seen = self.snapshot.typed_line().cloned();
+        let line = self.line_seen.clone().and_then(|line| self.of_line(line));
+        if line == self.line_told {
+            return None;
+        }
+        self.line_told.clone_from(&line);
+        let note = line.as_ref().and_then(|_| self.shell_note());
+        self.line_suggested = note.as_ref().is_some_and(|note| suggests(note));
+        let own = |line: &terminal::TypedLine| line.shell == PromptShell::Own;
+        self.line_completed =
+            self.line_seen.as_ref().is_some_and(own) && note.is_some_and(|note| note.completes);
+        Some(line)
+    }
+
+    /// The line typed at the prompt as [`Pane::line_changed`] told it last,
+    /// which the last frame shows.
+    pub fn shown_line(&self) -> Option<&TypedLine> {
+        self.line_told.as_ref()
+    }
+
+    /// Whether the shell of that line suggests lines of its own, as
+    /// [`Pane::shell_suggests`] had it as the line came: of no lock of the
+    /// terminal's, for each frame.
+    pub fn shown_line_suggested(&self) -> bool {
+        self.line_told.is_some() && self.line_suggested
+    }
+
+    /// Whether the shell of that line is the pane's own, which tells what
+    /// completes a word of it, as zsh does by Lokyr's integration, as
+    /// [`Pane::completion_place`] has it: of no lock either.
+    pub fn shown_line_completed(&self) -> bool {
+        self.line_told.is_some() && self.line_completed
+    }
+
+    /// Whether the shell at the pane's prompt suggests lines of its own as
+    /// one types, as fish does, as the pane's own shell noted itself.
+    pub fn shell_suggests(&self) -> bool {
+        self.shell_note().is_some_and(|note| suggests(&note))
+    }
+
+    /// What the pane's own shell noted of itself last.
+    fn shell_note(&self) -> Option<Arc<terminal::ShellNote>> {
+        self.session
+            .as_ref()
+            .and_then(|session| session.lock().shell_note())
+    }
+
+    /// Forgets the line that [`Pane::line_changed`] told, so that the next
+    /// frame tells the one that shows, as a plugin that starts following
+    /// the lines hears it.
+    pub fn tell_line_again(&mut self) {
+        self.line_seen = None;
+        self.line_told = None;
+    }
+
+    /// The line typed at the prompt now, as [`Terminal::typed_line`] gives
+    /// it; none while the pane hides what is typed, nor of a program's
+    /// output that holds a prompt's marks.
+    pub fn typed_line(&self) -> Option<TypedLine> {
+        let line = self.session.as_ref()?.lock().typed_line()?;
+        self.of_line(line)
+    }
+
+    /// `line` of its terminal, of the machine whose shell shows it; none of
+    /// a program's output rather than a shell's, of a pane that hides what
+    /// is typed, or of one whose program ended.
+    fn of_line(&self, line: terminal::TypedLine) -> Option<TypedLine> {
+        if self.ended.is_some() || self.hides_input() {
+            return None;
+        }
+        Some(TypedLine {
+            host: self.prompt_host(line.shell)?,
+            before: line.before,
+            after: line.after,
+            below: line.below,
+        })
+    }
+
+    /// The machine whose shell shows the prompt, a shell of `shell`: this
+    /// one, `Some(None)`, of the pane's own shell; another, by its name,
+    /// while the pane's foreground reaches it, as [`Pane::remote`] tells,
+    /// or as tmux's pane told its folder there. None of a prompt that no
+    /// shell is known to show, as of a file's output that holds its marks.
+    fn prompt_host(&self, shell: PromptShell) -> Option<Option<String>> {
+        if shell == PromptShell::Own {
+            return Some(None);
+        }
+        if self.runs_elsewhere() {
+            let told = self.session.as_ref()?.lock().working_directory().cloned();
+            let away = told.filter(|told| !self.is_here(&told.host, &lokyr_pty::host_name()));
+            return match away {
+                Some(told) => Some(Some(told.host)),
+                None => self.source_terminal.is_some().then_some(None),
+            };
+        }
+        if let Some(remote) = self.remote() {
+            return remote.names().next().map(|name| Some(name.to_owned()));
+        }
+        (shell == PromptShell::Untold && self.shell_in_front()).then_some(None)
     }
 
     /// The commands that the shell marked whose rows meet the rows
@@ -2741,6 +3081,12 @@ impl Pane {
     }
 }
 
+/// Whether the shell of `note` suggests lines of its own as one types, as
+/// fish does.
+fn suggests(note: &terminal::ShellNote) -> bool {
+    note.shell == "fish"
+}
+
 /// Whether `program`, by its name, is a shell at its prompt, or tmux or
 /// screen, whose sessions go on without the pane, as a login shell's `-`
 /// leaves it: the programs that closing a pane does not ask about.
@@ -2917,6 +3263,8 @@ mod tests {
             shell_integration: Some(
                 "/Applications/Lokyr.app/Contents/Resources/shell-integration".into(),
             ),
+            shell_suggestions: Some("/state/rest".into()),
+            shell_completions: Some("/tmp/lokyr/zsh".into()),
             restored: None,
         };
         let grid = Grid {
@@ -2935,6 +3283,8 @@ mod tests {
         assert_eq!(options.version, "1.2.3-20261101");
         assert_eq!(options.env, [("EDITOR".into(), "vim".into())]);
         assert_eq!(options.shell_integration, environment.shell_integration);
+        assert_eq!(options.shell_suggestions, environment.shell_suggestions);
+        assert_eq!(options.shell_completions, environment.shell_completions);
         assert_eq!(Settings::default().term, "xterm-256color");
         assert_eq!(options.size, grid.size());
     }

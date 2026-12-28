@@ -1071,6 +1071,446 @@ fn a_pane_tells_the_jobs_behind_the_shell() {
     );
 }
 
+/// The line `before`, the cursor at its end, of the shell of `host`.
+fn line_of(before: &str, host: Option<&str>) -> lokyr_plugin_sdk::host::TypedLine {
+    lokyr_plugin_sdk::host::TypedLine {
+        before: before.to_owned(),
+        host: host.map(str::to_owned),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_typed_line_tells_the_machine_of_its_shell_and_none_of_a_program_s_output() {
+    use crate::ssh::Seen;
+    let until = |pane: &mut Pane, what: &str, done: &dyn Fn(&Pane) -> bool| {
+        let start = Instant::now();
+        while !done(pane) {
+            assert!(start.elapsed() < Duration::from_secs(10), "{what}");
+            pane.update();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let mut workspace = Workspace::new();
+    // A shell at a prompt of a line typed; then, of the same marks, a
+    // program that is no shell, whose output holds them, then a remote
+    // shell's folder, as over `ssh`; then a prompt that hides its input.
+    // The terminal echoes no Return, as under a line editor.
+    let window = workspace.open_window(pane(concat!(
+        "stty -icanon -echo; ",
+        r"printf '\033]133;A\007$ \033]133;B\007git'; read line; ",
+        "exec perl -e '$| = 1; ",
+        r#"print "\e]133;C\a\n\e]133;D\a\e]133;A\a> \e]133;B\als"; <STDIN>; "#,
+        r#"print "\e]7;file://far.example/srv\a -l"; <STDIN>; "#,
+        r#"system "stty icanon"; print " -a"; <STDIN>'"#,
+    )));
+    let id = workspace.active_pane(window).unwrap();
+    let shown = |pane: &Pane, text: &str| {
+        pane.snapshot()
+            .typed_line()
+            .is_some_and(|line| line.before == text)
+    };
+    let pane = workspace.pane_mut(id).unwrap();
+    pane.set_tells_line(true);
+    until(pane, "the shell's line", &|pane| shown(pane, "git"));
+    assert_eq!(pane.typed_line(), Some(line_of("git", None)));
+    // The program's output, of no shell that the pane knows.
+    pane.text("\n");
+    until(pane, "the program's line", &|pane| shown(pane, "ls"));
+    assert_eq!(pane.typed_line(), None);
+    // An `ssh` in front: its host's, as typed.
+    let ssh = Seen {
+        program: "/usr/bin/ssh".into(),
+        args: vec!["me@build".to_owned()],
+        directory: None,
+    };
+    workspace.set_pane_ssh(id, Some(ssh));
+    let pane = workspace.pane_mut(id).unwrap();
+    assert_eq!(pane.typed_line(), Some(line_of("ls", Some("build"))));
+    // The name that its shell told, first.
+    pane.text("\n");
+    until(pane, "the remote line", &|pane| shown(pane, "ls -l"));
+    assert_eq!(
+        pane.typed_line(),
+        Some(line_of("ls -l", Some("far.example")))
+    );
+    // None while what is typed is hidden.
+    pane.text("\n");
+    until(pane, "the hidden line", &|pane| shown(pane, "ls -l -a"));
+    assert!(pane.hides_input());
+    assert_eq!(pane.typed_line(), None);
+}
+
+#[test]
+fn the_commands_that_start_are_told_of_their_machine_and_none_of_a_program_s_marks() {
+    use crate::history::{Machine, ShellFile, ShellKind};
+    use crate::ssh::Seen;
+    // The marks of a command of `line`, whose start tells `token`, then a
+    // prompt of `ls` typed, of a shell in `folder`.
+    let command = |folder: &str, line: &str, token: &str| {
+        format!(
+            "\\033]7;file://{folder}\\007\\033]133;A{token}\\007$ \\033]133;B\\007{line}\\r\\n\
+             \\033]133;C{token}\\007\\033]133;D;0\\007\\033]133;A{token}\\007$ \\033]133;B\\007ls"
+        )
+    };
+    let own = ";lokyr_token=t";
+    let note = "\\033]133;E;lokyr_token=t;pid=1;shell=zsh;histfile_url=/home/me/.zsh\\007";
+    let script = format!(
+        "stty -icanon -echo; read line; printf '{}{note}'; read line; printf '{}'; read line; \
+         printf '{}'; read line",
+        command("/here", " make  test", own),
+        command("/here", "a file", ""),
+        command("far.example/srv", "uptime", ""),
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&script));
+    let id = workspace.active_pane(window).unwrap();
+    let pane = workspace.pane_mut(id).unwrap();
+    pane.terminal().unwrap().set_shell_token(Some("t"));
+    pane.set_tells_entered(true);
+    assert_eq!(pane.history_place(), None);
+    let commands = |pane: &Pane| {
+        pane.terminal()
+            .unwrap()
+            .commands_meeting(-1000, 1000)
+            .iter()
+            .filter(|command| command.output.is_some())
+            .count()
+    };
+    let at_ls = |pane: &Pane| {
+        let line = pane.terminal().unwrap().typed_line();
+        line.is_some_and(|line| line.before == "ls")
+    };
+    let next = |pane: &Pane| {
+        let (start, before) = (Instant::now(), commands(pane));
+        pane.text("\n");
+        while commands(pane) == before || !at_ls(pane) {
+            assert!(start.elapsed() < Duration::from_secs(10), "a command");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    next(pane);
+    let started = pane.take_started();
+    let [make] = &started[..] else {
+        panic!("one command: {started:?}");
+    };
+    assert_eq!(make.line, " make  test");
+    assert_eq!(make.run.pane, id.get());
+    assert_eq!(make.machine, None);
+    assert_eq!(make.folder.as_deref(), Some("/here"));
+    assert_eq!(pane.take_started(), []);
+    let place = pane.history_place().unwrap();
+    assert_eq!((place.machine, place.folder), (None, Some("/here".into())));
+    assert_eq!(
+        place.shell,
+        Some(ShellFile {
+            path: "/home/me/.zsh".into(),
+            kind: ShellKind::Zsh
+        })
+    );
+    // Marks of no token, as of a file's output.
+    next(pane);
+    assert_eq!(pane.take_started(), []);
+    // The same, over an `ssh`.
+    let ssh = Seen {
+        program: "/usr/bin/ssh".into(),
+        args: vec!["me@box".to_owned()],
+        directory: None,
+    };
+    workspace.set_pane_ssh(id, Some(ssh));
+    let pane = workspace.pane_mut(id).unwrap();
+    next(pane);
+    let started = pane.take_started();
+    let [uptime] = &started[..] else {
+        panic!("one command: {started:?}");
+    };
+    let away = Machine {
+        ssh: Some("box".to_owned()),
+        host: Some("far.example".to_owned()),
+    };
+    assert_eq!(uptime.line, "uptime");
+    assert_eq!(uptime.machine.as_ref(), Some(&away));
+    assert_eq!(uptime.folder.as_deref(), Some("/srv"));
+    let place = pane.history_place().unwrap();
+    assert_eq!(place.machine, Some(away));
+    assert_eq!(place.folder.as_deref(), Some("/srv"));
+    assert_eq!(place.shell, None);
+    // Unasked, the pane keeps none.
+    pane.set_tells_entered(false);
+    assert_eq!(pane.take_started(), []);
+}
+
+#[test]
+fn a_word_is_completed_where_a_shell_of_this_machine_edits_its_line_but_fish_s() {
+    use crate::ssh::Seen;
+    let folder = std::env::temp_dir().canonicalize().unwrap();
+    // A prompt of each shell that notes itself, then one of a list under it.
+    let prompt = |shell: &str, after: &str| {
+        format!(
+            "printf '\\r\\n\\033]133;E;lokyr_token=t;pid=1;shell={shell};path_url=/{shell}/bin\\007\
+             \\033]133;A;lokyr_token=t\\007$ \\033]133;B\\007ls {shell}{after}'; read line; "
+        )
+    };
+    let script = format!(
+        "cd '{}'; stty -icanon -echo; read line; printf '\\033]7;file:///told\\007'; {}{}{}",
+        folder.display(),
+        prompt("zsh", ""),
+        prompt("fish", ""),
+        prompt("bash", "\\0337\\r\\nbashrc\\0338"),
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&script));
+    let id = workspace.active_pane(window).unwrap();
+    let pane = workspace.pane_mut(id).unwrap();
+    pane.terminal().unwrap().set_shell_token(Some("t"));
+    assert_eq!(pane.completion_place(), None);
+    let next = |pane: &Pane, before: &str| {
+        let start = Instant::now();
+        pane.text("\n");
+        while pane.typed_line().is_none_or(|line| line.before != before) {
+            assert!(start.elapsed() < Duration::from_secs(10), "{before}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    next(pane, "ls zsh");
+    let place = pane.completion_place().unwrap();
+    let (column, row) = pane.terminal().unwrap().cursor_cell();
+    assert_eq!(column, 8);
+    assert_eq!(
+        place,
+        crate::completions::Place {
+            line: "ls zsh".to_owned(),
+            told: Some("/told".into()),
+            folder: Some(folder),
+            path: Some("/zsh/bin".to_owned()),
+            shell: Some("zsh".to_owned()),
+            cursor: Some(crate::completions::Cursor {
+                cell: (column, row),
+                columns: grid().columns,
+                widths: pane.terminal().unwrap().widths(),
+            }),
+            completes: false,
+        }
+    );
+    next(pane, "ls fish");
+    assert_eq!(pane.completion_place(), None);
+    next(pane, "ls bash");
+    let start = Instant::now();
+    while !pane.typed_line().unwrap().below {
+        assert!(start.elapsed() < Duration::from_secs(10), "a list");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(pane.completion_place(), None);
+    // Nor of a shell on another machine, whose prompt tells no token.
+    let window = workspace.open_window(self::pane(
+        "stty -icanon -echo; printf '\\033]133;A\\007$ \\033]133;B\\007ls'; read line",
+    ));
+    let away = workspace.active_pane(window).unwrap();
+    let start = Instant::now();
+    let typed = |workspace: &Workspace| {
+        let line = workspace.pane(away).unwrap().typed_line();
+        line.is_some_and(|line| line.before == "ls")
+    };
+    while !typed(&workspace) {
+        assert!(start.elapsed() < Duration::from_secs(10), "a prompt");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let place = |workspace: &Workspace| workspace.pane(away).unwrap().completion_place();
+    assert_eq!(place(&workspace).unwrap().line, "ls");
+    let ssh = Seen {
+        program: "/usr/bin/ssh".into(),
+        args: vec!["me@box".to_owned()],
+        directory: None,
+    };
+    workspace.set_pane_ssh(away, Some(ssh));
+    assert_eq!(place(&workspace), None);
+}
+
+#[test]
+fn a_typed_line_of_a_source_s_pane_is_its_terminal_s_machine_s() {
+    let (mut pane, source) = Pane::of_source(
+        PaneId::new(),
+        &Environment::default(),
+        &Settings::default(),
+        grid(),
+        &Colors::default(),
+        &Texts::new("en", &crate::l10n::KERNEL),
+        std::io::sink(),
+        |_| {},
+        || {},
+    );
+    let source = source.expect("the source");
+    let until = |pane: &mut Pane, text: &str| {
+        let start = Instant::now();
+        while pane
+            .snapshot()
+            .typed_line()
+            .is_none_or(|line| line.before != text)
+        {
+            assert!(start.elapsed() < Duration::from_secs(10), "{text}");
+            pane.update();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    pane.set_tells_line(true);
+    assert!(source.push(b"\x1b]133;A\x07$ \x1b]133;B\x07ls"));
+    until(&mut pane, "ls");
+    // A machine that nothing told: none. Of a terminal of this one, this
+    // one's.
+    assert_eq!(pane.typed_line(), None);
+    pane.set_source_terminal(Some("/dev/null".into()));
+    assert_eq!(pane.typed_line(), Some(line_of("ls", None)));
+    // Of a folder that its shell told there, that machine's.
+    assert!(source.push(b"\x1b]7;file://far.example/srv\x07 -l"));
+    until(&mut pane, "ls -l");
+    assert_eq!(
+        pane.typed_line(),
+        Some(line_of("ls -l", Some("far.example")))
+    );
+}
+
+#[test]
+fn a_prompt_that_its_shell_draws_again_is_where_the_last_frame_told_it() {
+    let mut pane = pane(concat!(
+        "stty -icanon -echo; ",
+        r"printf '\033]133;A\007$ \033]133;B\007git'; read line; ",
+        r"printf '\r\033[J\033]133;A\007$ '; read line",
+    ));
+    let until = |pane: &Pane, line: Option<lokyr_plugin_sdk::host::TypedLine>| {
+        let start = Instant::now();
+        while pane.typed_line() != line {
+            assert!(start.elapsed() < Duration::from_secs(10), "{line:?}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    until(&pane, Some(line_of("git", None)));
+    let here = |pane: &Pane| pane.history_place().map(|place| place.machine);
+    assert_eq!(here(&pane), Some(None));
+    pane.set_tells_line(true);
+    pane.update();
+    assert_eq!(pane.line_changed(), Some(Some(line_of("git", None))));
+    // Drawn again up to its input, the last frame's holds, until the next.
+    pane.text("\n");
+    until(&pane, None);
+    assert_eq!(here(&pane), Some(None));
+    pane.update();
+    assert_eq!(pane.line_changed(), Some(None));
+    assert_eq!(here(&pane), None);
+}
+
+#[test]
+fn the_line_of_the_pane_s_own_shell_that_tells_completions_is_told_apart_from_any_other() {
+    use crate::ssh::Seen;
+    // A shell that notes itself as `note` tells, at a prompt of the text
+    // `line`; then prompts of no note nor token, as a host's shell marks
+    // its own.
+    let own = |note: &str, line: &str| {
+        format!(
+            "printf '\\r\\n\\033]133;E;lokyr_token=t;pid=1;{note}\\007\\033]133;A;lokyr_token=t\\007$ \
+             \\033]133;B\\007{line}'; read line; "
+        )
+    };
+    let script = format!(
+        "stty -icanon -echo; read line; {}{}{}printf '\\033]133;C;lokyr_token=t\\007\\r\\n\\033]133;A\\007> \
+         \\033]133;B\\007far'; read line",
+        own("shell=bash", "one"),
+        own("shell=zsh", "two"),
+        own("shell=zsh;completes=1", "three"),
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&script));
+    let id = workspace.active_pane(window).unwrap();
+    let pane = workspace.pane_mut(id).unwrap();
+    pane.terminal().unwrap().set_shell_token(Some("t"));
+    pane.set_tells_line(true);
+    assert!(!pane.shown_line_completed());
+    // The next line, as a frame tells it.
+    let next = |pane: &mut Pane, text: &str| {
+        pane.text("\n");
+        let start = Instant::now();
+        loop {
+            pane.update();
+            pane.line_changed();
+            if pane.shown_line().is_some_and(|line| line.before == text) {
+                return pane.shown_line_completed();
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "{text}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    assert!(!next(pane, "one"));
+    assert!(!next(pane, "two"));
+    assert!(next(pane, "three"));
+    // The host's, of the same note of the pane's own shell.
+    let ssh = Seen {
+        program: "/usr/bin/ssh".into(),
+        args: vec!["me@box".to_owned()],
+        directory: None,
+    };
+    workspace.set_pane_ssh(id, Some(ssh));
+    let pane = workspace.pane_mut(id).unwrap();
+    assert!(!next(pane, "far"));
+    assert_eq!(pane.shown_line(), Some(&line_of("far", Some("box"))));
+    let note = pane.terminal().unwrap().shell_note();
+    assert!(note.is_some_and(|note| note.completes));
+}
+
+#[test]
+fn a_frame_tells_the_typed_line_once_as_it_changes_while_it_is_asked() {
+    let mut pane = pane(concat!(
+        "stty -icanon -echo; ",
+        r"printf '\033]133;A\007$ \033]133;B\007git'; read line; printf ' st'; read line; ",
+        r"printf '\033]133;C\007\r\ndone'; read line",
+    ));
+    // Frames until one tells a line, or ten seconds.
+    let told = |pane: &mut Pane| {
+        let start = Instant::now();
+        loop {
+            pane.update();
+            if let Some(line) = pane.line_changed() {
+                return line;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "a line");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let git = || {
+        let start = Instant::now();
+        move |pane: &Pane| {
+            assert!(start.elapsed() < Duration::from_secs(10), "the prompt");
+            pane.typed_line() == Some(line_of("git", None))
+        }
+    };
+    // Unasked, the frames tell none, whatever the shell edits.
+    let shows = git();
+    while !shows(&pane) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    pane.update();
+    assert_eq!(pane.line_changed(), None);
+    assert_eq!(pane.snapshot().typed_line(), None);
+    // Asked, the next frame tells the line that shows, once.
+    pane.set_tells_line(true);
+    pane.update();
+    assert_eq!(pane.line_changed(), Some(Some(line_of("git", None))));
+    pane.update();
+    assert_eq!(pane.line_changed(), None);
+    // Told again to one that starts to listen.
+    pane.tell_line_again();
+    pane.update();
+    assert_eq!(pane.line_changed(), Some(Some(line_of("git", None))));
+    // As it changes, and gone as the command runs.
+    pane.text("\n");
+    while told(&mut pane) != Some(line_of("git st", None)) {}
+    pane.text("\n");
+    while told(&mut pane).is_some() {}
+    // Asked no more, none.
+    pane.set_tells_line(false);
+    pane.tell_line_again();
+    pane.update();
+    assert_eq!(pane.line_changed(), None);
+}
+
 #[test]
 fn the_edited_command_line_is_a_shell_s_in_front_alone() {
     use lokyr_plugin_sdk::host::{PaneId, check_run_line};

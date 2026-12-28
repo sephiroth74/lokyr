@@ -78,6 +78,8 @@ Workspace
 | Plugin executor | Calls into third-party plugins, with a deadline per call; its watchdog runs only while a plugin executes | Sit on the output path |
 | Plugin workers, one per native plugin that asks for one (F3) | Every call of that plugin, its renders too, by messages, as the executor's | Hold a lock of the kernel's, or a pane's: a read of much text runs on a host worker |
 | Workers | Search, reflow of very large scrollbacks | Hold the grid lock for long |
+| The commands' history and the completions, one each, from a plugin's first ask of it · not released yet | Finding the commands run before; reading the folders of the word that is typed, within 200 ms and 10 000 entries, never one of a volume that may not answer; waiting for what a pane's zsh was asked for, 5.5 seconds at most | Hold a lock of the kernel's, or a pane's; sleep between asks but on their channel |
+| Shells' completions, one, from the first ask of a pane's zsh · not released yet | Reading what a copy of a pane's zsh tells of the word at its cursor, from a socket of the app's, within 2 seconds and 8 MiB each | Hold a lock of the kernel's, or a pane's; wake at rest: it sleeps on the socket |
 
 **From program output to the screen**
 1. The reader thread reads the PTY into a batch of at most 64 KiB, while the I/O thread parses the one before it, so that the program never waits for the parse. A macOS terminal queues about 1 KiB of output, which a program that writes more fills again within microseconds of each read: a reader that parsed between its reads kept the program waiting through each parse, and waited itself through each refill, a KiB for two wakeups. Once a batch holds a full queue, the reader bridges the refills, with up to 16 reads that do not wait, then waits of 1 ms while the I/O thread has a batch to parse, for about 3 ms in all, so that a batch holds many refills; less than a full queue, as a shell's echo, goes to the I/O thread at once, and so does what the reader holds as soon as the I/O thread runs out of batches. Past four batches, the reader stops, and the terminal's queue holds the program back.
@@ -142,7 +144,7 @@ lokyr/
 │   └── app/               the `lokyr` binary: `main`, the backends for the target, their wiring + distribution
 ├── plugins/               first-party: depend ONLY on plugin-sdk
 │   ├── core-actions/ links/ tabs/ splits/ search/ quick-terminal/
-│   ├── keymap-macos/ command-palette/ progress/ command-header/ blocks/ copy-mode/
+│   ├── keymap-macos/ command-palette/ progress/ command-header/ blocks/ copy-mode/ suggestions/
 │   ├── plugin-manager/ (F4) automation/ (F5b) keymap-linux/ (F7)
 │   └── (F5) blocks/ tmux-cc/ triggers/ images/ …
 ├── dist/                  default.toml, minimal.toml
@@ -233,7 +235,7 @@ Versions and maturity must be rechecked when coding starts.
 | Config (`config.toml`, `plugins.toml`, `plugins.lock`, `permissions.toml`, `themes/`) | `~/.config/lokyr/` (or `$XDG_CONFIG_HOME/lokyr/` if set) | `$XDG_CONFIG_HOME/lokyr/` |
 | Installed packages | `~/Library/Application Support/lokyr/store/` | `$XDG_DATA_HOME/lokyr/store/` |
 | Caches (fonts, compiled plugins) | `~/Library/Caches/lokyr/` | `$XDG_CACHE_HOME/lokyr/` |
-| State (the last window's directory, the windows kept as Lokyr quits; later, search history) | `~/Library/Application Support/lokyr/state/` | `$XDG_STATE_HOME/lokyr/` |
+| State (the last window's directory, the windows kept as Lokyr quits, the commands that the shells ran · not released yet; later, search history) | `~/Library/Application Support/lokyr/state/` | `$XDG_STATE_HOME/lokyr/` |
 | IPC socket | `$TMPDIR/lokyr-<uid>/` | `$XDG_RUNTIME_DIR/lokyr/` |
 
 On macOS too the config lives in `~/.config`, so it can be versioned with dotfiles, as Ghostty, Alacritty and kitty do.

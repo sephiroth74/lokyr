@@ -62,6 +62,10 @@ pub(crate) enum NativeMenu {
     /// The menu of files dropped on a pane of a tailnet host's shell, whose
     /// choice pastes their paths or sends them there.
     Drop(crate::app::taildrop::DropChoice),
+    /// The menu of the line suggested at the prompt, `line`, by the plugin
+    /// of the namespace `plugin`, which its choice takes, forgets or turns
+    /// off.
+    Suggestion { line: String, plugin: String },
 }
 
 /// A drag of the edge of a window's tab bar's column: the bar's plugin,
@@ -304,6 +308,10 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) cursor_steady: Option<CursorSteady>,
     /// The trail that its cursor left last.
     pub(crate) trail: crate::app::trail::Shown,
+    /// The line suggested at its prompt, as the last frame drew it, and
+    /// what the user typed that the prompt does not show yet.
+    pub(crate) suggestion: Option<crate::app::suggestions::Shown>,
+    pub(crate) ahead: Option<crate::app::suggestions::Ahead>,
     /// The title of the man page that it shows, as `man ls`, when it shows
     /// one: it takes the man page's colors, and keeps the page once `man`
     /// has ended.
@@ -579,6 +587,8 @@ impl<B: Backend> Window<B> {
             bar_due: None,
             cursor_steady: None,
             trail: None,
+            suggestion: None,
+            ahead: None,
             page: None,
             place: (String::new(), String::new()),
             remote: false,

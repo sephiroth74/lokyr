@@ -3,6 +3,7 @@
 //! read without waiting for any of them, so that a look at whether a path
 //! is there can leave such a volume alone rather than hold its thread.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// A mount: where it is, and whether its file system may not answer.
@@ -56,7 +57,58 @@ impl Volumes {
     pub fn may_wait(&self, path: &Path) -> bool {
         may_wait_in(path, &self.mounts)
     }
+
+    /// These mounts and one at `at` whose file system may not answer, as a
+    /// test tells one that is not there.
+    #[must_use]
+    pub fn and_waiting(mut self, at: PathBuf) -> Self {
+        self.mounts.push((at, true));
+        self
+    }
+
+    /// The path that `path`, absolute, is once each of its links is
+    /// followed, of no look at a volume whose file system may not answer:
+    /// none of one that is on such a volume, or that a link leads there.
+    /// Whether anything is at the path stays to be seen.
+    pub fn reached(&self, path: &Path) -> Option<PathBuf> {
+        if !path.is_absolute() {
+            return None;
+        }
+        // The parts to go through, the next one last.
+        let parts = |path: &Path| -> Vec<OsString> {
+            let parts = path.components().rev();
+            parts.map(|part| part.as_os_str().to_owned()).collect()
+        };
+        let mut rest = parts(path);
+        let mut reached = PathBuf::new();
+        let mut links = 0;
+        while let Some(part) = rest.pop() {
+            if part == "." {
+                continue;
+            }
+            if part == ".." {
+                reached.pop();
+                continue;
+            }
+            reached.push(part);
+            if self.may_wait(&reached) {
+                return None;
+            }
+            if let Ok(target) = std::fs::read_link(&reached) {
+                links += 1;
+                if links > MOST_LINKS {
+                    return None;
+                }
+                reached.pop();
+                rest.extend(parts(&target));
+            }
+        }
+        Some(reached)
+    }
 }
+
+/// The most links that a path is followed through.
+const MOST_LINKS: usize = 32;
 
 /// Whether `path` is on a mount of `mounts` that may not answer: the
 /// deepest that holds it.
@@ -185,6 +237,31 @@ mod tests {
         // A mount's name as a part's prefix alone holds nothing.
         assert!(!waits("/Volumes/shared/notes.txt"));
         assert!(!may_wait_in(Path::new("/x"), &[]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_is_reached_through_its_links_and_none_of_a_volume_that_waits() {
+        use std::os::unix::fs::symlink;
+        let root = std::env::temp_dir().join(format!("lokyr-reached-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("src/deep")).unwrap();
+        let root = root.canonicalize().unwrap();
+        symlink("src/deep", root.join("near")).unwrap();
+        symlink(root.join("share/x"), root.join("far")).unwrap();
+        symlink("round", root.join("round")).unwrap();
+        let volumes = Volumes::now().and_waiting(root.join("share"));
+        let reached = |path: &str| volumes.reached(&root.join(path));
+        assert_eq!(reached("src/./deep/"), Some(root.join("src/deep")));
+        // `..` is of the folder that a link leads to, as the system has it.
+        assert_eq!(reached("near/.."), Some(root.join("src")));
+        assert_eq!(reached("near/notes"), Some(root.join("src/deep/notes")));
+        assert_eq!(reached("missing"), Some(root.join("missing")));
+        for none in ["share", "share/x", "far", "far/y", "round"] {
+            assert_eq!(reached(none), None, "{none}");
+        }
+        assert_eq!(volumes.reached(Path::new("src")), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

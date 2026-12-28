@@ -22,6 +22,7 @@ export type Error = string
 export type Cx = {
     register_command: (command: Command) -> (true?, string?, number?),
     bind: (binding: Binding) -> (true?, string?, number?),
+    unbind: (text: string) -> (true?, string?, number?),
     subscribe: (names: { string }) -> (true?, string?, number?),
     emit: (name: string, schema: string, value: Data) -> (true?, string?, number?),
     commands: () -> ({ CommandInfo }?, string?, number?),
@@ -119,6 +120,12 @@ export type Cx = {
     send_mouse: (pane: PaneId, input: MouseInput) -> (true?, string?, number?),
     press_key: (pane: PaneId, keys: string) -> (true?, string?, number?),
     edited_line: (pane: PaneId) -> (string?, string?, number?),
+    typed_line: (pane: PaneId) -> (TypedLine?, string?, number?),
+    past_commands: (pane: PaneId, start: string, limit: number) -> (number?, string?, number?),
+    completions: (pane: PaneId, limit: number, shell: AskShell?) -> (number?, string?, number?),
+    complete_line: (pane: PaneId, line: string, erase: number, insert: string) -> (true?, string?, number?),
+    suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (true?, string?, number?),
+    replace_shell_suggestions: (on: boolean) -> (true?, string?, number?),
     run_line: (pane: PaneId, line: string) -> (true?, string?, number?),
     scroll: (pane: PaneId, scroll: Scroll) -> (true?, string?, number?),
     font_size: () -> (number?, string?, number?),
@@ -231,6 +238,9 @@ export type Event =
     | { kind: "keys-changed" }
     | { kind: "window-focus", window: WindowId, focused: boolean }
     | { kind: "viewport-changed", pane: PaneId, viewport: Viewport }
+    | { kind: "line-changed", pane: PaneId, line: TypedLine? }
+    | { kind: "past-commands", id: number, pane: PaneId, commands: { PastCommand } }
+    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, start: number, cell: { number }?, completions: { Completion }, complete: boolean, pending: boolean? }
     | { kind: "command-started", pane: PaneId, command: number }
     | { kind: "command-ended", pane: PaneId, command: number, status: number? }
     | { kind: "tab-bar-resized", width: number }
@@ -325,6 +335,7 @@ export type Node = {
     items: { ListItem }?,
     row_height: number?,
     menu: boolean?,
+    unselected: boolean?,
     progress: Progress?,
     tabs: { Tab }?,
     distribution: Distribution?,
@@ -399,6 +410,24 @@ export type TestHost = {
     -- first, as the reads of the commands tell them, their rows the
     -- screen's from 0, as `set_screen` gives them.
     set_commands: (commands: { ShellCommand }) -> (),
+    -- Gives the pane the line `line` typed at its prompt, as a read of it
+    -- gives it, or none, and tells it as `line-changed`.
+    set_typed_line: (line: TypedLine?) -> (),
+    -- Gives the history of the pane's shell the commands `commands`, in the
+    -- order that `past_commands` gives those that match, each of its line
+    -- as a whole.
+    set_past_commands: (commands: { PastCommand }) -> (),
+    -- Gives the word before the cursor of the line that `set_typed_line`
+    -- gives the completions `completions`, as `completions` gives them.
+    set_completions: (completions: { Completion }) -> (),
+    -- Gives that word the completions `completions` of the pane's own
+    -- shell, which an ask that asks the shell too gives in place of those
+    -- of `set_completions`; none of a shell that tells none.
+    set_shell_completions: (completions: { Completion }) -> (),
+    -- The line that the plugin suggests at the pane's prompt, if it
+    -- suggested one: none once the line that `set_typed_line` gives ended
+    -- or was emptied.
+    suggestion: () -> Suggestion?,
     -- The PNG on the clipboard, if the plugin put one there.
     clipboard_image: () -> string?,
     -- The saves whose panels show, in the order of their ids.
@@ -507,6 +536,12 @@ export type AppliesWhen = {
     key: string,
     values: { Data },
 }
+
+export type AskShell =
+    | "never"
+    | "now"
+    | "again"
+    | "alone"
 
 export type AutomationAnswer =
     | "done"
@@ -672,6 +707,22 @@ export type CommandInfo = {
     when: string?,
     enabled: boolean?,
 }
+
+export type Completion = {
+    kind: CompletionKind,
+    name: string,
+    erase: number?,
+    insert: string,
+    goes_on: boolean?,
+    description: string?,
+}
+
+export type CompletionKind =
+    | "command"
+    | "folder"
+    | "file"
+    | "option"
+    | "argument"
 
 export type ConfigProblem = {
     message: string,
@@ -1020,6 +1071,12 @@ export type ParamKind =
     | "number"
     | "boolean"
 
+export type PastCommand = {
+    line: string,
+    here: boolean?,
+    time: number?,
+}
+
 export type PluginInfo = {
     name: string,
     namespace: string,
@@ -1267,6 +1324,11 @@ export type StyleRun = {
     style: TextStyle,
 }
 
+export type Suggestion = {
+    line: string,
+    key_cap: boolean?,
+}
+
 export type Tab = {
     label: string?,
     icon: string?,
@@ -1418,6 +1480,13 @@ export type TokenOrigin =
 export type Transition = {
     duration: number?,
     easing: Easing?,
+}
+
+export type TypedLine = {
+    before: string,
+    after: string,
+    below: boolean,
+    host: string?,
 }
 
 export type Underline =

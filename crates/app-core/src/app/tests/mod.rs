@@ -26,6 +26,7 @@ mod automation;
 mod awake;
 mod broadcast;
 mod chrome;
+mod completions;
 mod configs;
 mod consent;
 mod copy;
@@ -36,6 +37,7 @@ mod folders;
 mod frame;
 mod gateway;
 mod held;
+mod history;
 mod images;
 mod input;
 mod installed;
@@ -68,6 +70,7 @@ mod sessions;
 mod settings_tab;
 mod source;
 mod ssh;
+mod suggestions;
 mod surfaces;
 #[cfg(feature = "plugin-tabs")]
 mod tabs;
@@ -565,7 +568,7 @@ fn the_app_s_catalogs_match_their_source() {
         .iter()
         .map(|registration| (registration.make)())
         .collect();
-    assert_eq!(builtins.len(), 16);
+    assert_eq!(builtins.len(), 18);
     for plugin in &builtins {
         let catalogs = plugin.catalogs();
         // A plugin of no commands, as the keymap's, has no titles.
@@ -1999,8 +2002,13 @@ fn a_command_that_its_shell_marks_is_found_as_its_program_starts_late() {
     run_until(&mut fake, &mut app, |_, app| {
         app.windows[&window].place.1 == "cat"
     });
-    // Its looks end as its program shows.
-    assert!(app.command_looks.is_empty());
+    // Its looks end at the first that finds its program, which a look at
+    // the title may have found before it.
+    let step = |app: &App| app.command_looks.values().next().map(|&(_, step)| step);
+    if let Some(found) = step(&app) {
+        run_until(&mut fake, &mut app, |_, app| step(app) != Some(found));
+        assert_eq!(step(&app), None, "a look more once the program shows");
+    }
 }
 
 #[test]
@@ -2390,6 +2398,15 @@ fn unpadded() -> Config {
     config.window.gutter = false;
     config.window.columns = 200.try_into().unwrap();
     config.window.rows = 62.try_into().unwrap();
+    config
+}
+
+/// [`unpadded`], of the command line's suggestions and completions off,
+/// whose plugins follow the line typed and the commands run.
+fn without_suggestions() -> Config {
+    let text = "[plugins]\nsuggestions.enabled = false\ncompletions.enabled = false\n";
+    let mut config = Config::parse(text, std::path::Path::new("config.toml")).unwrap();
+    config.window = unpadded().window;
     config
 }
 

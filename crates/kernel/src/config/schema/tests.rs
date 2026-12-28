@@ -15,7 +15,7 @@ use super::{Ordered, SCHEMA};
 const OWN: [&str; 4] = ["config_version", "keys", "triggers", "plugins"];
 
 /// The plugins' schemas, of their sections in the guide's example.
-const PLUGINS: [(&str, &str); 8] = [
+const PLUGINS: [(&str, &str); 10] = [
     (
         "tabs",
         include_str!("../../../../../plugins/tabs/tabs.schema.json"),
@@ -47,6 +47,14 @@ const PLUGINS: [(&str, &str); 8] = [
     (
         "links",
         include_str!("../../../../../plugins/links/links.schema.json"),
+    ),
+    (
+        "suggestions",
+        include_str!("../../../../../plugins/suggestions/suggestions.schema.json"),
+    ),
+    (
+        "completions",
+        include_str!("../../../../../plugins/completions/completions.schema.json"),
     ),
 ];
 

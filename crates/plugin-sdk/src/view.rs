@@ -52,7 +52,7 @@ pub fn dismantle(node: Node) {
 /// sets, as `rust`, `python`, `git`, `docker`, `vim` or `claude`, and two that the host draws as
 /// macOS 27's search field draws them, `magnifying-glass` and
 /// `clear-circle`, its button's cross knocked out of a disc.
-pub const ICONS: [&str; 126] = [
+pub const ICONS: [&str; 128] = [
     "add",
     "android",
     "apple",
@@ -96,6 +96,7 @@ pub const ICONS: [&str; 126] = [
     "error",
     "extensions",
     "eye-closed",
+    "file",
     "filter",
     "flutter",
     "folder",
@@ -165,6 +166,7 @@ pub const ICONS: [&str; 126] = [
     "sqlite",
     "swift",
     "symbol-color",
+    "symbol-constant",
     "terminal",
     "terraform",
     "text-size",
@@ -555,6 +557,12 @@ pub struct List {
     /// too, as a menu's item is, where another list's takes a double click.
     #[serde(default)]
     pub menu: bool,
+    /// Whether no item is selected as it shows, a menu's first one neither:
+    /// each render that says so lets the selection go, as of a list that
+    /// waits for the first arrow, until the plugin selects an item of a
+    /// render that does not.
+    #[serde(default)]
+    pub unselected: bool,
 }
 
 /// A list's item: the texts that its row's template shows, by their
@@ -2142,6 +2150,7 @@ impl Node {
             items,
             row_height: None,
             menu: false,
+            unselected: false,
         }))
     }
 

@@ -29,11 +29,11 @@ A capability lets a plugin reach what belongs to the person who runs Lokyr. The 
 | `global-hotkey` | System-wide shortcuts, bindings of `global:` keys, the double taps of modifiers from any app, and quick windows, which slide in over every app's | Medium |
 | `env-read:<name>` | Reading the listed variables of the app's environment and of the panes' programs', with `*` as `AWS_*` | High: they often hold secrets, as `GITHUB_TOKEN` |
 | `input-read` | Seeing the keys typed before they reach the program | Very high: a keylogger's power |
-| `history-read` | Reading the commands that the shell ran and their output, which shell integration marks, and hearing their starts and ends of their exit statuses | High: a password typed by mistake ends up there |
+| `history-read` | Reading the commands that the shell ran and their output, which shell integration marks, and hearing their starts and ends of their exit statuses; finding the commands run before, of [the history that Lokyr keeps](../shell-integration.md#your-command-history) and of your shell's own · not released yet | High: a password typed by mistake ends up there |
 | `process-read` | Seeing the panes' processes: their command lines and working directories, a folder's git branch, the programs that run and the agents' states, and the folders where the shells worked last; hearing as a command starts and ends, of no exit status · Since 1.4; a pane's title of its parts, its program's name, its own title and its folder · Since 1.7; a remote pane's host and folder, as its shell there tells them, and the host that its `ssh` connects to · Since 1.8 | Medium: command lines can hold passwords |
 | `workspace-write` | Opening, closing and moving windows, tabs and panes, the keyboard's focus between them, a split's ratio, the zoom, pinned tabs, groups of tabs, sessions made and switched, and the app's quit; the typed input broadcast to a tab or a window, and popups that run a command, both with `pty-write` · Since 1.5; a new pane's environment variables, with `pty-write` · Since 1.6; the keyboard's moves wait for the user's pause while the user types or the input hides · Since 1.7.1 | High: it can end every program, start shells, or move the keys typed to another pane |
 | `pane-view` | The panes' scroll and selection, the screen and the scrollback cleared, the font's size, the tabs' titles and colors, the tab bar's place, the inactive panes' fade and the focus that follows the mouse; the panes' look, as cards or plain, and the programs' icons of their headers · Since 1.7 | Medium: a cleared scrollback is lost text |
-| `decorate` | Drawing over a pane: decorations, the gutter's marks, a search's matches and a held cursor | Medium: a drawing over the text can show what the terminal does not hold |
+| `decorate` | Drawing over a pane: decorations, the gutter's marks, a search's matches and a held cursor, and the line suggested at its prompt · not released yet | Medium: a drawing over the text can show what the terminal does not hold |
 | `pointer-read` | The `pointer` event: the cell under the pointer over the panes, and the modifiers held | Low |
 | `keep-awake` | Keeping the system, or the system and the display, from idle sleep | High: a display kept awake keeps the screen from locking |
 | `tailnet-read` | The hosts of your Tailscale network, as Tailscale's command line tells them, which Lokyr runs on ask alone · Since 1.8 | Medium: the machines of the network and their addresses |
@@ -79,6 +79,8 @@ A plugin subscribes to the events that it hears; those that a capability guards 
 | `layout-changed` | A tab's splits change | — |
 | `viewport-changed` | A pane's view scrolls or resizes, once a frame | — |
 | `command-started`, `command-ended` | A command of the shell starts or ends, of shell integration's marks | `history-read`, or `process-read` of no exit status · Since 1.4 |
+| `past-commands` | The commands run before that the plugin asked for with `past_commands`; Lokyr keeps the commands only while a plugin subscribes to it · not released yet | `history-read` |
+| `completions` | What completes the word at the prompt's cursor, as the plugin asked with `completions` · not released yet | `terminal-read` and `process-read` |
 | `pointer` | The pointer moves over a pane's cells | `pointer-read` |
 | `keys-changed` | The keymap changes | — |
 | `config-changed` | The plugin's section of the config changes | — |

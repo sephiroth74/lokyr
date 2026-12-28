@@ -8,6 +8,12 @@ card-more = Altro
 card-never = Non mostrare più
 
 tip-palette = Premi { $keys } per la palette dei comandi, che esegue qualsiasi comando o voce di menu dal suo nome, come Dividi a destra.
+tip-suggestions = Mentre scrivi un comando, dopo il cursore compare il resto di uno che hai già eseguito, prima quelli di questa cartella: premi il tasto indicato alla fine per accettarlo, o fai clic su quel tasto per dimenticare il comando o disattivare i suggerimenti.
+tip-zsh-autosuggestions = Se usi zsh-autosuggestions, imposta [plugins.suggestions] replace-zsh-autosuggestions = true nella configurazione per vedere al suo posto i suggerimenti di Lokyr, senza toccare i tuoi file di zsh.
+tip-completions = Al prompt, premi { $keys } per vedere che cosa completa la parola che scrivi: file, cartelle, comandi, in zsh anche le opzioni di un comando, e i comandi già eseguiti. Le frecce si spostano, Invio inserisce e Tab prosegue dentro una cartella.
+tip-completions-as-you-type = Imposta [plugins.completions] as-you-type = "parameters" nella configurazione, e i completamenti compaiono da soli mentre scrivi un file o una cartella dopo un comando.
+tip-zsh-tab = Imposta [plugins.completions] replace-zsh-tab = true nella configurazione, e Tab al prompt di zsh apre il popup di Lokyr, al posto dell'elenco di zsh o del menu di fzf-tab.
+tip-command-history = Scrivi uno spazio prima di un comando, come uno che contiene una password, e Lokyr non lo conserva né lo suggerisce mai; Cancella cronologia dei comandi… nella palette dei comandi li dimentica tutti.
 tip-search = Premi { $keys } per cercare un testo nel pannello, anche nello scrollback.
 tip-find-all = Premi { $keys } per cercare in tutte le schede insieme, e andare al risultato che scegli.
 tip-search-filter = Nella barra di ricerca, il filtro mostra solo le righe trovate, anche quelle del nuovo output mentre arriva.

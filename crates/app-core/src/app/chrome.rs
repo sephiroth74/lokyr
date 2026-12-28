@@ -300,7 +300,8 @@ impl<B: Backend> App<B> {
                     | NativeMenu::Overflow(_)
                     | NativeMenu::Field(..)
                     | NativeMenu::PopUp(..)
-                    | NativeMenu::Drop(_) => None,
+                    | NativeMenu::Drop(_)
+                    | NativeMenu::Suggestion { .. } => None,
                 })
                 .chain(state.native_due.iter().copied())
                 .filter_map(panel)

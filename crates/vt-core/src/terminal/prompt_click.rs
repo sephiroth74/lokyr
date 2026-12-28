@@ -64,6 +64,36 @@ pub enum PromptClick {
     },
 }
 
+/// The line that a shell's line editor holds at its prompt, as its cells
+/// show it, around the cursor: what a suggestion follows and a completion
+/// takes the word of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypedLine {
+    /// Its text before the cursor, the spaces before it too.
+    pub before: String,
+    /// Its text from the cursor on, without the spaces that end it: of the
+    /// line, or of a suggestion that the shell shows after it.
+    pub after: String,
+    /// Whether the shell shows more lines under it: a completions' list, a
+    /// search of the history, or the rest of a command of several lines.
+    pub below: bool,
+    /// Whose shell shows it.
+    pub shell: PromptShell,
+}
+
+/// Whose shell a prompt is of, as the marks tell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptShell {
+    /// The terminal's own, which told its token,
+    /// [`Terminal::set_shell_token`].
+    Own,
+    /// Another one's, as [`super::CommandMarks::foreign`] tells: a host's
+    /// after `ssh`, or a program's output of a shell's marks.
+    Another,
+    /// Not told: of a shell that tells no token, the terminal's own or not.
+    Untold,
+}
+
 /// A step of the cursor through the command line: a character's cell, of
 /// a grapheme of several code points or not, or the end of a line that
 /// does not wrap into the next row.
@@ -223,9 +253,74 @@ impl Terminal {
     /// the shell marks no prompt.
     pub fn edited_command_line(&self) -> Option<String> {
         let (start, _) = self.command_line_start()?;
+        let mut text = self.text_of(&self.edited_line(start).steps);
+        text.truncate(text.trim_end().len());
+        Some(text)
+    }
+    }
+
+    unstable! {
+    /// The line that the shell's line editor holds, around the cursor,
+    /// while [`Terminal::edited_command_line`] tells one and the cursor is
+    /// in its first line. None of a cursor in a line after it, as of a
+    /// command of several, nor while the line editor draws over its
+    /// prompt, as readline does through a search of the history.
+    pub fn typed_line(&self) -> Option<TypedLine> {
+        let (start, _) = self.command_line_start()?;
+        // The prompt's own cells, before the input's: of the prompt still.
+        let (page, row) = self.screen().rows.screen_row(start.1);
+        if page
+            .cells(row)
+            .iter()
+            .take(usize::from(start.0))
+            .any(|cell| cell.semantic() == Semantic::Input)
+        {
+            return None;
+        }
+        let steps = self.edited_line(start).steps;
+        let end = steps
+            .iter()
+            .position(|step| matches!(step, Step::Break { .. }));
+        let line = steps.get(..end.unwrap_or(steps.len()))?;
+        let place = self.cursor_place();
+        // Past the line's last row, in another line.
+        let last = line.last().map_or(start.1, |step| step.place().0);
+        if end.is_some() && place.0 > last {
+            return None;
+        }
+        let (before, after) = line.split_at(
+            line.iter().take_while(|step| step.place() < place).count(),
+        );
+        let mut after = self.text_of(after);
+        after.truncate(after.trim_end().len());
+        let shell = match self.last_command() {
+            Some(command) if command.foreign => PromptShell::Another,
+            _ if self.tells_shell_token() => PromptShell::Own,
+            _ => PromptShell::Untold,
+        };
+        Some(TypedLine {
+            before: self.text_of(before),
+            after,
+            below: end.is_some(),
+            shell,
+        })
+    }
+    }
+
+    unstable! {
+    /// Whether each snapshot takes the line typed at the shell's prompt,
+    /// as [`Terminal::typed_line`] gives it, under the snapshot's lock.
+    pub fn set_snapshots_typed_line(&mut self, on: bool) {
+        self.snapshots_typed_line = on;
+    }
+    }
+
+    /// The text of `steps` of the command line: their characters, a blank
+    /// cell's a space, and a line feed at a line's end.
+    fn text_of(&self, steps: &[Step]) -> String {
         let rows = &self.screen().rows;
         let mut text = String::new();
-        for step in self.edited_line(start).steps {
+        for &step in steps {
             match step {
                 Step::Char { x, y, .. } => {
                     let (page, row) = rows.screen_row(y);
@@ -245,8 +340,7 @@ impl Terminal {
                 Step::Break { .. } => text.push('\n'),
             }
         }
-        Some(text.trim_end().to_owned())
-    }
+        text
     }
 
     unstable! {

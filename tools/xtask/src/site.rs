@@ -99,7 +99,7 @@ const GENERATED: [(&str, &str, &str); 2] = [
 /// preview, where their heading alone says too little: the words that people
 /// search, of `TITLE_MOST` characters at most with the site's name. Their
 /// heading, the sidebar and the breadcrumbs keep the document's own.
-const TITLES: [(&str, &str); 17] = [
+const TITLES: [(&str, &str); 19] = [
     (
         "CHANGELOG.md",
         "Changelog: every change, release by release",
@@ -153,6 +153,14 @@ const TITLES: [(&str, &str); 17] = [
     (
         "docs/shell-integration.md",
         "Shell integration for zsh, bash and fish",
+    ),
+    (
+        "docs/suggestions.md",
+        "Command autosuggestions for zsh and bash",
+    ),
+    (
+        "docs/completions.md",
+        "Path and command completion popup for zsh and bash",
     ),
     (
         "docs/themes/authoring.md",

@@ -29,6 +29,10 @@ command-pane-toggle-read-only = Read-Only
 command-pane-annotate = Annotate…
 command-pane-edit-annotation = Edit Annotation…
 command-pane-remove-annotation = Remove Annotation
+command-history-forget = Forget Command
+command-history-clear = Clear Command History…
+command-pane-take-suggestion = Accept Suggestion
+command-pane-take-suggestion-word = Accept Next Word of Suggestion
 command-pane-new-floating = New Floating Pane
 command-pane-toggle-floating = Show or Hide Floating Panes
 command-pane-float = Float Pane
@@ -99,7 +103,7 @@ consent-capability-global-hotkey = take keys in every app, and slide quick windo
 consent-capability-env-read = read the environment variable { $parameter }
 consent-capability-env-read-any = read every environment variable
 consent-capability-input-read = see the keys typed before the programs do
-consent-capability-history-read = read the commands that the shell ran, and their output
+consent-capability-history-read = read the commands that the shell ran, now and before, and their output
 consent-capability-process-read = see the panes' programs, their command lines and folders
 consent-capability-user-commands = run any command as you would, typing into the shell among them
 consent-capability-workspace-write = open, close and move windows, tabs and panes, and quit the app
@@ -263,6 +267,15 @@ settings-tab-empty = No page yet: Lokyr's plugins add theirs.
 # config cannot be written: what went wrong, under the message.
 plugin-enabled-failed-message = Lokyr cannot turn the plugin on or off
 setting-write-failed-message = Lokyr cannot write the setting into the config file
+# The menu of the key shown after a suggested command line: forgets the
+# command suggested, and turns the suggestions off.
+suggestion-forget = Forget This Command
+suggestion-turn-off = Turn Off Suggestions
+clear-history-message = Clear the command history?
+clear-history-detail = Lokyr forgets the commands that it kept to suggest them again, and they do not come back. The history that your shell keeps in a file of its own stays as it is, and Lokyr still reads it.
+clear-history-clear = Clear
+clear-history-cancel = Cancel
+command-history-unwritten = The command history cannot be written: { $error }.
 quit-running-message = Quit Lokyr?
 quit-running-detail = { $windows ->
     [one] A window is running { $programs }, and quitting ends it.
@@ -320,6 +333,10 @@ access-pane = Terminal
 access-pane-broadcast = Terminal, Broadcasting Input
 access-pane-read-only = Terminal, Read-Only
 access-pane-tmux = Terminal, { $title }
+# The command line suggested at the prompt, as VoiceOver reads it, and the
+# key that accepts it, as → or "Right Arrow".
+access-suggestion = Suggestion: { $line }
+access-suggestion-keys = Suggestion: { $line }. Press { $keys } to accept it.
 
 # The band across a pane whose program runs tmux's control mode: its title
 # as tmux's session attaches, once it is attached, and as it detaches; and

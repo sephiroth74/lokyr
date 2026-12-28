@@ -94,7 +94,15 @@ pub(crate) fn own(kind: &str) -> Option<&'static [&'static str]> {
         "radios" => &["options", "chosen", "across", "disabled", "size"],
         "pop-up" => &["choices", "chosen", "placeholder", "disabled", "size"],
         "slider" => &["value", "min", "max", "step", "disabled", "size"],
-        "list" => &["row", "count", "first", "items", "row_height", "menu"],
+        "list" => &[
+            "row",
+            "count",
+            "first",
+            "items",
+            "row_height",
+            "menu",
+            "unselected",
+        ],
         "progress" => &["progress"],
         "tabs" => &["tabs", "chosen", "distribution", "size"],
         "image" => &["image"],
@@ -394,6 +402,7 @@ fn one(value: Value, budget: &Budget) -> Result<(Node, Vec<Value>, Option<Value>
                 items: or_default(take("items"), "items", budget)?,
                 row_height: field(take("row_height"), "row_height", budget)?,
                 menu: or_default(take("menu"), "menu", budget)?,
+                unselected: or_default(take("unselected"), "unselected", budget)?,
             })
         }
         "scroll" => Kind::Scroll,
@@ -648,12 +657,14 @@ mod giving {
                     items,
                     row_height,
                     menu,
+                    unselected,
                 }) => {
                     set(lua, &table, "count", count)?;
                     set(lua, &table, "first", first)?;
                     set(lua, &table, "items", items)?;
                     set(lua, &table, "row_height", row_height)?;
                     table.raw_set("menu", *menu)?;
+                    table.raw_set("unselected", *unselected)?;
                     let inside = lua.create_table()?;
                     table.raw_set("row", &inside)?;
                     left.push((row, inside));

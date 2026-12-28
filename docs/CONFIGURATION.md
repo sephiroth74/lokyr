@@ -304,6 +304,13 @@ every = 7                            # days, 0 to 365, between two tips as Lokyr
 alphabet = "asdfghjklqwertyuiopzxcvbnm"   # the letters of the hints' labels, nearest first
 hints = { tickets = { pattern = 'PROJ-\d+', url = "https://jira.example.com/browse/$0" } }   # your tracker's ticket numbers, each to its page
 smart-selection = { names = { pattern = '\w+(::\w+)+' } }   # a Rust or C++ name with its modules, whole, of four clicks
+
+[plugins.suggestions]
+replace-zsh-autosuggestions = false  # true | false: in place of zsh-autosuggestions'
+
+[plugins.completions]
+as-you-type = "never"                # "never" | "always" | "parameters": the popup by itself
+replace-zsh-tab = false              # true: Tab at zsh's prompt opens the popup
 ```
 
 ## `config_version`
@@ -1901,9 +1908,9 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
   - a table with the `command`, its `args`, as `{ command = "tabs.goto", args = { index = 1 } }`, and its context, `when`;
   - an array of such tables, for the keys in several contexts;
   - `false`, which takes away the defaults of the keys.
-- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `selection` and `alternate-screen`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
-  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8.
-  - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection` and `alternate-screen` have no names but these.
+- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `pane.prompt`, `pane.fish`, `pane.zsh`, `selection`, `alternate-screen` and `suggestion`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
+  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8. `suggestion` holds while a command is suggested at the prompt of the pane with the keyboard; a key bound to `pane.take-suggestion` or to `pane.take-suggestion-word` goes to the shell while none is, with this context or without it · not released yet. `pane.prompt` holds while the shell of the pane with the keyboard edits a command line at its prompt, as its [marks](#shell-integration) tell · not released yet. `pane.fish` holds while that shell is fish, and `pane.zsh` while it is the pane's own zsh, on this Mac, which tells Lokyr its [completions](completions.md) · not released yet.
+  - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel whose list has an item selected takes a third name, such as `completions.popup.selected` of the popup of the [completions](completions.md) · not released yet. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection`, `alternate-screen` and `suggestion` have no names but these.
 - **Which binding wins**: of those of the keys that hold, the last; your bindings come after the defaults.
 - A key that a binding takes runs its command again as it repeats, held down, and its release reaches nothing.
 - A click that a binding takes, a single one in the window that has the focus, runs its command before the selection, the menu of a Control click and the program; a command that takes the arguments `column` and `row` gets the cell under the pointer: its column, from `0` at the left, and the number of its row, which stays that row's as output scrolls it into the scrollback and the view scrolls, as the window showed it.
@@ -1982,6 +1989,13 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `up` | `blocks.select-previous` | While a block is selected: selects the block before, the view at its top · Since 1.4 |
 | `down` | `blocks.select-next` | While a block is selected: selects the block after, or, past the last, none, back to the screen · Since 1.4 |
 | `escape` | `blocks.deselect` | While a block is selected: selects none, as a key typed or a click in the pane does · Since 1.4 |
+| `right` | `pane.take-suggestion` | While a command is [suggested](suggestions.md) at the prompt: accepts it, typing the rest of it for you · not released yet |
+| `alt+right` | `pane.take-suggestion-word` | While a command is suggested at the prompt: accepts its next word · not released yet |
+| `alt+escape`, `ctrl+space` | `completions.show` | At the prompt of zsh or bash: opens the popup of what [completes](completions.md) the word at the cursor, or closes it; elsewhere the keys go to the program · not released yet |
+| `up`, `down` | `completions.move` | While that popup shows: moves to the item before or after; `up` only once an item is selected · not released yet |
+| `enter` | `completions.insert` | While an item of that popup is selected: inserts it · not released yet |
+| `tab` | `completions.insert` | While that popup shows: inserts the selected item, or the first one, with a space after it, and goes on into a folder · not released yet |
+| `escape` | `completions.close` | While that popup shows: closes it · not released yet |
 | `cmd+pageup`, `shift+pageup` | `pane.scroll-page-up` | Scrolls the view a page up |
 | `cmd+pagedown`, `shift+pagedown` | `pane.scroll-page-down` | Scrolls the view a page down |
 | `cmd+home` | `pane.scroll-top` | Scrolls the view to the scrollback's first row |
@@ -2352,7 +2366,7 @@ just = "zap"
 - A card's header, and a floating pane's, shows the icon of the program in its pane's foreground: yours, of this table, or Lokyr's own, as `rust` of `cargo`, `python` of `python3` and `uv`, `nodejs` of `node`, `git` of `git` and `lazygit`, `neovim` of `nvim`, `docker` of `docker`, `remote` of `ssh` and `mosh`, `pulse` of `htop` and `top`, and `book` of `less` and `man`; an AI agent of [`[agents] programs`](#agents), whatever program runs it, its mark, `claude` of `claude`, `openai` of `codex`, `copilot` of `copilot`, `google` of `gemini` and `cursor` of `cursor-agent`, or else `sparkle`; and `terminal` of a shell and of any other program.
 - A program's name is in any case, and a version after it is left out: `python3.12` takes `python`'s icon.
 - An AI agent takes the icon of its own name, as `claude = "hubot"`, before the one of the program that runs it.
-- Lokyr's icons are `add`, `android`, `apple`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `filter`, `flutter`, `folder`, `freebsd`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `key`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `linux`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `remove`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `server`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `windows`, `yarn`, `zap`, `zig`.
+- Lokyr's icons are `add`, `android`, `apple`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `file`, `filter`, `flutter`, `folder`, `freebsd`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `key`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `linux`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `remove`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `server`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `symbol-constant`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `windows`, `yarn`, `zap`, `zig`.
 - An entry of an icon that isn't Lokyr's, or of a name longer than 64 characters, is left out, its program keeping its own icon, and a notice reports it; the others hold.
 - It applies at once, as you save the file.
 
@@ -2928,3 +2942,64 @@ pattern = '\w+(::\w+)+'
 - A pattern looks at 1000 characters on each side of the pointer at most. One that doesn't read, or that is too large, is left out, and a notice reports why.
 - The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.
 - It applies as you save the file, to the next clicks. The gesture is the binding `quadruple-click` of [`[keys]`](#keys), which you can change or turn off.
+
+## `[plugins.suggestions]`
+
+<sub>Platforms: macOS</sub>
+
+The suggestions of the built-in plugin `lokyr/suggestions` · not released yet: as you type at the prompt, the rest of a command that you ran before shows in faint text after the cursor. → accepts it, and ⌥→ accepts its next word. Click the → at its end for its menu: Forget This Command, Clear Command History… and Turn Off Suggestions are there. [Command Suggestions](suggestions.md) tells which command shows and where the history is kept.
+
+To turn the suggestions off, set `enabled = false` in this section, or choose Turn Off Suggestions in that menu.
+
+### `replace-zsh-autosuggestions`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether Lokyr's suggestions show in place of those of zsh-autosuggestions, the zsh plugin.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `false` |
+
+- With `false`, zsh-autosuggestions shows its own suggestion after the cursor where you use it, and Lokyr's stays hidden.
+- With `true`, zsh-autosuggestions rests in Lokyr's panes while Lokyr's suggestions are on. Your `~/.zshrc` stays as it is, and so do your other terminals.
+- It applies at each shell's next prompt, and it takes the [shell integration](shell-integration.md). A shell on a host over ssh, or inside tmux, keeps its own suggestions.
+
+## `[plugins.completions]`
+
+<sub>Platforms: macOS</sub>
+
+The completions of the built-in plugin `lokyr/completions` · not released yet: ⌥Escape or ⌃Space at the prompt opens a popup of what completes the word at the cursor, such as the files and folders of the path, the commands of your `PATH` and the commands that you ran before, and, in zsh, a command's options and arguments. ↑ and ↓ move through it, Return or Tab inserts the selected item, and Escape closes it. [Completions](completions.md) tells what it lists.
+
+To turn the completions off, set `enabled = false` in this section.
+
+### `as-you-type`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether the popup of the completions also opens by itself as you type.
+
+| Values | Default |
+|---|---|
+| `"never"`, `"always"`, `"parameters"` | `"never"` |
+
+- With `"never"`, the popup opens when you press ⌥Escape or ⌃Space.
+- With `"always"`, it opens as you type the name of a command, of a file or of a folder.
+- With `"parameters"`, it opens as you type what follows a command, such as a file, and not as you type the command itself.
+- A popup that opens by itself selects nothing, so that Return still runs your command: ↓ moves into it, and Tab inserts its first item.
+- A popup that opens by itself lists files, folders and commands alone: press ⌥Escape for the options and arguments that zsh knows, as finding them can run a program.
+
+### `replace-zsh-tab`
+
+<sub>Platforms: macOS · not released yet</sub>
+
+Whether Tab at zsh's prompt is Lokyr's, in place of zsh's own list of completions, or of the menu that a plugin of zsh's shows.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `false` |
+
+- With `true`, Tab asks your zsh what completes the word. It inserts the only completion at once, and opens the popup where there are several.
+- Where zsh finds nothing, the Tab goes to zsh, as without this setting.
+- With `false`, Tab always goes to zsh, and ⌥Escape opens the popup.
+- It holds at the prompt of zsh on this Mac, with the [shell integration](#shell-integration). In bash, in fish, over `ssh` and in programs, Tab stays theirs. While [Broadcast Input](windows-and-tabs.md#type-into-several-panes-at-once) is on, Tab goes to each pane's shell.

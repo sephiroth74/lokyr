@@ -544,6 +544,68 @@ fn functions(lua: &Lua, hosted: &Arc<Mutex<Hosted>>) -> mlua::Result<Table> {
     )?;
     let hosted = of();
     table.raw_set(
+        "set_typed_line",
+        lua.create_function(move |_, line: Value| {
+            let line: Option<lokyr_plugin_sdk::host::TypedLine> =
+                shape::from_lua(line).map_err(mlua::Error::runtime)?;
+            with(&hosted, |Hosted { host, plugin }| {
+                host.pane(PaneId(1)).typed_line.clone_from(&line);
+                host.post(lokyr_plugin_sdk::message::Event::LineChanged {
+                    pane: PaneId(1),
+                    line,
+                });
+                host.deliver(plugin).map_err(|error| failed(&error))
+            })
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
+        "set_past_commands",
+        lua.create_function(move |_, commands: Value| {
+            let commands: Vec<lokyr_plugin_sdk::host::PastCommand> =
+                shape::from_lua(commands).map_err(mlua::Error::runtime)?;
+            with(&hosted, |Hosted { host, .. }| {
+                host.pane(PaneId(1)).past_commands = commands;
+            });
+            Ok(())
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
+        "set_completions",
+        lua.create_function(move |_, completions: Value| {
+            let completions: Vec<lokyr_plugin_sdk::host::Completion> =
+                shape::from_lua(completions).map_err(mlua::Error::runtime)?;
+            with(&hosted, |Hosted { host, .. }| {
+                host.pane(PaneId(1)).completions = completions;
+            });
+            Ok(())
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
+        "set_shell_completions",
+        lua.create_function(move |_, completions: Value| {
+            let completions: Vec<lokyr_plugin_sdk::host::Completion> =
+                shape::from_lua(completions).map_err(mlua::Error::runtime)?;
+            with(&hosted, |Hosted { host, .. }| {
+                host.pane(PaneId(1)).shell_completions = completions;
+            });
+            Ok(())
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
+        "suggestion",
+        lua.create_function(move |lua, ()| {
+            let suggestion = with(&hosted, |Hosted { host, .. }| {
+                host.suggestion(PaneId(1)).cloned()
+            });
+            shape::to_lua(lua, &suggestion).map_err(mlua::Error::runtime)
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
         "clipboard_image",
         lua.create_function(move |lua, ()| {
             let image = with(&hosted, |Hosted { host, .. }| {

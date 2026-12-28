@@ -390,6 +390,44 @@ fn bash_keeps_its_last_argument_and_marks_no_widget_nor_empty_line() {
 }
 
 #[test]
+fn bash_keeps_its_history_in_its_own_file_or_the_one_that_is_named() {
+    let Some(bash) = modern_bash() else {
+        eprintln!("no bash of 4 or later here");
+        return;
+    };
+    for (test, rc, named, file) in [
+        ("default", "", None, ".bash_history"),
+        ("named", "HISTFILE=\"$HOME/mine\"\n", None, "mine"),
+        ("environment", "", Some(".sh_history"), ".sh_history"),
+    ] {
+        let rc = format!("PS1='kept> '\n{rc}");
+        let home = home(
+            &format!("bash-history-{test}"),
+            &[(".bashrc", &rc), (file, "echo from-before\n")],
+        );
+        let mut options = Options::new(
+            Program::command(&bash, Vec::<String>::new()),
+            "xterm-256color",
+        );
+        options.shell_integration = Some(scripts());
+        if let Some(named) = named {
+            options
+                .env
+                .push(("HISTFILE".into(), home.join(named).into()));
+        }
+        let mut shell = Shell::of_options(options, &home);
+        shell.until("kept> ");
+        // What it kept before is there, and nothing of the way in stays.
+        shell.run("history; echo \"way=${LOKYR_BASH_HISTFILE-none}\"");
+        let text = shell.until("\x1b]133;D;0").to_owned();
+        assert!(text.contains("echo from-before"), "{test}: {text:?}");
+        assert!(text.contains("way=none"), "{test}: {text:?}");
+        shell.run("echo \"file=$HISTFILE=\"");
+        shell.until(&format!("file={}=", home.join(file).display()));
+    }
+}
+
+#[test]
 fn bash_marks_its_commands_beside_the_user_s_debug_trap() {
     let Some(bash) = modern_bash() else {
         eprintln!("no bash of 4 or later here");
@@ -589,6 +627,255 @@ fn each_shell_tells_its_token_in_its_marks_and_so_does_one_started_again_in_its_
     }
 }
 
+/// The note that the shell's integration tells of itself, `E`, in `text`:
+/// its options past the token's.
+fn note_of<'a>(text: &'a str, told: &str) -> &'a str {
+    let start = format!("\x1b]133;E{told};");
+    let at = text
+        .find(&start)
+        .unwrap_or_else(|| panic!("no note in {text:?}"));
+    text[at + start.len()..].split('\x07').next().unwrap()
+}
+
+#[test]
+fn each_shell_notes_its_history_and_its_folders_where_they_change() {
+    let zsh = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]);
+    for path in [zsh, modern_bash()].into_iter().flatten() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        // A nested shell of no name of its own, of the same files.
+        let home = home(
+            &format!("note-{name}"),
+            &[
+                (
+                    ".zshrc",
+                    "PS1='note> '\nHISTFILE=\"$HOME/a b/history\"\nPATH=\"/opt/x y:$PATH\"\n",
+                ),
+                (".bashrc", "PS1='note> '\nPATH=\"/opt/x y:$PATH\"\n"),
+            ],
+        );
+        let mut shell = Shell::start(&path, &home);
+        let told = shell.told();
+        let first = note_of(shell.until("note> "), &told).to_owned();
+        let pid = first.split(';').next().unwrap().to_owned();
+        assert!(pid.starts_with("pid="), "{first:?}");
+        let folder = url_path(&home);
+        // The history of bash is its own, not the one of the POSIX mode
+        // that it starts in.
+        let history = if name == "zsh" {
+            format!("{folder}/a%20b/history")
+        } else {
+            format!("{folder}/.bash_history")
+        };
+        assert!(
+            first.starts_with(&format!(
+                "{pid};shell={name};histfile_url={history};path_url=/opt/x%20y:"
+            )),
+            "{first:?}"
+        );
+        // Nothing changed: its process alone.
+        shell.run("true");
+        assert_eq!(note_of(shell.until("note> \x1b]133;B"), &told), pid);
+        // Its folders changed: whole again.
+        shell.run("PATH=\"/new:$PATH\"");
+        let changed = note_of(shell.until("note> \x1b]133;B"), &told).to_owned();
+        assert!(
+            changed.contains(";path_url=/new:/opt/x%20y:"),
+            "{changed:?}"
+        );
+        // A line that keeps no history.
+        shell.run("unset HISTFILE");
+        let none = note_of(shell.until("note> \x1b]133;B"), &told).to_owned();
+        assert!(none.contains(";histfile_url=;path_url=/new:"), "{none:?}");
+    }
+}
+
+#[test]
+fn zsh_autosuggestions_rests_while_the_terminal_s_file_is_there() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        return;
+    };
+    let home = home("rest", &[(".zshrc", "PS1='shell> '\n")]);
+    let file = home.join("a b").join("rest");
+    let mut options = Options::new(
+        Program::command(&zsh, Vec::<String>::new()),
+        "xterm-256color",
+    );
+    options.shell_integration = Some(scripts());
+    options.shell_suggestions = Some(file.clone());
+    let mut shell = Shell::of_options(options, &home);
+    shell.until("shell> ");
+    // Whether the plugin's variable is set, and its value, past the prompt
+    // that follows `line`.
+    let mut after = |line: &str| {
+        shell.run(line);
+        shell.until("shell> ");
+        shell.run("echo \"<${+_ZSH_AUTOSUGGEST_DISABLED}${_ZSH_AUTOSUGGEST_DISABLED-}>\"");
+        let text = shell.until("shell> ").to_owned();
+        let from = text.rfind('<').unwrap() + 1;
+        text[from..].split('>').next().unwrap().to_owned()
+    };
+    assert_eq!(after(":"), "0");
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(after(":"), "1lokyr");
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(after(":"), "0");
+    // One that the user turns on again stays on.
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(after(":"), "1lokyr");
+    assert_eq!(after("unset _ZSH_AUTOSUGGEST_DISABLED"), "0");
+    std::fs::remove_file(&file).unwrap();
+    // One that the user turned off stays off, past the file's end.
+    assert_eq!(after("_ZSH_AUTOSUGGEST_DISABLED=mine"), "1mine");
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(after(":"), "1mine");
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(after(":"), "1mine");
+    // A shell of another terminal inside the pane keeps its own.
+    std::fs::write(&file, "").unwrap();
+    let inside = "unset _ZSH_AUTOSUGGEST_DISABLED; \
+                  LOKYR_SHELL_SUGGESTIONS=\"/dev/none:${LOKYR_SHELL_SUGGESTIONS#*:}\"";
+    assert_eq!(after(inside), "0");
+}
+
+#[test]
+fn zsh_tells_its_completions_by_the_terminal_s_key_and_socket() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        return;
+    };
+    // Of its own completion system, which its files do not start, and whose
+    // dump goes beside the socket.
+    let rc = "PS1='tells> '\nbindkey -e\nunsetopt beep\n\
+              greet() { : }\n_greet() { compadd -d '(the\\ first)' one; compadd -S = 'two x' }\n";
+    let start = |test: &str, rc: &str| {
+        let home = home(test, &[(".zshrc", rc)]);
+        let mut options = Options::new(
+            Program::command(&zsh, Vec::<String>::new()),
+            "xterm-256color",
+        );
+        options.shell_integration = Some(scripts());
+        // Short, as a socket's path is.
+        let folder = std::env::temp_dir().join(format!("lokyr-c-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        options.shell_completions = Some(folder.join("zsh"));
+        (Shell::of_options(options, &home), folder)
+    };
+    let (mut shell, folder) = start("tells", rc);
+    let told = shell.told();
+    let note = note_of(shell.until("tells> \x1b]133;B"), &told).to_owned();
+    assert!(note.contains(";shell=zsh;completes=1;"), "{note:?}");
+    let socket = std::os::unix::net::UnixListener::bind(folder.join("zsh")).unwrap();
+    // Each ask's answer: the names of the shell's system as it starts, then
+    // those of its own.
+    let mut answer = |keys: &[u8]| {
+        shell.press(keys);
+        let mut bytes = Vec::new();
+        let (mut stream, _) = socket.accept().unwrap();
+        stream.read_to_end(&mut bytes).unwrap();
+        String::from_utf8(bytes).unwrap()
+    };
+    let token = told.strip_prefix(";lokyr_token=").unwrap();
+    let first = answer(b"compinit -D x\x1b[133~");
+    assert!(
+        first.starts_with(&format!("{token}\0compinit -D x\0x\0")),
+        "{first:?}"
+    );
+    assert!(std::fs::read_dir(&folder).unwrap().any(|entry| {
+        entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("zcompdump-")
+    }));
+    shell.run("\x15autoload -Uz compinit && compinit -D && compdef _greet greet");
+    shell.until("tells> \x1b]133;B");
+    shell.press(b"greet \x1b[133~");
+    let mut bytes = Vec::new();
+    let (mut stream, _) = socket.accept().unwrap();
+    stream.read_to_end(&mut bytes).unwrap();
+    let fields = [
+        &[token, "greet ", "", "1"][..],
+        &["1", "0", "w", "1", "", "one", "one", "the first"],
+        &["2", "0", "w", "0", "", "two\\ x=", "two x", ""],
+        &[""],
+    ]
+    .concat();
+    let expected: String = fields.iter().flat_map(|field| [field, "\0"]).collect();
+    assert_eq!(String::from_utf8(bytes).unwrap(), expected);
+    std::fs::remove_dir_all(&folder).unwrap();
+    // A shell of another terminal inside the pane tells none.
+    let inside = "LOKYR_SHELL_COMPLETIONS=\"/dev/none:${LOKYR_SHELL_COMPLETIONS#*:}\"\n";
+    let (mut shell, folder) = start("inside", &format!("{rc}{inside}"));
+    let told = shell.told();
+    let note = note_of(shell.until("tells> \x1b]133;B"), &told).to_owned();
+    assert!(
+        note.contains(";shell=zsh;histfile_url=") && !note.contains("completes"),
+        "{note:?}"
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_shell_of_no_token_and_a_host_s_note_nothing() {
+    let zsh = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]);
+    for path in [zsh, modern_bash()].into_iter().flatten() {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let home = home(
+            &format!("no-note-{name}"),
+            &[
+                (
+                    ".zshrc",
+                    "PS1='none> '\nunset LOKYR_SHELL_TOKEN _lokyr_token\n",
+                ),
+                (
+                    ".bashrc",
+                    "PS1='none> '\nunset LOKYR_SHELL_TOKEN _lokyr_token\n",
+                ),
+            ],
+        );
+        let mut shell = Shell::start(&path, &home);
+        shell.until("none> \x1b]133;B");
+        shell.run("true");
+        let text = shell.until("none> \x1b]133;B");
+        assert!(text.contains("\x1b]133;D;0"), "{text:?}");
+        assert!(!text.contains("\x1b]133;E"), "{text:?}");
+    }
+    // What a host gets of the integration has no word of it.
+    for script in [
+        lokyr_pty::host_integration::zsh(),
+        lokyr_pty::host_integration::bash(),
+        lokyr_pty::host_integration::fish(),
+    ] {
+        assert!(!script.contains("133;E"), "{script}");
+        assert!(!script.contains("_lokyr_note"), "{script}");
+        assert!(!script.contains("_lokyr_spaced"), "{script}");
+    }
+}
+
+#[test]
+fn zsh_tells_a_line_s_first_space_that_its_options_take_away() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        eprintln!("no zsh here");
+        return;
+    };
+    let home = home(
+        "zsh-space",
+        &[(
+            ".zshrc",
+            "PS1='space> '\nHISTSIZE=100\nsetopt hist_ignore_space hist_reduce_blanks\n",
+        )],
+    );
+    let mut shell = Shell::start(&zsh, &home);
+    let told = shell.told();
+    shell.until("space> ");
+    shell.run(" echo  a");
+    shell.until(&format!("\x1b]133;C;cmdline_url=%20echo%20a{told}\x07"));
+    shell.until("space> \x1b]133;B");
+    // The next line's is its own.
+    shell.run("echo b");
+    shell.until(&format!("\x1b]133;C;cmdline_url=echo%20b{told}\x07"));
+}
+
 #[test]
 fn a_shell_s_token_is_its_own_where_it_loads_the_integration_alone() {
     let shell = |args: &[&str], integrated: bool| {
@@ -649,6 +936,10 @@ fn macos_s_own_bash_marks_its_commands_of_the_script_that_its_files_load() {
     let text = shell.through("\x1b]133;D;0");
     assert!(text.contains("last=lastarg="), "{text:?}");
     assert_eq!(text.matches("\x1b]133;C").count(), 1, "{text:?}");
+    // A folder's letters past ASCII, by the bytes of their UTF-8.
+    shell.run("mkdir 'caffè 日'; cd 'caffè 日'");
+    let folder = format!("{}/caff%C3%A8%20%E6%97%A5", url_path(&home));
+    shell.until(&format!("\x1b]7;file://{}{folder}\x07", host()));
 }
 
 #[test]

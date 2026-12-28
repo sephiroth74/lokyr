@@ -276,7 +276,9 @@ impl Terminal {
     /// `lokyr_token=`, the token of [`Terminal::set_shell_token`], and a
     /// kind of its own, `T`, a note of the token before a prompt that a
     /// shell marks itself, so that the next prompt's start, before another
-    /// mark or a line feed of a row that holds text, is the shell's own.
+    /// mark or a line feed of a row that holds text, is the shell's own;
+    /// and `E`, what the shell notes of itself, [`Terminal::shell_note`],
+    /// which counts of its token alone and marks nothing.
     /// Where the shell tells its token, a command that a mark of none makes
     /// is another's, as [`super::CommandMarks::foreign`] tells; otherwise, a
     /// prompt's start while a command runs makes its command another
@@ -286,6 +288,13 @@ impl Terminal {
         let kind = fields.next().unwrap_or_default();
         let options = fields.clone();
         let token = self.told_shell_token(options.clone());
+        // The own shell's notes of itself, no mark of a prompt.
+        if kind == b"E" {
+            if token {
+                self.note_shell(options);
+            }
+            return;
+        }
         if kind == b"T" {
             self.note_own_prompt(token);
             return;
@@ -354,6 +363,9 @@ impl Terminal {
         // program that the command runs may print the mark too.
         if started && let Some(line) = line {
             self.tell_command_line(line);
+        }
+        if started {
+            self.keep_entered(line, token);
         }
         // A new prompt drops the statuses of programs that worked or
         // waited (OSC 7501).

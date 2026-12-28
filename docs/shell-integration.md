@@ -217,12 +217,41 @@ The integration on a host marks the commands of an interactive shell in a termin
 - **To turn it off**, set [`ssh-integration`](CONFIGURATION.md#ssh-integration) to `false`: `ssh` then leaves `TERM` as it is, and no notice comes. The change applies to the next `ssh`, in any shell.
 - **A shell on your Mac without the integration**, such as macOS's `/bin/bash`, reports no folder of its own after an `ssh` session ends: while a program runs in it afterwards, its tab and its title may keep the host's name, and its paths don't open, until a shell reports a folder again or you open a new tab.
 
+## Your command history
+
+Lokyr keeps the commands that you run in its panes while a plugin that offers them again is on, such as the [command suggestions](suggestions.md) and the [completions](completions.md), which are on by default. With none on, it keeps nothing. · not released yet
+
+It keeps the last 10,000, each with its folder, its host if it ran over `ssh`, its exit status and the time it started, in `~/Library/Application Support/lokyr/state/command-history.jsonl`, a file that only your account can read. Lokyr sends it nowhere.
+
+It never keeps a command that:
+
+- starts with a space, whatever your shell's own settings say, so type one first when a command holds a secret
+- you typed while the shell hid your typing, such as a password
+- has several lines, or more than 2,048 bytes
+- a program or a script ran, rather than you at the prompt
+
+A plugin also finds the commands in your shell's own history file, such as `~/.zsh_history`, which Lokyr reads and never changes: the last 4 MB of it, for zsh and bash on your Mac.
+
+To clear what Lokyr kept, open the [command palette](plugins/command-palette.md) and choose Clear Command History…. Lokyr asks you first, as the commands don't come back. Your shell's own file stays as it is, so its commands still show; delete the file, or edit it, to remove them too.
+
+To forget a single command, click the key cap at the end of its suggestion and choose Forget This Command. A key can forget one too, with [`history.forget`](commands.md#edit) and the command's line:
+
+```toml
+[keys]
+"ctrl+cmd+f" = { command = "history.forget", args = { line = "make deploy" } }
+```
+
+Lokyr then leaves the command out, even if your shell's file still holds it, until you run it again. To tell it there, it keeps a SHA-256 digest of the line, not the line.
+
 ## How it works
 
 At each prompt and around each command, your shell prints escape codes that Lokyr reads and never shows:
 
 - **OSC 133**, [semantic prompts](https://gitlab.freedesktop.org/Per_Bothner/specifications/blob/master/proposals/semantic-prompts.md): `A` where the prompt starts, `B` where your input starts, `C` where the command's output starts, and `D` with the exit status where it ends. zsh and fish 4 add the command line as you typed it to `C`, so that the header and the notification show it without a right prompt's text.
 - **OSC 7**: the shell's folder, as a `file` URL of this Mac, or of the host's name for a shell on a host.
+- **A note of the shell itself**, `OSC 133 ; E`, on your Mac alone: which shell it is, the file of its history (`HISTFILE`), and the folders where it looks for commands (`PATH`), sent again only when one of them changes. Lokyr takes it from the pane's own shell alone, by a token that no other program's output holds. · not released yet
+
+In zsh, the integration also binds a key that no keyboard has, `CSI 133 ~`, by which Lokyr asks for [what completes the word that you type](completions.md#how-it-works). A copy of the shell answers through a socket that only your account can reach, so nothing shows in the pane. · not released yet
 
 In bash 4.4 and later, the output's mark comes from `PS0`, so the integration sets no trap: your own DEBUG trap, `$_` and the commands that your keys run through `bind -x`, such as fzf's, stay as they are. An older bash marks the output from a DEBUG trap, unless you have one of your own.
 
@@ -242,6 +271,7 @@ In bash, the integration's prompt commands run first and last, around yours, so 
 - **bash 4.4 to 5.0 on a host** loses its marks when a file that bash reads after Lokyr's line sets `PROMPT_COMMAND` anew, such as `PROMPT_COMMAND="history -a"` in `~/.bash_profile` after it reads `~/.bashrc`: set it before that line, or add to it, as `PROMPT_COMMAND="history -a; $PROMPT_COMMAND"`. · Since 1.8
 - **A click in the command line** moves nothing in a remote shell over `ssh`, as `ssh` is the program in front, nor in a bash older than 4.4 with a DEBUG trap of its own. A program that a shell runs, such as `cat` of a file or a REPL, gets no keys from a click or a selection, whatever prompts' marks its output holds: Lokyr sends them to a shell in front alone. · Since 1.3
 - **fish 4.0** reports its prompts without saying that it takes clicks, so a click in its command line moves nothing. fish 3, with the integration, and fish 4.1 and later take them. · Since 1.3
+- **The command history** has no commands of fish 4 and later, which reports its prompts itself, nor of a shell that gets no integration. It leaves out only what [Your command history](#your-command-history) lists: Lokyr doesn't read the patterns that keep a command out of your shell's own file, such as zsh's `HISTORY_IGNORE` and bash's `HISTIGNORE`. · not released yet
 - **A program that takes the whole screen**, such as an editor, shows no prompts and gets no marks while it runs.
 - **A shell whose prompt marks its start alone**, with no `B` nor `C`, such as a shell over `ssh` that prints `A` and nothing more, keeps its prompt's text through a resize, its lines reflowing as the shell draws the prompt again: Lokyr can't tell its prompt from its commands' output, which stays. · Since 1.6.1
 
@@ -348,7 +378,7 @@ lokyr_report_folder() {
         byte=${PWD:i:1}
         case $byte in
             [A-Za-z0-9/._~-]) url+=$byte ;;
-            *) printf -v byte '%%%02X' "'$byte"; url+=$byte ;;
+            *) printf -v byte '%d' "'$byte"; printf -v byte '%%%02X' "$((byte & 255))"; url+=$byte ;;
         esac
     done
     printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$url"

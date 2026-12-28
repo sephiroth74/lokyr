@@ -41,8 +41,8 @@ use lokyr_plugin_sdk::host::MOST_WRITES;
 pub use lokyr_plugin_sdk::image;
 pub use lokyr_plugin_sdk::message::Event;
 pub use lokyr_plugin_sdk::message::{
-    COMMAND_ENDED, COMMAND_STARTED, Data, KEYS_CHANGED, Mods, POINTER, SAVING, VIEWPORT_CHANGED,
-    WINDOW_FOCUS,
+    COMMAND_ENDED, COMMAND_STARTED, Data, KEYS_CHANGED, LINE_CHANGED, Mods, PAST_COMMANDS, POINTER,
+    SAVING, VIEWPORT_CHANGED, WINDOW_FOCUS,
 };
 use lokyr_plugin_sdk::message::{Call, Effect, Request as Asked, Response, within_depth};
 pub use lokyr_plugin_sdk::plugin::{Catalogs, Cx, Plugin, Registration, built_in};
@@ -120,6 +120,20 @@ pub enum Request {
         chain: Chain,
         /// The plugin that asked it, by its name.
         plugin: String,
+    },
+    /// Type at the prompt of `pane` what completes the line before the
+    /// cursor, `line`, as the user types it: `erase` characters erased and
+    /// `insert` typed, or what the line lacks of it now, as
+    /// [`host::LineCompletion::left`] tells; nothing of another line.
+    CompleteLine {
+        /// The pane.
+        pane: PaneId,
+        /// The text before the cursor.
+        line: String,
+        /// How many of its last characters go.
+        erase: usize,
+        /// What is typed after.
+        insert: String,
     },
     /// Open a window, its pane in `directory`, a path absolute or from `~`,
     /// or in the folder of a file there, if given, its program taking
@@ -691,6 +705,12 @@ pub struct Context<'a> {
     pub session_folders: &'a crate::session_folders::Cache,
     /// The tailnet's hosts, as a thread of their own looks at them on ask.
     pub tailnet: &'a crate::tailnet::Cache,
+    /// The commands that the panes' shells ran, as a thread of their own
+    /// looks through them.
+    pub history: &'a crate::history::History,
+    /// What may complete the word at a prompt, as a thread of their own
+    /// looks for it.
+    pub completions: &'a crate::completions::Completions,
     /// The user's ssh folder, `~/.ssh`, whose config's hosts a read takes
     /// of [`Context::ssh_hosts`]; none of no home.
     pub ssh_folder: Option<&'a std::path::Path>,
@@ -875,6 +895,8 @@ struct State {
     /// and whether it asked that the keyboard follow the pointer.
     dim: f32,
     follows: bool,
+    /// Whether it asked that the shells' own suggestions rest.
+    replaces_suggestions: bool,
     /// How it asked that the panes of a tab of more than one show.
     look: host::PaneLook,
     /// Its own icons of programs, by their names in lowercase.
@@ -883,6 +905,8 @@ struct State {
     block_looks: host::BlockLooks,
     /// The blocks that it selected, by their panes, of their commands' ids.
     selected_blocks: BTreeMap<host::PaneId, u64>,
+    /// The lines that it suggested, by their panes.
+    suggestions: BTreeMap<host::PaneId, host::Suggestion>,
     /// Where its tab bar goes in windows of a place of their own, as a
     /// window of a single tab shows its title, which goes as the window
     /// closes.
@@ -1408,7 +1432,7 @@ struct Outbox {
     requests: Vec<Request>,
     /// Each event, with the plugin that it goes to alone, if it is one's.
     events: Vec<(Option<String>, Event)>,
-    /// The reads of rows under way, whose rows come as events.
+    /// The reads under way, whose rows or commands come as events.
     reads: Vec<Read>,
     /// Whether a call wrote to the kernel's state since the last look, as
     /// what the windows show may have changed.
@@ -1438,14 +1462,78 @@ impl Outbox {
     }
 }
 
-/// A read of a pane's rows, on a thread of the host's.
+/// A read on a thread of the host's, of a plugin.
 struct Read {
     id: u64,
     plugin: String,
     pane: host::PaneId,
-    rows: mpsc::Receiver<(Vec<host::Line>, bool)>,
-    /// What stops its thread at its next part, as the read goes.
-    _cancel: Cancel,
+    of: Reading,
+}
+
+/// What a read is of, which its thread gives as it ends.
+enum Reading {
+    /// A pane's rows, with what stops its thread at its next part, as the
+    /// read goes.
+    Rows(
+        mpsc::Receiver<(Vec<host::Line>, bool)>,
+        #[expect(dead_code)] Cancel,
+    ),
+    /// The commands run before.
+    Past(crate::history::Asked),
+    /// What completes the word at a pane's prompt.
+    Completions(crate::completions::Asked),
+}
+
+impl Read {
+    /// The event of the read, once its thread gave what it read; none while
+    /// it reads.
+    fn take(&self) -> Option<Event> {
+        let (id, pane) = (self.id, self.pane);
+        match &self.of {
+            Reading::Rows(rows, _) => {
+                let (lines, complete) = match rows.try_recv() {
+                    Ok(read) => read,
+                    Err(mpsc::TryRecvError::Empty) => return None,
+                    // The read's thread did not start, or broke.
+                    Err(mpsc::TryRecvError::Disconnected) => (Vec::new(), false),
+                };
+                Some(Event::Lines {
+                    id,
+                    pane,
+                    lines,
+                    complete,
+                })
+            }
+            Reading::Past(asked) => {
+                asked
+                    .take()
+                    .map(|commands| Event::PastCommands { id, pane, commands })
+            }
+            Reading::Completions(asked) => asked.take().map(|found| Event::Completions {
+                id,
+                pane,
+                line: found.line,
+                command: found.command,
+                start: found.start,
+                cell: found.cell,
+                completions: found.completions,
+                complete: found.complete,
+                pending: found.pending,
+            }),
+        }
+    }
+
+    /// Whether `later`, a read that its plugin asked for after it, takes its
+    /// place: of the commands run before, or of what completes a word, as
+    /// it is, in the same pane.
+    fn gives_way_to(&self, later: &Read) -> bool {
+        let alike = matches!(
+            (&self.of, &later.of),
+            (Reading::Past(_), Reading::Past(_))
+                | (Reading::Completions(_), Reading::Completions(_))
+        );
+        alike && self.pane == later.pane && self.plugin == later.plugin
+    }
 }
 
 /// What stops a read's thread at its next part once dropped, as its plugin
@@ -2039,10 +2127,12 @@ impl Plugins {
                 window_places: BTreeMap::new(),
                 dim: 0.0,
                 follows: false,
+                replaces_suggestions: false,
                 look: host::PaneLook::default(),
                 program_icons: BTreeMap::new(),
                 block_looks: host::BlockLooks::default(),
                 selected_blocks: BTreeMap::new(),
+                suggestions: BTreeMap::new(),
                 told_tabs: BTreeMap::new(),
                 told_panes: BTreeMap::new(),
                 searches: Vec::new(),
@@ -2946,6 +3036,34 @@ impl Plugins {
         ended
     }
 
+    /// The line that an active plugin suggests for the one whose text
+    /// before the cursor is `typed` at `pane`'s prompt, and its namespace:
+    /// the first that starts with it and goes on; none of an empty line.
+    pub fn suggestion(&self, pane: host::PaneId, typed: &str) -> Option<(&str, &host::Suggestion)> {
+        if typed.is_empty() {
+            return None;
+        }
+        self.entries
+            .iter()
+            .filter(|entry| entry.state.status == Status::Active)
+            .find_map(|entry| {
+                let suggestion = entry.state.suggestions.get(&pane)?;
+                let goes_on = suggestion.line.len() > typed.len();
+                (goes_on && suggestion.line.starts_with(typed)).then(|| {
+                    let namespace = entry.state.name.rsplit('/').next();
+                    (namespace.unwrap_or_default(), suggestion)
+                })
+            })
+    }
+
+    /// Lets go the lines that the plugins suggested at `pane`'s prompt, as
+    /// its line ended or was emptied, or the user forgot what they gave.
+    pub fn end_suggestions(&mut self, pane: host::PaneId) {
+        for entry in &mut self.entries {
+            entry.state.suggestions.remove(&pane);
+        }
+    }
+
     /// How the panes draw the commands' blocks: each look that an active
     /// plugin asked for.
     pub fn block_looks(&self) -> host::BlockLooks {
@@ -2963,6 +3081,14 @@ impl Plugins {
         self.entries
             .iter()
             .any(|entry| entry.state.status == Status::Active && entry.state.follows)
+    }
+
+    /// Whether the shells' own suggestions rest, as an active plugin, whose
+    /// suggestions show in their place, asked.
+    pub fn replaces_shell_suggestions(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.state.status == Status::Active && entry.state.replaces_suggestions)
     }
 
     /// The side of the status bar where the view of `plugin` goes: the one
@@ -3559,6 +3685,7 @@ impl Plugins {
                     entry.state.searches.retain(|search| search.pane != *pane);
                     entry.state.lingering.retain(|search| search.pane != *pane);
                     entry.state.replaced.retain(|search| search.pane != *pane);
+                    entry.state.suggestions.remove(pane);
                     if let Some(status) = entry.state.popups.remove(pane) {
                         self.out.events.push((
                             Some(entry.state.name.clone()),
@@ -3569,6 +3696,11 @@ impl Plugins {
                         ));
                     }
                 }
+            }
+            // What was suggested for a line that ended or was emptied goes
+            // before the next one shows.
+            Event::LineChanged { pane, line } if !host::keeps_suggestion(line.as_ref()) => {
+                self.end_suggestions(*pane);
             }
             _ => {}
         }
@@ -3921,9 +4053,10 @@ impl Plugins {
             .push((Some(name.to_owned()), Event::PanelClosed(id.clone())));
     }
 
-    /// Takes the reads of rows that ended, and the searches' parts that
-    /// came, as events to their plugins.
-    fn take_reads(&mut self) {
+    /// Takes the reads that ended, or that told a part of what they read,
+    /// and the searches' parts that came, as events to their plugins;
+    /// whether a read did.
+    fn take_reads(&mut self) -> bool {
         // The searches' parts that came, to their plugins.
         for entry in &mut self.entries {
             let name = &entry.state.name;
@@ -3957,22 +4090,28 @@ impl Plugins {
             .collect();
         let Outbox { reads, events, .. } = &mut self.out;
         reads.retain(|read| active.contains(read.plugin.as_str()));
+        // Of the asks of the commands run before in a pane, the last of its
+        // plugin alone has an answer.
+        for at in (0..reads.len()).rev() {
+            if reads[at + 1..]
+                .iter()
+                .any(|later| reads[at].gives_way_to(later))
+            {
+                reads.remove(at);
+            }
+        }
+        let mut told = false;
         reads.retain(|read| {
-            let (lines, complete) = match read.rows.try_recv() {
-                Ok(read) => read,
-                Err(mpsc::TryRecvError::Empty) => return true,
-                // The read's thread did not start, or broke.
-                Err(mpsc::TryRecvError::Disconnected) => (Vec::new(), false),
+            let Some(event) = read.take() else {
+                return true;
             };
-            let event = Event::Lines {
-                id: read.id,
-                pane: read.pane,
-                lines,
-                complete,
-            };
+            // What the shell completes a word with comes after.
+            let goes_on = matches!(event, Event::Completions { pending: true, .. });
             events.push((Some(read.plugin.clone()), event));
-            false
+            told = true;
+            goes_on
         });
+        told
     }
 
     /// Delivers the events posted and emitted since the last delivery, in
@@ -4237,10 +4376,10 @@ impl Plugins {
     /// for its plugin begun. A call that panicked disables its plugin,
     /// whose thread ends, and its writes go.
     pub fn serve(&mut self, context: &mut Context<'_>) -> Served {
-        let mut served = Served::default();
-        let reads = self.out.reads.len();
-        self.take_reads();
-        served.any = self.out.reads.len() < reads;
+        let mut served = Served {
+            any: self.take_reads(),
+            ..Served::default()
+        };
         self.serve_messages(context, &mut served);
         // A read that a call began and that ended before the call did woke
         // the main thread before the call's end brought it here: it comes
@@ -5105,6 +5244,7 @@ fn stop(
     state.window_places.clear();
     state.dim = 0.0;
     state.follows = false;
+    state.replaces_suggestions = false;
     if let Runner::Worker(_) = entry.runner {
         entry.runner = Runner::Stopped;
     }
@@ -5131,6 +5271,7 @@ fn clear_leftovers(state: &mut State, context: &mut Context<'_>, out: &mut Outbo
         }
     }
     release_cursors(state, context.workspace);
+    state.suggestions.clear();
     state.awake = host::Awake::Off;
     state.double_tap = None;
     for id in std::mem::take(&mut state.panels).into_keys() {
@@ -5769,6 +5910,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::SetPaneLook(look) => state.look = look,
             Asked::SetProgramIcons(icons) => state.program_icons = icons,
             Asked::SetFocusFollowsMouse(on) => state.follows = on,
+            Asked::ReplaceShellSuggestions(on) => state.replaces_suggestions = on,
             Asked::SetBlockLooks(looks) => state.block_looks = looks,
             Asked::SelectBlock { pane, command } => match command {
                 Some(command) => {
@@ -5776,6 +5918,14 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 }
                 None => {
                     state.selected_blocks.remove(&pane);
+                }
+            },
+            Asked::SuggestLine { pane, suggestion } => match suggestion {
+                Some(suggestion) => {
+                    state.suggestions.insert(pane, suggestion);
+                }
+                None => {
+                    state.suggestions.remove(&pane);
                 }
             },
             Asked::SetWindowTabBarPlace { window, place } => {
@@ -7072,8 +7222,42 @@ impl Host<'_, '_> {
                     id,
                     plugin: self.state.name.clone(),
                     pane,
-                    rows,
-                    _cancel: Cancel(cancel),
+                    of: Reading::Rows(rows, Cancel(cancel)),
+                });
+                Response::Reading(id)
+            }
+            Asked::PastCommands { pane, start, limit } => {
+                let place = self.pane(pane)?.history_place();
+                let id = new_id();
+                let plugin = self.state.name.clone();
+                let asked = self.context.history.ask(place, &start, limit);
+                self.out.reads.push(Read {
+                    id,
+                    plugin,
+                    pane,
+                    of: Reading::Past(asked),
+                });
+                Response::Reading(id)
+            }
+            Asked::Completions { pane, limit, shell } => {
+                let found = self.pane(pane)?;
+                let place = found.completion_place();
+                let completer = match shell {
+                    host::AskShell::Never => None,
+                    shell => place
+                        .as_ref()
+                        .filter(|place| place.completes)
+                        .and_then(|_| found.completer(shell)),
+                };
+                // What the shell alone tells is nothing of none.
+                let place = place.filter(|_| shell != host::AskShell::Alone || completer.is_some());
+                let asked = self.context.completions.ask(place, limit, completer);
+                let id = new_id();
+                self.out.reads.push(Read {
+                    id,
+                    plugin: self.state.name.clone(),
+                    pane,
+                    of: Reading::Completions(asked),
                 });
                 Response::Reading(id)
             }
@@ -7325,6 +7509,9 @@ impl Host<'_, '_> {
                 Response::ShellCommand(command.map(|command| Box::new(folder_for(command, reads))))
             }
             Asked::EditedLine(pane) => Response::Text(self.pane(pane)?.edited_command_line()),
+            Asked::TypedLine(pane) => {
+                Response::TypedLine(self.pane(pane)?.typed_line().map(Box::new))
+            }
             Asked::SelectedBlock(pane) => {
                 let reads = self.state.reads_processes();
                 let found = self.pane(pane)?;
@@ -7639,6 +7826,14 @@ impl Host<'_, '_> {
                         Code::NotFound,
                         host::no_command(*pane, *command),
                     ));
+                }
+            }
+            Asked::SuggestLine { pane, suggestion } => {
+                self.pane(*pane)?;
+                if let Some(suggestion) = suggestion {
+                    suggestion
+                        .check()
+                        .map_err(|message| Error::new(Code::Failed, message))?;
                 }
             }
             // A line runs at the shell's prompt alone, as it edits an empty
@@ -8582,6 +8777,31 @@ impl Host<'_, '_> {
                     plugin: self.state.name.clone(),
                 }
             }
+            Asked::CompleteLine {
+                pane,
+                line,
+                erase,
+                insert,
+            } => {
+                let completion = host::LineCompletion {
+                    line: &line,
+                    erase,
+                    insert: &insert,
+                };
+                completion
+                    .check()
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                self.writable_pane(pane)?;
+                let typed = self.pane(pane)?.typed_line();
+                host::check_completion(pane, typed.as_ref(), &completion)
+                    .map_err(|why| Error::new(Code::Unavailable, why))?;
+                Request::CompleteLine {
+                    pane: PaneId::of(pane.0),
+                    line,
+                    erase,
+                    insert,
+                }
+            }
             Asked::SetText {
                 view,
                 key,
@@ -8965,6 +9185,7 @@ impl Host<'_, '_> {
                 | Asked::StartTimer { .. }
                 | Asked::CancelTimer(_)
                 | Asked::WatchDoubleTap(_)
+                | Asked::Unbind(_)
         ) {
             self.within_declared()?;
         }
@@ -9049,6 +9270,21 @@ impl Host<'_, '_> {
                 };
                 if !self.state.bindings.contains(&binding) {
                     self.state.bindings.push(binding);
+                    *self.declarations_changed = true;
+                }
+            }
+            Asked::Unbind(keys) => {
+                let (global, keys) = keymap::keys_of(&keys)
+                    .map_err(|message| Error::new(Code::InvalidBinding, message))?;
+                let (bindings, globals) =
+                    (&mut self.state.bindings, &mut self.state.global_bindings);
+                let made = bindings.len() + globals.len();
+                if global {
+                    globals.retain(|(combo, _)| combo.canonical() != keys[0]);
+                } else {
+                    bindings.retain(|binding| !keymap::same_keys(&binding.keys, &keys));
+                }
+                if bindings.len() + globals.len() != made {
                     *self.declarations_changed = true;
                 }
             }

@@ -288,6 +288,11 @@ impl Lists {
         self.states.get(key)
     }
 
+    /// Whether an item of one of them is selected.
+    pub fn any_selected(&self) -> bool {
+        self.states.values().any(|state| state.selected.is_some())
+    }
+
     /// Forgets the lists whose keys `tree` no longer has as lists.
     pub fn updated(&mut self, tree: &Tree) {
         self.states.retain(|key, _| {
@@ -351,8 +356,10 @@ impl Lists {
                 state.selected = selectable(list, selected, true);
             }
             // A menu's list shows its first item selected, as a palette's,
-            // whose Return runs it.
-            if list.menu && state.selected.is_none() && list.count > 0 {
+            // whose Return runs it, but one whose plugin asks for none.
+            if list.unselected {
+                state.selected = None;
+            } else if list.menu && state.selected.is_none() && list.count > 0 {
                 state.selected = selectable(list, 0, true);
             }
             state.keep_within(list);
@@ -1178,6 +1185,41 @@ mod tests {
             told(lists.choose(&tree, node, 7)),
             [UiEventKind::Select { item: 7 }]
         );
+    }
+
+    #[test]
+    fn a_list_of_none_selected_waits_for_its_plugin_to_select_one() {
+        let node = |unselected: bool| {
+            let mut node = headed(8, &[0]);
+            if let Kind::List(list) = &mut node.children[0].kind {
+                list.unselected = unselected;
+            }
+            node
+        };
+        // A menu's first item too, and no context of a selected one.
+        let (tree, layout, list) = laid(&node(true), 1.0);
+        let mut lists = Lists::new();
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        assert_eq!(state(&lists).selected(), None);
+        assert!(!lists.any_selected());
+        // The pointer lights a row still.
+        let frame = layout.frame(&tree, list).unwrap();
+        assert!(lists.hover(
+            (&tree, &layout),
+            Some((list, (frame.x + 20.0, frame.y + 30.0)))
+        ));
+        assert_eq!(state(&lists).hovered(), Some(1));
+        // Its plugin's, of a render that does not say so any more.
+        let (tree, layout, list) = laid(&node(false), 1.0);
+        lists.select(&tree, list, 3);
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        assert_eq!(state(&lists).selected(), Some(3));
+        assert!(lists.any_selected());
+        // One that says so again lets it go.
+        let (tree, layout, _) = laid(&node(true), 1.0);
+        lists.lay_out(&tree, &layout, &mut Fixed);
+        assert_eq!(state(&lists).selected(), None);
+        assert!(!lists.any_selected());
     }
 
     #[test]

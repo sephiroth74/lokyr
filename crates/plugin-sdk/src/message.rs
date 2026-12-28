@@ -26,10 +26,10 @@ use serde::{Deserialize, Serialize};
 use crate::command::{Args, Capability, Command, Error};
 use crate::event::WorkspaceEvent;
 use crate::host::{
-    BarPlace, Binding, Bytes, Color, CommandInfo, Current, DecorationLook, Direction, Edge, Found,
-    GroupId, GroupInfo, Layout, Line, LineText, PaneId, ScreenPoint, Scroll, SearchMatch,
-    SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId,
-    TabInfo, Viewport, WindowId, WindowInfo,
+    AskShell, BarPlace, Binding, Bytes, Color, CommandInfo, Completion, Current, DecorationLook,
+    Direction, Edge, Found, GroupId, GroupInfo, Layout, Line, LineText, PaneId, PastCommand,
+    ScreenPoint, Scroll, SearchMatch, SearchQuery, SelectionKind, SessionId, SessionInfo,
+    ShellCommand, Side, StyleRun, TabId, TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
 };
 use crate::ui::{PanelId, PanelOptions, ViewId};
 use crate::view::Key;
@@ -125,6 +125,10 @@ pub enum Request {
     RegisterCommand(Command),
     /// Binds keys to a command, which needs not be registered yet.
     Bind(Binding),
+    /// Takes away the bindings that the plugin made of these keys, in every
+    /// context, however they are written, as `cmd+}` those of
+    /// `cmd+shift+]`: another plugin's, and the config's, stay.
+    Unbind(String),
     /// Subscribes to the events of these names: the workspace's, as
     /// `tab-created`, or plugins' own, as `search.progress`.
     Subscribe(Vec<String>),
@@ -878,6 +882,105 @@ pub enum Request {
     /// shell marks no prompt, or a program other than a shell is in the
     /// pane's foreground, whose output may hold a prompt's marks of its own.
     EditedLine(PaneId),
+    /// The line that a pane's shell edits at its prompt around the cursor,
+    /// if it edits one and the cursor is in its first line, as
+    /// [`Event::LineChanged`] tells its changes. None as for
+    /// [`Request::EditedLine`], and while the shell's line editor draws
+    /// over its prompt, as readline does through a search of its history;
+    /// of a shell on another machine that marks its prompts, over the
+    /// `ssh` in the pane's foreground, its own.
+    TypedLine(PaneId),
+    /// Looks for the commands that were run before on the machine whose
+    /// shell shows a pane's prompt, on a thread of the host's: the host
+    /// answers with the ask's id, and the commands come as an
+    /// [`Event::PastCommands`] of that id, to the plugin alone. Those whose
+    /// lines start with `start` and go on after it, or all of an empty one:
+    /// first those that ran in the folder that the shell is in, however
+    /// long ago, then those that ran elsewhere, then those that the shell's
+    /// own history alone holds, the latest first in each, a line once. None
+    /// that failed, but one that Control-C ended, nor one typed after a
+    /// space, of several lines, or while the shell hid it; of a shell on
+    /// another machine, over `ssh`, those that ran there alone, and none of
+    /// a pane that shows no prompt. A new ask of the same pane takes the
+    /// place of the plugin's last one, which has no answer then.
+    PastCommands {
+        /// The pane.
+        pane: PaneId,
+        /// What their lines start with, as the line typed before the
+        /// cursor.
+        start: String,
+        /// How many, [`MOST_PAST_COMMANDS`](crate::host::MOST_PAST_COMMANDS)
+        /// at most.
+        limit: usize,
+    },
+    /// Looks for what completes the word before the cursor of a pane's
+    /// prompt, as the shell on this machine edits a line, on a thread of
+    /// the host's: the host answers with the ask's id, and they come as an
+    /// [`Event::Completions`] of that id, to the plugin alone. For a path,
+    /// the files and folders of the one that it names from the shell's,
+    /// folders alone after `cd`, those of a `.` before their names only
+    /// after a `.` typed; for a command's name, once a letter of it is
+    /// typed, the programs of the shell's `PATH` and the shell's own. In
+    /// their names' order, those that go on as typed before those of
+    /// another case. None of a word of a variable, a pattern or an option,
+    /// of a folder of a network's volume, in fish, which has its own, of a
+    /// shell on another machine, nor of a pane that shows no prompt. As
+    /// `shell` says, what the pane's own zsh completes the word with comes
+    /// in their place, options, arguments and descriptions, in the shell's
+    /// order; the host's come where it tells nothing, or takes longer than
+    /// a moment, until it tells. A new ask of the same pane takes the place
+    /// of the plugin's last one, which has no answer then.
+    Completions {
+        /// The pane.
+        pane: PaneId,
+        /// How many, [`MOST_COMPLETIONS`](crate::host::MOST_COMPLETIONS) at
+        /// most.
+        limit: usize,
+        /// Whether it asks the pane's shell too, which takes `pty-write`.
+        #[serde(default)]
+        shell: AskShell,
+    },
+    /// Types at a pane's prompt what completes the line before the cursor,
+    /// as the user types it, into the panes that take their keys: `erase`
+    /// characters erased, one at a time, then `insert`, as a
+    /// [`Completion`](crate::host::Completion) of `line` has them. Where the
+    /// user typed on meanwhile toward the completed line, what it lacks of
+    /// it alone; where the line is another, nothing, and it is refused,
+    /// `unavailable`, as while the shell edits no line. It runs nothing:
+    /// `insert` holds no control character.
+    CompleteLine {
+        /// The pane.
+        pane: PaneId,
+        /// The text before the cursor that it completes.
+        line: String,
+        /// How many of its last characters go.
+        erase: usize,
+        /// What is typed after.
+        insert: String,
+    },
+    /// Suggests a whole command line for the one being typed at a pane's
+    /// prompt, or none, in place of the plugin's last one of the pane: the
+    /// host draws what the typed text lacks after the cursor, faint, never
+    /// as text of the terminal, and shortens it in the frame that shows a
+    /// key typed, or hides it once the typed text differs. It shows while
+    /// [`Event::LineChanged`] tells a line of the cursor at its end, in the
+    /// pane with the keyboard, neither scrolled back nor read-only; and it
+    /// goes as the line ends or is emptied. The user takes it whole with
+    /// `pane.take-suggestion`, or a word of it with
+    /// `pane.take-suggestion-word`, in the keys' context `suggestion`, and
+    /// the host types it.
+    SuggestLine {
+        /// The pane.
+        pane: PaneId,
+        /// The suggestion, or none.
+        suggestion: Option<crate::host::Suggestion>,
+    },
+    /// Has the panes' shells rest the suggestions of their own, in place of
+    /// which the plugin's show, while the plugin runs, as any plugin asks
+    /// it: zsh-autosuggestions' in zsh, from a shell's next prompt on, and
+    /// back at the next one once no plugin asks it. The shells' integration
+    /// does it in the panes' own shells, of no file of the user's changed.
+    ReplaceShellSuggestions(bool),
     /// Runs a command line in a pane's shell, at its prompt: while the
     /// shell edits an empty command line there, as a read of the edited
     /// line tells it, the host pastes `line`, bracketed as the program
@@ -1571,11 +1674,21 @@ impl Request {
                     // them.
                     needed.push(Capability::HistoryRead);
                 }
+                // The commands that Lokyr keeps for the plugin.
+                if names.iter().any(|name| name == PAST_COMMANDS)
+                    && !needed.contains(&Capability::HistoryRead)
+                {
+                    needed.push(Capability::HistoryRead);
+                }
                 if names
                     .iter()
                     .any(|name| name == POINTER || name == CLICK || name == PROMPT_ROWS_MENU)
                 {
                     needed.push(Capability::PointerRead);
+                }
+                // The text typed at the prompt, as its read tells it.
+                if names.iter().any(|name| name == LINE_CHANGED) {
+                    needed.push(Capability::TerminalRead);
                 }
                 // The plugins, as their read of `packages` tells them.
                 if names.iter().any(|name| name == PLUGINS_CHANGED) {
@@ -1592,6 +1705,16 @@ impl Request {
             // the shell runs.
             Self::SetBroadcast { .. } | Self::SetPaneBroadcast { .. } | Self::OpenPopup { .. } => {
                 vec![Capability::WorkspaceWrite, Capability::PtyWrite]
+            }
+            // The line typed at the prompt, and what the folder of the
+            // pane's shell holds; and the key that asks the shell itself,
+            // whose completion functions run.
+            Self::Completions { shell, .. } => {
+                let mut needed = vec![Capability::TerminalRead, Capability::ProcessRead];
+                if *shell != AskShell::Never {
+                    needed.push(Capability::PtyWrite);
+                }
+                needed
             }
             // A key as the user presses it, whose binding runs a command.
             Self::PressKey { .. } => vec![Capability::UserCommands, Capability::PtyWrite],
@@ -1667,7 +1790,9 @@ impl Request {
             | Self::SelectionCells(_)
             | Self::ScreenCells(_)
             | Self::RowCells { .. }
-            | Self::EditedLine(_) => Some(Capability::TerminalRead),
+            | Self::EditedLine(_)
+            | Self::TypedLine(_)
+            | Self::Completions { .. } => Some(Capability::TerminalRead),
             Self::WorkingDirectory(_)
             | Self::Agents
             | Self::SessionFolders
@@ -1680,6 +1805,7 @@ impl Request {
             | Self::CommandLine { .. }
             | Self::ShellCommand { .. }
             | Self::CommandAt { .. }
+            | Self::PastCommands { .. }
             | Self::SelectedBlock(_) => Some(Capability::HistoryRead),
             Self::OpenQuickWindow { .. } | Self::ShowQuickWindow { .. } => {
                 Some(Capability::GlobalHotkey)
@@ -1709,6 +1835,7 @@ impl Request {
             | Self::SendKey { .. }
             | Self::SendMouse { .. }
             | Self::PressKey { .. }
+            | Self::CompleteLine { .. }
             | Self::RunLine { .. } => Some(Capability::PtyWrite),
             // The windows, the tabs and the panes, and where the keys go.
             Self::OpenWindow { .. }
@@ -1767,12 +1894,15 @@ impl Request {
             | Self::Undecorate { .. }
             | Self::MarkGutter { .. }
             | Self::UnmarkGutter { .. }
+            | Self::SuggestLine { .. }
+            | Self::ReplaceShellSuggestions(_)
             | Self::ShowMatches { .. }
             | Self::ShowCursor { .. } => Some(Capability::Decorate),
             // The reads of the workspace, the plugin's own UI, its
             // declarations, its config and its state.
             Self::RegisterCommand(_)
             | Self::Bind(_)
+            | Self::Unbind(_)
             | Self::Subscribe(_)
             | Self::Emit { .. }
             | Self::RunCommand { .. }
@@ -1856,6 +1986,9 @@ impl Request {
             | Self::ShellCommand { .. }
             | Self::CommandAt { .. }
             | Self::EditedLine(_)
+            | Self::TypedLine(_)
+            | Self::PastCommands { .. }
+            | Self::Completions { .. }
             | Self::SelectedBlock(_)
             | Self::Viewport(_)
             | Self::CursorCell(_)
@@ -1955,6 +2088,8 @@ impl Request {
             | Self::SetFocusFollowsMouse(_)
             | Self::SetBlockLooks(_)
             | Self::SelectBlock { .. }
+            | Self::SuggestLine { .. }
+            | Self::ReplaceShellSuggestions(_)
             | Self::ActivateTab(_)
             | Self::FocusPane(_)
             | Self::MoveTab { .. }
@@ -2002,6 +2137,7 @@ impl Request {
             | Self::ChooseFile { .. }
             | Self::Notify { .. }
             | Self::PressKey { .. }
+            | Self::CompleteLine { .. }
             | Self::AnswerAutomation { .. }
             | Self::Packages(_)
             | Self::CancelPackages(_)
@@ -2015,6 +2151,7 @@ impl Request {
             | Self::SetFont(_) => Effect::App,
             Self::RegisterCommand(_)
             | Self::Bind(_)
+            | Self::Unbind(_)
             | Self::Subscribe(_)
             | Self::AddMenuItem(_)
             | Self::StartTimer { .. }
@@ -2043,7 +2180,7 @@ pub enum Response {
     Boolean(bool),
     /// The text's size, in points.
     FontSize(f32),
-    /// A read's id, whose rows come as an event.
+    /// A read's id, whose rows, or whose commands, come as an event.
     Reading(u64),
     /// A search's id, whose matches come as events.
     Searching(u64),
@@ -2096,6 +2233,8 @@ pub enum Response {
     /// A pane's command, or none, boxed, as it is larger than the other
     /// answers.
     ShellCommand(Option<Box<ShellCommand>>),
+    /// The line that a pane's shell edits, or none, boxed as a command is.
+    TypedLine(Option<Box<TypedLine>>),
     /// A pane's view.
     Viewport(Viewport),
     /// A cell, by its column and its row's number, or none.
@@ -2160,6 +2299,13 @@ pub const WINDOW_FOCUS: &str = "window-focus";
 /// The name of [`Event::ViewportChanged`], as a plugin subscribes to it.
 pub const VIEWPORT_CHANGED: &str = "viewport-changed";
 
+/// The name of [`Event::LineChanged`], as a plugin subscribes to it.
+pub const LINE_CHANGED: &str = "line-changed";
+
+/// The name of [`Event::PastCommands`], as a plugin subscribes to it, for
+/// which Lokyr keeps the commands that the panes' shells run.
+pub const PAST_COMMANDS: &str = "past-commands";
+
 /// The name of [`Event::CommandStarted`], as a plugin subscribes to it.
 pub const COMMAND_STARTED: &str = "command-started";
 
@@ -2193,6 +2339,8 @@ pub fn is_event_name(name: &str) -> bool {
             KEYS_CHANGED,
             WINDOW_FOCUS,
             VIEWPORT_CHANGED,
+            LINE_CHANGED,
+            PAST_COMMANDS,
             COMMAND_STARTED,
             COMMAND_ENDED,
             PLUGINS_CHANGED,
@@ -2329,6 +2477,63 @@ pub enum Event {
         pane: PaneId,
         /// Its view.
         viewport: Viewport,
+    },
+    /// The line typed at a pane's prompt changed, or the cursor moved in
+    /// it, as a frame showed it: once a frame at most, of the panes that
+    /// show, to a plugin of `terminal-read`.
+    LineChanged {
+        /// The pane.
+        pane: PaneId,
+        /// The line, as [`Request::TypedLine`] gives it; none once the
+        /// shell edits none, as a command runs.
+        line: Option<TypedLine>,
+    },
+    /// The commands run before that the plugin asked for, to it alone,
+    /// whether it subscribed to them or not, as
+    /// [`Request::PastCommands`] tells them. Lokyr keeps the commands that
+    /// the panes' shells run, for this run and the next ones, while a
+    /// plugin that runs subscribes to this event: of none, a plugin finds
+    /// those that it kept before, and those of the shell's own history.
+    PastCommands {
+        /// The ask's id.
+        id: u64,
+        /// The pane.
+        pane: PaneId,
+        /// The commands, the first the one to suggest.
+        commands: Vec<PastCommand>,
+    },
+    /// What completes the word before the cursor that the plugin asked for,
+    /// to it alone, whether it subscribed to them or not, as
+    /// [`Request::Completions`] tells them.
+    Completions {
+        /// The ask's id.
+        id: u64,
+        /// The pane.
+        pane: PaneId,
+        /// The line's text before the cursor as the host looked, which they
+        /// go on from: once the line is another, they are of it no more.
+        line: String,
+        /// Whether the word stands for a command's name, rather than one of
+        /// its parameters.
+        command: bool,
+        /// How many characters of the line come before the name that they
+        /// complete, which starts there: after its folders and the quote
+        /// that is open.
+        start: usize,
+        /// The cell where that name starts, by its column and its row's
+        /// number, which a popup of them goes below; none of a pane that
+        /// shows no prompt that they complete.
+        #[serde(default)]
+        cell: Option<(u16, i64)>,
+        /// The completions.
+        completions: Vec<Completion>,
+        /// Whether they are all there are: not past the ask's limit, nor
+        /// of a folder too large to be looked through.
+        complete: bool,
+        /// Whether the pane's shell, which was asked, has still to tell its
+        /// own, which come in their place, of the same id.
+        #[serde(default)]
+        pending: bool,
     },
     /// A command that the shell marked started in a pane, as its output's
     /// mark came, of its id among the pane's commands, as a read of them
@@ -2577,6 +2782,9 @@ impl Event {
             Self::KeysChanged => KEYS_CHANGED,
             Self::WindowFocus { .. } => WINDOW_FOCUS,
             Self::ViewportChanged { .. } => VIEWPORT_CHANGED,
+            Self::LineChanged { .. } => LINE_CHANGED,
+            Self::PastCommands { .. } => PAST_COMMANDS,
+            Self::Completions { .. } => "completions",
             Self::CommandStarted { .. } => COMMAND_STARTED,
             Self::CommandEnded { .. } => COMMAND_ENDED,
             Self::ConfigChanged => "config-changed",
@@ -2656,6 +2864,7 @@ impl Request {
         match self {
             Self::RegisterCommand { .. }
             | Self::Bind { .. }
+            | Self::Unbind(_)
             | Self::Subscribe { .. }
             | Self::WatchDoubleTap { .. }
             | Self::Emit { .. }
@@ -2701,6 +2910,7 @@ impl Request {
             | Self::SendKey { .. }
             | Self::SendMouse { .. }
             | Self::PressKey { .. }
+            | Self::CompleteLine { .. }
             | Self::RunLine { .. }
             | Self::Scroll { .. }
             | Self::SetFontSize { .. }
@@ -2733,6 +2943,8 @@ impl Request {
             | Self::SetFocusFollowsMouse { .. }
             | Self::SetBlockLooks { .. }
             | Self::SelectBlock { .. }
+            | Self::SuggestLine { .. }
+            | Self::ReplaceShellSuggestions { .. }
             | Self::SetWindowTabBarPlace { .. }
             | Self::ActivateTab { .. }
             | Self::FocusPane { .. }
@@ -2765,6 +2977,7 @@ impl Request {
             Self::Now { .. } => "now",
             Self::Agents { .. } => "agents",
             Self::SessionFolders => "session-folders",
+            Self::TypedLine { .. } => "typed-line",
             Self::TailnetHosts => "tailnet-hosts",
             Self::SshHosts => "ssh-hosts",
             Self::PaneLabel { .. } => "pane-label",
@@ -2784,7 +2997,9 @@ impl Request {
             Self::FocusedWindow { .. } | Self::OpenQuickWindow { .. } => "window",
             Self::FocusedPane { .. } | Self::Split { .. } | Self::OpenPopup { .. } => "pane",
             Self::LineText { .. } => "line",
-            Self::ReadLines { .. } => "reading",
+            Self::ReadLines { .. } | Self::PastCommands { .. } | Self::Completions { .. } => {
+                "reading"
+            }
             Self::Search { .. } => "searching",
             Self::CursorCell { .. } => "cell",
             Self::SearchMatches { .. } => "matches",
@@ -2969,6 +3184,24 @@ mod tests {
         };
         assert!(!script.is_act());
         assert!(!Event::Timer { id: 1 }.is_act());
+    }
+
+    #[test]
+    fn completions_of_the_shell_itself_take_the_ptys_writes_too() {
+        let asks = |shell: AskShell| {
+            Request::Completions {
+                pane: PaneId(1),
+                limit: 10,
+                shell,
+            }
+            .capabilities()
+        };
+        let reads = [Capability::TerminalRead, Capability::ProcessRead];
+        assert_eq!(asks(AskShell::Never), reads);
+        for shell in [AskShell::Now, AskShell::Again, AskShell::Alone] {
+            let writes = [&reads[..], &[Capability::PtyWrite]].concat();
+            assert_eq!(asks(shell), writes, "{shell:?}");
+        }
     }
 
     #[test]

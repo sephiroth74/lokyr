@@ -162,7 +162,7 @@ return Search
   - The Rust SDK ships a fake host for unit tests, `lokyr_plugin_sdk::fake::FakeHost`, of its `fake` feature, a plugin's dev-dependency. The test sets what it holds, its panes, their lines, rows, links, styles, selections and directories, the commands that their shells marked and their views, the focus, the clipboard, the text's size, the targets not there, and the plugin's config and state; it answers the requests as the app's host does, the reads at once and the writes as the call returns, then the app's requests, refuses what the plugin's capabilities lack, and keeps the plugin's commands, bindings and subscriptions, what it did as the requests themselves, its decorations, its panels and its views' trees. It checks what the app's host checks, of the same code where the SDK holds it, the grammars of a binding's keys and of a context, the names, a command's registration and a call's arguments: a request of a pane, a tab, a window or a view not there, of a value out of its range, of a name, keys or a context that is none, of a command that is not registered or that the manifest does not declare, fails as it would in the app; `with_capabilities`, `with_uses`, `with_slots`, `with_pages` and `with_commands` give what the plugin's manifest declares and the commands of the app's and of the other plugins', `with_manifest` the manifest's own; `show_page` opens the settings' window at one of the plugin's pages as a click on its tab does, which the plugin's `show_page` opens too, `hide_page` closes it, and `page` tells the one shown; `take_renders` tells the renders that the calls asked for, a panel's opening among them; a config's change reaches an active plugin alone, its schema's defaults the test's to give. Its workspace is the app's, of the panes that the test gives: each window's tabs in their order and the one that it shows, each tab's layout, the pane of its keyboard and its zoom; the plugin's writes change it as the app's workspace changes, owing their events in the app's order, and a later write of a call finds what an earlier one opens; a drag of a pane's edge changes nothing of it, as it has no sizes. It owes the plugin its events, which `deliver` gives it as a batch, and `snapshot` writes a view tree as text, a node a line, for tests to compare. It searches literal text alone, in each row apart, its matches in one event, where the app's host searches regexes and logical lines too. It renders an image as a clear pixel, at the scale asked for or of a display of 2, its checks the app's, and keeps the ids of four at most, `kept_images`, as the app keeps their pictures. `awake` tells what the plugin keeps from idle sleep. `popups` tells the popups that the plugin opened, and `close_popup` ends one's command of a status and closes it, as the app does, which the plugin hears · Since 1.5. Its pane's view's cells are its rows' texts and styles, its selection's cells those that the test gives, which a deselection takes away; an image on its clipboard, `clipboard_image`, takes its text's place; a save's panel shows as the call returns, one a window, `saves` tells those that show, and `answer_save` closes one, of a path, whose file `saved_file` then holds, or of none, as the plugin hears at the next delivery; a folder's choice alike, `folder_choices` and `answer_folder` · Since 1.9. It holds a call within the app's bounds, its writes and requests of the app's together, its searches, which a look refuses and a failed call ends, its images, which a look refuses too, and a plugin's declarations, one made again changing nothing; it tells `tab-changed` as a tab's title, its own or its active pane's, its color or its marks change, a tab shown losing its activity and its bell, and, to a plugin that does not read the processes, the changes of what it reads alone, which reads no program's marks nor a pane's folder; a command's first row is its prompt's or its first mark's, a mark above the rows held having left the scrollback, as the app's. The conformance suite holds it to the app's host. `core-actions`' and `links`' tests run on it.
   - The fake host keeps a temporary file's bytes in memory, `temporary_file`, its path in `/tmp/lokyr-temporary` or the folder that `set_temporary_folder` gives, refused as the app's host refuses it, of a call that only looks too; a folder's branch is the one that `set_git_branch` gives a folder over it; the plugin's reads since the last take show, `take_reads`, and its reads of rows that it has yet to hear of are cut short, as a resize cuts them, `cut_reads` · Since 1.4.
   - For Luau, `sleip test` runs the plugin's tests on the same fake host: each file `tests/*.luau`, its folders' files its modules, returns a table of functions, each a test, which takes a `TestHost` of its own, the plugin made anew of a fresh VM, of its manifest's capabilities and its English messages of no argument, of a pane that has the focus. `TestHost`, which `lokyr.d.luau` declares, activates the plugin, runs its commands and looks, gives it events and its views' events, renders its views, tells its panels, its commands, its writes, its state and the clipboard, moves the host's time on, its timers' events given, and sets a message, the clipboard and its config; it gives the pane's view and its selection cells, `set_screen` and `set_selection`, and tells the clipboard's image, the saves whose panels show, which `answer_save` closes of a path or of none, the file that a save wrote, `saved_file`, the folders' choices whose panels show, `folder_choices`, which `answer_folder` closes of a folder or of none · Since 1.9, the images that the host keeps, and what the plugin keeps from idle sleep, `awake`; it tells the focused window and its tab, `window` and `tab`, opens a tab as ⌘T opens one, `open_tab`, tells the popups that the plugin opened, `popups`, and ends one's command of a status, `close_popup`, as its plugin hears · Since 1.5, gives a tab the marks that a read of the tabs tells, as `running`, `set_tab_marks`, of which the plugin hears `tab-changed`, and tells the plugin's menu items, `menu_items`. A render that fails, or a tree that the host refuses, raises its error. A test fails at its first error, as `assert` raises it or a call that the plugin fails raises the plugin's, of its file and line, and runs 10 s at most; the tests run in a VM of the plugins' sandbox, whose `require` reads the plugin's modules. `sleip check` checks the tests' types too, a view's event of a field that the host fills in where it is left out optional, as `submit`'s `shift` and `alt` and `input-changed`'s `revision`, so that a test written before a newer Lokyr added such a field still checks · not released yet.
-  - `TestHost` gives the pane the commands that its shell marked, `set_commands`, their rows the screen's from 0, the pane its folder, `set_directory`, and a folder a repository's branch, `set_git_branch`; it tells a temporary file's bytes, `temporary_file`, the side of the status bar of the plugin's view, `status_bar_side`, and the plugin's reads since the last look, `reads`, and cuts its reads of rows short, as a resize does, `cut_reads` · Since 1.4.
+  - `TestHost` gives the pane the commands that its shell marked, `set_commands`, their rows the screen's from 0, the pane its folder, `set_directory`, and a folder a repository's branch, `set_git_branch`; it tells a temporary file's bytes, `temporary_file`, the side of the status bar of the plugin's view, `status_bar_side`, and the plugin's reads since the last look, `reads`, and cuts its reads of rows short, as a resize does, `cut_reads` · Since 1.4. It types a line at the pane's prompt, or takes it away, `set_typed_line`, of which the plugin hears `line-changed`, and gives the pane's shell the commands that were run before, `set_past_commands`, which `past_commands` then finds, and the word before the cursor what completes it, `set_completions`, which `completions` then finds, or what the pane's own shell completes it with, `set_shell_completions`, for an ask that asks the shell too, and it tells the line that the plugin suggests there, `suggestion` · not released yet.
 
 ## The Luau API
 
@@ -493,6 +493,7 @@ type Node = {
     row: Node?, -- for list nodes: the template of a row, of containers, texts, icons, spacers and separators
     row_height: number?, -- for list nodes, of rows of one height, a point at least; without it, each row takes its own, a point at least
     menu: boolean?, -- for list nodes, a menu's look: the row under the pointer hovered, the selection a rounded band inset from its edges, of the accent's whether the list has the keyboard or not, the first item selected as it shows, as a palette's, and a row activated of a click, the selected one's too, as a menu's item, where another list's takes a double click
+    unselected: boolean?, -- for list nodes, whether no item is selected as it shows, a menu's first one neither, until the plugin selects one of a render without it, as a popup that waits for the first arrow · not released yet
     tabs: { { label: string, icon: string?, disabled: boolean? } }?, -- for tabs nodes, in their order: a control of them over the box of its page, its child
     chosen: number?, -- for tabs nodes, the tab chosen, whose page is its child; a click or the arrows choose another, as "select" tells
     distribution: ("fit" | "fill" | "fill-equally" | "fill-proportionally")?, -- for tabs nodes, as macOS's segmented controls: each tab of its content's width, the control in the middle, by default; or the control of the view's width, each tab of its content's and an equal share of the room left, of equal widths, or of its content's share
@@ -571,6 +572,42 @@ type ShellCommand = {
     status: number?,
     started: number?, ended: number?, folder: string?, host: string?, remote: boolean?,
 }
+
+-- The line that a pane's shell edits at its prompt, as its cells show it, around the cursor, the cursor in the first
+-- line of the command: its text before the cursor, the spaces before it too; its text from the cursor on, without the
+-- spaces that end it, of the line or of a suggestion that the shell shows after it; whether the shell shows more lines
+-- under it, `below`, such as a completions' list, a search of its history or the rest of a command of several lines;
+-- and the machine of the shell where it is another one, `host`, as over ssh, by the name that the shell told or as
+-- `ssh` was given it · not released yet.
+type TypedLine = { before: string, after: string, below: boolean, host: string? }
+
+-- A command that was run before, of this run of Lokyr's or of an earlier one, or that the shell's own history holds: its
+-- line, of no line break nor control character; whether it ran in the folder that the pane's shell is in, `here`, false
+-- of the shell's own history, which tells no folder; and when it started last, in seconds since 1970-01-01, in UTC, nil
+-- of the shell's own history · not released yet.
+type PastCommand = { line: string, here: boolean, time: number? }
+
+-- What completes the word before the cursor of a pane's prompt: what it is; its name, as a person reads it, without the
+-- folders that hold it, a control character or one that hides shown by its code; how many of the characters before the
+-- cursor to erase first, one at a time, none for most, as where the name is of another case than what was typed,
+-- `erase`; and what to type after, `insert`, quoted as the shell reads it and holding no control character nor one that
+-- hides. A folder's `insert` ends with a `/`, its quote open still. Whether the word goes on after it, `goes_on`, as a
+-- folder's and an option's that takes a value, `--color=`, do: a space ends any other. And what the shell tells of it,
+-- `description`, in a line, as an option's use; none of Lokyr's own names · not released yet.
+type Completion = { kind: CompletionKind, name: string, erase: number?, insert: string, goes_on: boolean?, description: string? }
+type CompletionKind = "command" | "folder" | "file" | "option" | "argument"
+
+-- Whether `completions` asks the pane's own shell too: not at all, "never", as while the user types; "now", as at the
+-- user's key; "again", as they type on after it, which narrows what the shell told last and asks it only where that
+-- tells nothing of the line, as of its next word; or "alone", as "now" but for what the shell alone tells, in one
+-- answer, of no names of Lokyr's own, as for a key that gives way to the shell's own · not released yet.
+type AskShell = "never" | "now" | "again" | "alone"
+
+-- A command line that a plugin suggests for the one being typed at a pane's prompt: the whole line, the text already
+-- typed too, of one line with no control character nor one that hides, 4096 bytes at most; and whether the key that
+-- takes it shows after it, in key caps whose click opens the suggestion's menu, as it does by default
+-- · not released yet.
+type Suggestion = { line: string, key_cap: boolean? }
 
 -- A pane's view, as its last frame showed it: the number of its first row, its rows, the number of the screen's first
 -- row, as `top` is while it shows the screen and less above, the number of the oldest row, which the scrollback's limit
@@ -670,6 +707,24 @@ type Event =
     -- took rows away, the epoch or the screen shown; once a frame of the pane at most, a pane that does not show telling
     -- it as it shows again.
     | { kind: "viewport-changed", pane: PaneId, viewport: Viewport }
+    -- The line typed at a pane's prompt changed, or the cursor moved in it, as a frame showed it, none once the shell
+    -- edits none, as `typed_line` gives it; once a frame of the pane at most, a pane that does not show telling it as
+    -- it shows again. To a plugin of `terminal-read`, which a subscription needs; the host reads no line while no
+    -- plugin follows it · not released yet.
+    | { kind: "line-changed", pane: PaneId, line: TypedLine? }
+    -- The commands run before that the plugin asked for with `past_commands`, to it alone, whether it subscribed to them
+    -- or not, the first the one to suggest. Lokyr keeps the commands that the panes' shells run, for this run and the
+    -- next ones, only while a plugin subscribes to this event, which needs `history-read` · not released yet.
+    | { kind: "past-commands", id: number, pane: PaneId, commands: { PastCommand } }
+    -- What completes the word before the cursor, as the plugin asked for with `completions`, to it alone, whether it
+    -- subscribed or not: the line's text before the cursor as the host looked, `line`, of which they are no more once
+    -- it is another; whether the word stands for a command's name, `command`; how many of the line's characters come
+    -- before the name that they complete, `start`; the cell where that name starts, its column and its row's number,
+    -- under which a popup of them goes, `cell`, none where Lokyr completes nothing; and whether they are all there are,
+    -- `complete`, not past the ask's limit nor of a folder too large to be looked through. With `pending`, the shell that
+    -- the ask asked is late, and these are Lokyr's own names meanwhile: another "completions" of the same id brings the
+    -- shell's in their place, or the same ones once more, not pending, where it tells none · not released yet.
+    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, start: number, cell: { number }?, completions: { Completion }, complete: boolean, pending: boolean? }
     -- A command that the shell marked started, as its output's mark came, and ended, as its end's came, of the status
     -- that the shell told; or of none, as its pane let go of it before its end, as a reset or a screen cleared under it
     -- does. A shell that marks no end tells none. To a plugin of `history-read`, which a subscription needs.
@@ -847,7 +902,11 @@ type MenuBarItem = {
 -- panels give `namespace.open` while one shows, not one of a pane behind another tab or a zoomed pane, and
 -- `namespace.focused` while one has the keyboard, and its selection of a block `namespace.selected` while the pane
 -- that has the keyboard shows it · Since 1.4; each panel alone gives `namespace.panel.open` and
--- `namespace.panel.focused` too, of its id, as "search.find-all.focused" · Since 1.6. A key taken from every
+-- `namespace.panel.focused` too, of its id, as "search.find-all.focused" · Since 1.6; and `suggestion` holds while a
+-- line suggested at the prompt shows in the pane that has the keyboard · not released yet; `namespace.panel.selected`
+-- while a list of the panel has an item selected, `pane.prompt` while the shell of that pane edits a line at its
+-- prompt, `pane.fish` while that shell is fish, and `pane.zsh` while it is the pane's own zsh, on this Mac, which tells
+-- `completions` · not released yet. A key taken from every
 -- app, with `global-hotkey`, starts with "global:", as "global:ctrl+`", without `when`: one key, by its place on the US
 -- layout, with Command, Control or Alt, or a function key; the config's global keys come first.
 type Binding = { keys: string, command: string, args: Args?, when: string? }
@@ -879,6 +938,9 @@ type Cx = {
     -- Declarations, at once.
     register_command: (command: Command) -> (boolean, Error?),
     bind: (binding: Binding) -> (boolean, Error?),
+    -- Takes away the plugin's own bindings of `keys`, however they are written, in every context, as one that a key of
+    -- its config turns off; none of another plugin's nor of the config's · not released yet.
+    unbind: (keys: string) -> (boolean, Error?),
     -- An item of a menu, of a registered command and its arguments, which the plugin may run, for as long as it runs.
     add_menu_item: (item: MenuItem) -> (boolean, Error?),
     -- The workspace's events, as "tab-created", the pointer's, "pointer", the windows' focus, "window-focus", and plugins' own, as
@@ -1321,6 +1383,50 @@ type Cx = {
     -- where the end is past its first column and the next prompt's otherwise, or to the next command's first row of
     -- one that has not ended; nil above every command, or past an end before the next command · Since 1.4.
     command_at: (pane: PaneId, row: number) -> (ShellCommand?, Error?),
+    -- Requires `history-read`: the commands run before on the machine whose shell shows the pane's prompt, whose lines
+    -- start with `start` and go on after it, or all of "", `limit` at most and 256 at most, looked for on a thread of
+    -- the host's: returns the ask's id, and they come as "past-commands". First those that ran in the shell's folder,
+    -- however long ago, then those that ran elsewhere, then those that the shell's own history file alone holds, zsh's
+    -- or bash's, the latest first in each, a line once; none that failed, but one that Control-C ended; over `ssh`,
+    -- those that ran on that host alone; none of a pane that shows no prompt. A new ask of the same pane takes the place
+    -- of the plugin's last one, which has no answer then · not released yet.
+    past_commands: (pane: PaneId, start: string, limit: number) -> (number?, Error?),
+    -- Requires `terminal-read` and `process-read`: what completes the word before the cursor of the pane's prompt,
+    -- `limit` at most and 256 at most, looked for on a thread of the host's, within 200 ms and 10 000 entries of a
+    -- folder: returns the ask's id, and they come as "completions". The files and the folders of the path being typed,
+    -- from the folder that the shell is in, the folders alone after `cd`; or, for a command's name of a letter at least,
+    -- the programs of the shell's `PATH` and the shell's own commands. `~`, `$HOME`, quotes and escapes are read as zsh
+    -- and bash read them; small letters match either case, and capitals their own; a name that starts with a `.` comes
+    -- once its `.` is typed. None of a word that holds another variable, a command's output or a pattern, nor of an
+    -- option; of a folder of a network's volume; of a line of several rows, or with a list under it; over `ssh`, whose
+    -- files are another machine's; nor in fish, which completes on its own. For the commands run before, ask
+    -- `past_commands`. A new ask of the same pane takes the place of the plugin's last one, which has no answer then.
+    -- With `shell`, which requires `pty-write` too, the pane's zsh is asked as well, on this Mac and with Lokyr's shell
+    -- integration: a copy of it runs its completion functions, and what they find comes in place of the names above, in
+    -- the shell's order: a command's options and arguments, with what they do, and the words that those functions work
+    -- out. They may run programs, so ask at the user's key alone. Where it tells nothing within 300 ms, the names above
+    -- come first, `pending`, and the shell is waited for 5.5 seconds at most; "alone" waits as long, for the shell's
+    -- alone · not released yet.
+    completions: (pane: PaneId, limit: number, shell: AskShell?) -> (number?, Error?),
+    -- Requires `pty-write`: types at the pane's prompt what completes the line before the cursor, `line`, as the user
+    -- types it, into every pane that takes their keys, as a broadcast has them: `erase` characters erased, then
+    -- `insert`, as a completion of that line has them. Where the user typed on meanwhile toward the completed line, only
+    -- what it still lacks; refused, `unavailable`, where the line is another by then or the shell edits none. It runs
+    -- nothing: `insert` holds no control character · not released yet.
+    complete_line: (pane: PaneId, line: string, erase: number, insert: string) -> (boolean, Error?),
+    -- Suggests a whole command line for the one being typed at the pane's prompt, or none, in place of the plugin's last
+    -- one there: the host draws what the typed text lacks of it after the cursor, faint, over blank cells, never in the
+    -- terminal's text, in the frames whose line still starts it; the user takes it with → or, a word at a time, with
+    -- ⌥→, `pane.take-suggestion` and `pane.take-suggestion-word`, whose keys' context is `suggestion`. It stays until
+    -- the line ends or is emptied: a plugin that has nothing better for a longer line gives none anew. Of several
+    -- plugins' lines that go on from the typed one, that of the plugin started first shows. None shows while the input
+    -- is hidden, composed or read-only, while the view is scrolled back, nor in a shell that suggests its own, as fish
+    -- · not released yet.
+    suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (boolean, Error?),
+    -- The shells' own suggestions rest while the plugin runs, as any plugin asks, so that the plugin's show in their
+    -- place: zsh-autosuggestions' in zsh, from each shell's next prompt on, and back at the next one once no plugin asks
+    -- it. The shells' integration does it, in the panes' own shells alone, of no file of theirs changed · not released yet.
+    replace_shell_suggestions: (on: boolean) -> (boolean, Error?),
     -- The view, as its last frame showed it, which "viewport-changed" tells the changes of; no capability, as it tells
     -- no text.
     viewport: (pane: PaneId) -> (Viewport?, Error?),
@@ -1395,6 +1501,11 @@ type Cx = {
     -- it; "" of nothing typed; nil while a command runs, a program's own screen shows, the shell marks no prompt, or a
     -- program other than a shell is in the pane's foreground · Since 1.4.
     edited_line: (pane: PaneId) -> (string?, Error?),
+    -- Requires `terminal-read`: the line that the shell edits at its prompt around the cursor, as "line-changed" tells
+    -- its changes, of a shell on another machine that marks its prompts too, over `ssh`; nil where `edited_line` is
+    -- nil on this Mac, while the pane hides what is typed, while the cursor is past the command's first line, and while
+    -- the shell's line editor draws over its prompt, as bash does through a search of its history · not released yet.
+    typed_line: (pane: PaneId) -> (TypedLine?, Error?),
     -- Requires `pty-write`: a command line run at the shell's prompt, pasted, bracketed as the program asks, and
     -- Return, of no confirmation, while the shell edits an empty command line, as `edited_line` tells it; refused,
     -- `unavailable`, otherwise, and of a line of nothing but spaces · Since 1.4.
@@ -1566,11 +1677,11 @@ type Plugin = {
 | `global-hotkey` | System-wide shortcuts, bindings of `global:` keys, a modifier's double tap from any app, `watch_double_tap`, and quick windows, which slide in over every app's | Medium |
 | `env-read:<name>` | Reading the listed variables of the app's environment and of the panes' programs', with `*` as `AWS_*` | High: they often hold secrets, as `GITHUB_TOKEN` |
 | `input-read` | Seeing the keys typed before they reach the program | Very high: a keylogger's power |
-| `history-read` | Reading the commands that the shell ran and their output, which shell integration marks, and hearing their starts and ends of their exit statuses, as `shell_commands`, `shell_command`, `command_at`, `command-started` and `command-ended` | High: a password typed by mistake ends up there |
-| `process-read` | Seeing the panes' processes: their command lines and working directories, a command's folder among them, the git branch of a folder, `git_branch`, and what their programs tell of their state, as an agent's and a session's status; hearing as a command that the shell marked starts and ends, `command-started` and `command-ended`, of no exit status · Since 1.4 | Medium: command lines can hold passwords |
+| `history-read` | Reading the commands that the shell ran and their output, which shell integration marks, and hearing their starts and ends of their exit statuses, as `shell_commands`, `shell_command`, `command_at`, `command-started` and `command-ended`; and finding those run before, of the history that Lokyr keeps and of the shell's own file, as `past_commands` and `past-commands` · not released yet | High: a password typed by mistake ends up there |
+| `process-read` | Seeing the panes' processes: their command lines and working directories, a command's folder among them, the git branch of a folder, `git_branch`, with `terminal-read` the names of the files that complete the word typed at the prompt, `completions` · not released yet, and what their programs tell of their state, as an agent's and a session's status; hearing as a command that the shell marked starts and ends, `command-started` and `command-ended`, of no exit status · Since 1.4 | Medium: command lines can hold passwords |
 | `workspace-write` | Opening, closing and moving windows, tabs and panes, a closed tab kept and given back, tabs pinned and grouped, sessions made and switched, the typed input broadcast to a tab or a window, with `pty-write`, the keyboard's focus between them, which waits for the user's pause while the user types or the input hides · Since 1.7.1, a split's ratio, the panes equalized and swapped, the zoom, and the app's quit | High: it can end every program, start shells, or move the keys typed to another pane |
 | `pane-view` | The panes' scroll and selection, the screen and the scrollback cleared, the font's size, the tabs' titles and colors, the tab bar's place, the inactive panes' fade and the focus that follows the mouse | Medium: a cleared scrollback is lost text, and a selection is what a copy takes |
-| `decorate` | Drawing over a pane: decorations and their labels, the gutter's marks, a search's matches and a held cursor | Medium: a drawing over the text can show what the terminal does not hold |
+| `decorate` | Drawing over a pane: decorations and their labels, the gutter's marks, a search's matches and a held cursor, and the line suggested at its prompt · not released yet | Medium: a drawing over the text can show what the terminal does not hold |
 | `pointer-read` | The `pointer` event: the cell under the pointer over the panes, and the modifiers held; the `click` event, a plain click on a pane's cell, and the `prompt-rows-menu` event, a context click on a block's pinned prompt rows · Since 1.4 | Low |
 | `tailnet-read` | The tailnet's hosts, as Tailscale's command line tells them, `tailnet_hosts`: their names, MagicDNS names, addresses, systems and tags, which are online, when each was seen last and which run Tailscale SSH; Lokyr runs the command line on ask alone · Since 1.8 | Medium: the machines of the network and their addresses |
 | `keep-awake` | Keeping the system, or the system and the display, from idle sleep, `keep_awake`, of a power assertion that the host holds for every plugin together, the strongest that one asks, and releases as the last lets go, stops, faults or is turned off | High: a display kept awake keeps the screen from locking, and of a battery's cost |
@@ -1579,7 +1690,7 @@ type Plugin = {
 | `user-commands` | Running any command as if run by hand, without declaring it, as the palette does; reading the whole registry, with each command's plugin, keys and context, the plugins installed, and the menu bar's items, `menu_bar_items`; a key pressed as the user presses it, `press_key`, with `pty-write` · Since 1.6 | Very high: `pane.send-text` types into the shell |
 | `appearance-write` | Previewing a theme, a monospaced font family and a face's style, and naming the ones chosen in the config's `[theme]` and `[font] family`, edited in place, `preview_theme`, `set_theme`, `preview_font`, `preview_font_style` and `set_font`, as the palette's theme picker and a font picker do | Medium: the config changes, visibly and reversibly; no text of a pane, no command, no file but the config's two keys |
 
-A request takes every capability that it needs, as a subscription to `pointer` and to `command-started` takes `pointer-read` and `history-read` or `process-read`. The reads of the workspace, the plugin's own views, panels and questions, its declarations, its config and its state take none; neither does a file saved through the save panel, where the place is chosen in the panel and the host writes it, nor a folder, or a file · not released yet, chosen through the open panel, whose path alone the plugin learns, nor an image of the plugin's own cells.
+A request takes every capability that it needs, as a subscription to `pointer` and to `command-started` takes `pointer-read` and `history-read` or `process-read`, and one to `line-changed`, `terminal-read`, and to `past-commands`, `history-read` · not released yet; and `completions` takes both `terminal-read` and `process-read`, and `pty-write` too where it asks the pane's shell · not released yet. The reads of the workspace, the plugin's own views, panels and questions, its declarations, its config and its state take none; neither does a file saved through the save panel, where the place is chosen in the panel and the host writes it, nor a folder, or a file · not released yet, chosen through the open panel, whose path alone the plugin learns, nor an image of the plugin's own cells.
 
 - **Commands**: each has a category, `app`, `windows`, `tabs`, `panes`, `input`, `clipboard`, `edit`, `find` or `view` to start with, and the capabilities that its action needs, as `pane.paste` needs `clipboard-read` and `pty-write`. A plugin declares in its manifest the commands that it runs, `[uses] commands`, by name or by namespace, as `tabs.*`: one that it did not declare fails with `denied`, 301, and one whose capabilities it lacks with `denied`, 302. The commands run by hand, through the keys, the menus or a plugin with `user-commands`, as the palette, and the plugin's own need no declaration. Without `user-commands`, a plugin reads the commands' names, titles, categories and parameters, not their plugins. Each command of Lokyr's own, the app's and its plugins', takes the capabilities of what it does: `tabs.close`, `splits.split`, `window.new` and `app.quit` take `workspace-write`, `tabs.rename` and `window.set-title` `pane-view`, the find bar's and the copy mode's commands what they read and draw, `pane.search-web` `open` and `terminal-read`, and `window.open-layout`, `pane.popup` and the broadcast's commands `pty-write` too; the commands of the system and the integrations, such as Make Lokyr the Default Terminal, run of `user-commands` alone · Since 1.5; so does Quick Look's, `links.quick-look`, as a page loads with no question · not released yet.
 - **Declaration and consent**:
@@ -1666,6 +1777,8 @@ installed ──▶ resolved ──▶ consent ──▶ loaded ──▶ active
 | `progress` | The programs' progress (OSC 9;4), in the `window-strip` slot; the tab shows it with `tabs` | F3 |
 | `command-header` | The command whose output the view shows, at the pane's top, a pill of its line on a hairline across the pane, in an overlay of the pane's top, over OSC 133's marks, as iTerm2's | F3 |
 | `copy-mode` | The keyboard's selection over the screen and the scrollback, as tmux's and vim's | F3 |
+| `suggestions` | The line suggested at the prompt, of the commands run before that start as the typed text does, those of the pane's folder first, `past_commands`' best, given with `suggest_line` | F5b |
+| `completions` | The popup of what completes the word at the prompt's cursor, `completions`' names, those of the pane's zsh at the key, then `past_commands`' lines, in an overlay under the word's cell; the keyboard stays the pane's, its keys bound to the panel's contexts, and an item goes in with `complete_line` | F5b |
 | `tmux-cc`, `profiles` | iTerm2 power features; the broadcast, since 1.5, and the triggers, of 1.7, are Lokyr's own, of no plugin | F5b |
 | `images` | Inline images | F5c |
 

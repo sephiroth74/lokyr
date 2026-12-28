@@ -280,7 +280,7 @@ pub(super) fn shapes(bars: &[Bar], tokens: &Tokens, scale: f64) -> Vec<Shape> {
 
 /// Whether `position`, in points, is in `area`, in pixels, on a display of
 /// `scale`.
-fn holds(area: Rect, position: Point, scale: f64) -> bool {
+pub(super) fn holds(area: Rect, position: Point, scale: f64) -> bool {
     let (x, y) = (position.x * scale, position.y * scale);
     let (left, top) = (f64::from(area.x), f64::from(area.y));
     (left..left + f64::from(area.width)).contains(&x)

@@ -73,6 +73,7 @@ mod folders;
 pub(crate) mod frame;
 mod gateway;
 mod held_views;
+mod history;
 pub(crate) mod images;
 pub(crate) mod inline_images;
 mod input;
@@ -93,6 +94,7 @@ mod sessions;
 mod settings_tab;
 mod spawn;
 mod ssh;
+pub(crate) mod suggestions;
 mod surfaces;
 mod tab_drag;
 pub(crate) mod taildrop;
@@ -291,6 +293,21 @@ const INSTALL_HOST: &str = "pane.install-host-integration";
 /// the ssh session of the pane with the keyboard, in a popup as the
 /// install's.
 const REMOVE_HOST: &str = "pane.remove-host-integration";
+/// The command that forgets the commands of its `line`, which the history
+/// of the shells' commands gives no more until it is run again.
+const FORGET_COMMAND: &str = "history.forget";
+/// The command that forgets every command that the history keeps, once the
+/// user confirms it.
+const CLEAR_HISTORY: &str = "history.clear";
+/// The keys' context while the shell of the pane with the keyboard edits a
+/// line at its prompt.
+const PROMPT: &str = "pane.prompt";
+/// The command that types what the line suggested at the prompt adds to
+/// the one typed there.
+const TAKE_SUGGESTION: &str = "pane.take-suggestion";
+/// The command that types the next word of the line suggested at the
+/// prompt.
+const TAKE_SUGGESTION_WORD: &str = "pane.take-suggestion-word";
 
 /// Shows the cursor guide, the band across the cursor's row, or hides it,
 /// in every window, until the config's `[cursor] guide` changes.
@@ -333,6 +350,18 @@ const SEARCH_WEB: &str = "pane.search-web";
 /// The commands that the context menu alone shows, as they name the
 /// selection.
 const CONTEXT_ONLY: [&str; 4] = [LOOK_UP, MAN_PAGE, MAN_SEARCH, SEARCH_WEB];
+
+/// The command that shows the completions of the prompt's word, which no
+/// context menu has, as it is of the cursor, not of the cell clicked.
+const SHOW_COMPLETIONS: &str = "completions.show";
+
+/// The commands of the completions' popup, whose keys act while it shows,
+/// and of the Tab that opens it at zsh's prompt: no menu has them.
+const OF_COMPLETIONS: [&str; 3] = [
+    "completions.insert",
+    "completions.close",
+    "completions.complete",
+];
 
 /// The commands that give the app an appearance, as the View menu's
 /// Appearance chooses it, each with its own and its title's message.
@@ -712,6 +741,13 @@ pub struct App<B: Backend> {
     /// The ssh config's hosts, as a thread of their own reads them on a
     /// plugin's ask.
     ssh_hosts: lokyr_kernel::ssh::config::Cache,
+    /// The commands that the panes' shells ran, kept in the state's folder
+    /// while a plugin follows them, and looked through on a thread of
+    /// their own.
+    history: lokyr_kernel::history::History,
+    /// What may complete the word at a prompt, looked for on a thread of
+    /// their own.
+    completions: lokyr_kernel::completions::Completions,
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
@@ -909,6 +945,8 @@ pub struct App<B: Backend> {
     /// The fingerprint of the plugins that follow the panes' views, as
     /// [`Plugins::listeners`] gives it, as they were last told them.
     viewport_listeners: u64,
+    /// The same of the plugins that follow the lines typed at the prompts.
+    line_listeners: u64,
     /// Whether the frame drawn changed the text under the pointer that the
     /// plugins were told of, as its row changed or its pane scrolled under
     /// it, of which they are told again.
@@ -925,6 +963,9 @@ pub struct App<B: Backend> {
     /// last window that closed, and the windows open as the app quits;
     /// `None` keeps nothing, as in the tests.
     state: Option<PathBuf>,
+    /// Whether the file that rests the shells' own suggestions is there, as
+    /// the app last left it; `None` before it looked.
+    shell_suggestions_rest: Option<bool>,
     /// The terminals' window that took the focus last, which is the one in
     /// front as the app quits, though the app is not active, or behind the
     /// settings' window of their own, which has no directory.
@@ -1160,6 +1201,9 @@ pub struct App<B: Backend> {
     tab_drag: Option<tab_drag::TabDrag<B>>,
     /// The question before quitting, while it waits for its answer.
     quit_ask: Option<AlertId>,
+    /// The question before the commands' history is cleared, while it waits
+    /// for its answer.
+    history_ask: Option<AlertId>,
     /// The alerts of no window, each on its own, until their answers.
     lone_alerts: BTreeSet<AlertId>,
     /// Whether the config in force is the defaults, as the start's file did
@@ -1288,6 +1332,8 @@ impl<B: Backend> App<B> {
             tailnet: lokyr_kernel::tailnet::Cache::default(),
             ssh_folder: std::env::home_dir().map(|home| home.join(".ssh")),
             ssh_hosts: lokyr_kernel::ssh::config::Cache::default(),
+            history: lokyr_kernel::history::History::default(),
+            completions: lokyr_kernel::completions::Completions::default(),
             cursor_guide: config.cursor.guide,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
@@ -1366,6 +1412,7 @@ impl<B: Backend> App<B> {
             pointer_told: None,
             pointer_mods: lokyr_platform_core::Modifiers::NONE,
             viewport_listeners: 0,
+            line_listeners: 0,
             pointer_text_changed: false,
             pointer_shifted: false,
             title_timer: None,
@@ -1380,6 +1427,7 @@ impl<B: Backend> App<B> {
             notified_last: 0,
             opened_one: false,
             state: None,
+            shell_suggestions_rest: None,
             front: None,
             diagnostics: Diagnostics::default(),
             secure_chosen: false,
@@ -1446,6 +1494,7 @@ impl<B: Backend> App<B> {
             tmux_places: BTreeMap::new(),
             tab_drag: None,
             quit_ask: None,
+            history_ask: None,
             lone_alerts: BTreeSet::new(),
             config_fell_back: false,
             config_error: None,
@@ -1823,8 +1872,28 @@ impl<B: Backend> App<B> {
     }
 
     /// The app, which keeps the directory of the last window that closed in
-    /// `state`, its state's directory, for the next start.
+    /// `state`, its state's directory, for the next start, and the commands
+    /// that the shells ran.
     pub fn with_state(mut self, state: Option<PathBuf>) -> Self {
+        self.history = lokyr_kernel::history::History::new(state.as_deref());
+        self.environment.shell_suggestions =
+            state.as_ref().map(|state| state.join(suggestions::REST));
+        self.environment.shell_completions = state.as_ref().and_then(|_| {
+            // A folder of this app's alone, whatever others its process
+            // makes at the same moment, under the system's temporary one, as
+            // a socket's path is short.
+            static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let since =
+                std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH);
+            let folder = format!(
+                "lokyr-{}-{:x}-{}",
+                std::process::id(),
+                since.unwrap_or_default().as_nanos(),
+                MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            );
+            self.completions
+                .set_shells(std::env::temp_dir().join(folder))
+        });
         self.state = state;
         self
     }
@@ -3452,6 +3521,8 @@ impl<B: Backend> App<B> {
     /// whose input ends would take that end as its file's.
     fn leave(&mut self, platform: &mut dyn Platform) {
         self.plugins.empty_temporary();
+        self.completions.end_shells();
+        self.finish_history();
         self.taildrop.stop_all();
         platform.quit();
     }
@@ -3668,6 +3739,7 @@ impl<B: Backend> App<B> {
         self.forget_agents(panes);
         self.forget_ssh(panes);
         for &pane in panes {
+            self.history.pane_closed(pane.get());
             self.pane_wakes.remove(&pane);
             self.scripts.remove(&pane);
             self.tmux_places.remove(&pane);
@@ -4038,6 +4110,14 @@ impl<B: Backend> App<B> {
                     Ok(())
                 }
                 POPUP => self.open_popup(platform, &args),
+                TAKE_SUGGESTION | TAKE_SUGGESTION_WORD => {
+                    self.take_suggestion(platform, name == TAKE_SUGGESTION)
+                }
+                FORGET_COMMAND => self.forget_command(platform, &args),
+                CLEAR_HISTORY => {
+                    self.ask_clear_history(platform);
+                    Ok(())
+                }
                 INSTALL_HOST | REMOVE_HOST => {
                     self.on_host(platform, name == REMOVE_HOST);
                     Ok(())
@@ -4150,6 +4230,10 @@ impl<B: Backend> App<B> {
         // send it messages, which the turns take.
         let waker = platform.waker();
         self.waker = Some(waker.clone());
+        let wakes = waker.clone();
+        self.history.set_wake(move || wakes.wake());
+        let wakes = waker.clone();
+        self.completions.set_wake(move || wakes.wake());
         self.plugins.set_wake(move || waker.wake());
         // Their states and their sections of the config, which their
         // activation reads, the installed plugins' too. A bench's plugins
@@ -4227,12 +4311,19 @@ impl<B: Backend> App<B> {
             waker: platform.waker(),
             wakes: &mut self.pane_wakes,
         };
-        // The keys of a command, of the keymap, as the platform writes them.
+        // The keys of a command, of the keymap, as the platform writes them:
+        // those of every context, or else, of a command of its own context,
+        // those that run it there.
         let writer = platform.shortcut_writer();
-        let keymap = &self.keymap;
+        let (keymap, contexts) = (&self.keymap, &self.menu_contexts);
+        let of_its_context = move |command: &str| {
+            let (_, when) = contexts.iter().find(|(name, _)| name == command)?;
+            keymap.key_where(command, when)
+        };
         let keys = move |command: &str, args: &Args| {
             keymap
                 .shortcut_with(command, args)
+                .or_else(|| of_its_context(command).filter(|_| args.is_empty()))
                 .and_then(menus::shortcut)
                 .map(writer)
         };
@@ -4377,6 +4468,8 @@ impl<B: Backend> App<B> {
             tailnet: &self.tailnet,
             ssh_folder: self.ssh_folder.as_deref(),
             ssh_hosts: &self.ssh_hosts,
+            history: &self.history,
+            completions: &self.completions,
             menu_bar: &menu_bar,
             plugins: &plugin_infos,
             config: &self.config,
@@ -4409,6 +4502,7 @@ impl<B: Backend> App<B> {
             // The menu bar and the global keys once the launch ends, which
             // sets them once.
             if self.launching {
+                self.menu_contexts = menus::menu_contexts(&self.commands, &self.menu_items);
                 self.tell_keys_changed();
             } else {
                 self.set_menu(platform);
@@ -4533,6 +4627,19 @@ impl<B: Backend> App<B> {
                     self.as_plugin_asks(platform, plugin, chain, |app, platform| {
                         app.press_key(platform, pane, combo, chain);
                     });
+                }
+                Request::CompleteLine {
+                    pane,
+                    line,
+                    erase,
+                    insert,
+                } => {
+                    let completion = host::LineCompletion {
+                        line: &line,
+                        erase,
+                        insert: &insert,
+                    };
+                    self.complete_line(platform, pane, &completion);
                 }
                 Request::FontSize(size) => self.set_font_size(platform, size),
                 Request::PreviewTheme(name) => self.preview_theme(platform, name),
@@ -4953,6 +5060,16 @@ impl<B: Backend> App<B> {
             }
             self.request_frames(platform);
         }
+        self.settle_shell_suggestions();
+        // The same of the lines typed at the prompts.
+        let listeners = self.plugins.listeners(plugins::LINE_CHANGED);
+        if listeners != self.line_listeners {
+            self.line_listeners = listeners;
+            for pane in self.workspace.panes_mut() {
+                pane.tell_line_again();
+            }
+            self.request_frames(platform);
+        }
         // What the windows show changed only through the calls' writes; a
         // turn whose plugins wrote nothing, as the start's, whose events
         // they only take, draws no frame more.
@@ -5313,6 +5430,7 @@ impl<B: Backend> App<B> {
         self.take_packages(platform);
         // The saves' files written, for their plugins.
         self.take_written(platform);
+        self.settle_history(platform);
         let served = if self.plugins.waiting() {
             self.with_plugins(platform, Plugins::serve)
         } else {
@@ -5426,6 +5544,7 @@ impl<B: Backend> App<B> {
                     pane,
                     event: vt::Event::CommandStarted(command),
                 } => {
+                    self.keep_started(pane);
                     self.plugins.post(plugins::Event::CommandStarted {
                         pane: host::PaneId(pane.get()),
                         command,
@@ -5438,6 +5557,7 @@ impl<B: Backend> App<B> {
                     status,
                     took,
                 } => {
+                    self.keep_ended(pane, command, status);
                     self.plugins.post(plugins::Event::CommandEnded {
                         pane: host::PaneId(pane.get()),
                         command,
@@ -6984,14 +7104,33 @@ fn host_modifier(modifier: lokyr_platform_core::Modifier) -> host::Modifier {
 
 /// The context of the keys in a window of `pane`: its pane has the
 /// keyboard, and holds the pane's contexts, the alternate screen and the
-/// selection; of none, as of a window that shows the settings tab, none.
+/// selection, and its shell's prompt while it edits a line there, and
+/// whether that is fish's; of none, as of a window that shows the settings
+/// tab, none.
 fn context(pane: Option<&Pane>) -> Context {
     let Some(pane) = pane else {
         return Context::new(Vec::<&str>::new());
     };
     let mut names = vec!["pane.focused"];
     names.extend(pane.contexts());
-    Context::new(names)
+    let mut context = Context::new(names);
+    hold_prompt(pane, &mut context);
+    context
+}
+
+/// Holds in `context` the prompt of `pane`, whose shell edits a line there,
+/// as its last frame shows it, and whether it is fish's, or this machine's
+/// zsh's, which tells what completes a word of it.
+fn hold_prompt(pane: &Pane, context: &mut Context) {
+    if pane.shown_line().is_some() {
+        context.hold(PROMPT);
+        if pane.shown_line_suggested() {
+            context.hold("pane.fish");
+        }
+        if pane.shown_line_completed() {
+            context.hold("pane.zsh");
+        }
+    }
 }
 
 /// The clipboard of the platform, for the plugins' host.
@@ -7182,6 +7321,14 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             Category::Panes,
         ),
         (REMOVE_HOST, "pane-remove-host-integration", Category::Panes),
+        (FORGET_COMMAND, "history-forget", Category::Edit),
+        (CLEAR_HISTORY, "history-clear", Category::Edit),
+        (TAKE_SUGGESTION, "pane-take-suggestion", Category::Edit),
+        (
+            TAKE_SUGGESTION_WORD,
+            "pane-take-suggestion-word",
+            Category::Edit,
+        ),
         (CURSOR_GUIDE, "window-toggle-cursor-guide", Category::View),
         (OPACITY, "window-toggle-opacity", Category::View),
         (QUIT, "app-quit", Category::App),
@@ -7215,6 +7362,12 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
                     default: None,
                 })
                 .to_vec()
+        } else if name == FORGET_COMMAND {
+            vec![Param {
+                name: "line".to_owned(),
+                kind: Kind::String,
+                default: None,
+            }]
         } else if name == SWITCH_SESSION || name == OPEN_LAYOUT {
             vec![Param {
                 name: "name".to_owned(),
@@ -7263,6 +7416,8 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             params,
             when: if name == ANNOTATE {
                 Some("selection && !alternate-screen".to_owned())
+            } else if suggestions::takes(name) {
+                Some(suggestions::CONTEXT.to_owned())
             } else {
                 CONTEXT_ONLY.contains(&name).then(|| "selection".to_owned())
             },
@@ -7290,13 +7445,14 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
 /// does more than its capabilities allow: the workspace's writes of the
 /// windows, tabs, panes, sessions and the quit; with the programs' input
 /// too, of a layout's commands, a popup's and the broadcast; a pane's and
-/// a window's looks; the appearance; the themes' files; what opens in
+/// a window's looks; the appearance; the themes' files; the history of the
+/// commands, as a plugin that reads it forgets one; what opens in
 /// another app; and the user's own, of the system and the integrations,
 /// which a plugin runs as the user's alone. The user's keys, menus and
 /// palette take none.
 fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
     use lokyr_kernel::commands::Capability::{
-        AppearanceWrite, Config, Open, PaneView, PtyWrite, TerminalRead, UserCommands,
+        AppearanceWrite, Config, HistoryRead, Open, PaneView, PtyWrite, TerminalRead, UserCommands,
         WorkspaceWrite,
     };
     if name == OPEN_LAYOUT
@@ -7325,6 +7481,8 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
             vec![PaneView]
         }
         NEW_THEME | IMPORT_THEMES => vec![Config],
+        FORGET_COMMAND | CLEAR_HISTORY => vec![HistoryRead],
+        TAKE_SUGGESTION | TAKE_SUGGESTION_WORD => vec![PtyWrite],
         SETTINGS | OPEN_THEMES | REPORT_ISSUE => vec![Open],
         SEARCH_WEB => vec![Open, TerminalRead],
         DEFAULT_TERMINAL | INSTALL_TOOLS | INSTALL_CLAUDE_CODE | INSTALL_HOST | REMOVE_HOST

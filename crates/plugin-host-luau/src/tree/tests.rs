@@ -80,6 +80,7 @@ fn every() -> Node {
         }],
         row_height: Some(22.0),
         menu: true,
+        unselected: true,
     }));
     let progress = Node::new(Kind::Progress(Progress {
         state: ProgressState::Indeterminate,
@@ -197,7 +198,7 @@ const EVERY: &str = r#"{
         { kind = "toggle", key = "case", text = "Aa", icon = "case", on = true, disabled = true },
         { kind = "separator" },
         { kind = "list", count = 100, first = 10, items = { { texts = { "a" } } },
-          row_height = 22, menu = true,
+          row_height = 22, menu = true, unselected = true,
           row = { kind = "container", layout = { gap = 4 },
                   children = { { kind = "text", text = "" }, { kind = "icon", icon = "file" } } } },
         { kind = "scroll" },

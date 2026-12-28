@@ -21,7 +21,7 @@ use lokyr_vt_core::terminal::{
     MouseEncoding, MouseTracking, Scroll, SelectionShape, SelectionUnit, ShownRow, Snapshot,
 };
 
-use super::{App, SELECTION_SCROLL, SELECTION_SCROLL_ROWS, chrome, context};
+use super::{App, SELECTION_SCROLL, SELECTION_SCROLL_ROWS, chrome, context, suggestions};
 use crate::drawing::Backend;
 use crate::mouse::{Ease, Glide, Pointer, Scrolled, Spot};
 use crate::window::{ColumnDrag, Selecting, Window};
@@ -203,6 +203,7 @@ impl<B: Backend> App<B> {
                 if pressed {
                     self.close_typing_panels(platform, window);
                     self.typed_into(window);
+                    self.keys_typed(window, &keys, options);
                 }
                 let Some(state) = self.windows.get_mut(&window) else {
                     return;
@@ -407,9 +408,32 @@ impl<B: Backend> App<B> {
         }
     }
 
+    /// Notes the `keys` that go down in `window`'s pane with the keyboard,
+    /// for the suggestion that they may go on with before its line shows
+    /// them: the text that they type, or that only the shell knows what
+    /// they do.
+    fn keys_typed(&mut self, window: WindowId, keys: &[KeyEvent], options: KeyOptions) {
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        let Some(pane) = self.workspace.focused(state.window) else {
+            return;
+        };
+        for key in keys.iter().filter(|key| key.state != KeyState::Released) {
+            let Some(event) = keys::terminal_key(key) else {
+                continue;
+            };
+            if is_modifier(event.key) {
+                continue;
+            }
+            let text = types_text(key, options).then_some(key.text.as_str());
+            suggestions::typed(state, pane, text);
+        }
+    }
+
     /// Closes `window`'s panels that a key typed into a pane closes, as
     /// their plugins hear.
-    fn close_typing_panels(&mut self, platform: &mut dyn Platform, window: WindowId) {
+    pub(super) fn close_typing_panels(&mut self, platform: &mut dyn Platform, window: WindowId) {
         let Some(state) = self.windows.get(&window) else {
             return;
         };
@@ -519,6 +543,7 @@ impl<B: Backend> App<B> {
                 for pane in &panes {
                     pane.text(&text);
                 }
+                suggestions::typed(state, pane, Some(&text));
                 state.blink.restart(Instant::now());
                 self.close_typing_panels(platform, window);
                 self.typed_into(window);
@@ -603,6 +628,23 @@ impl<B: Backend> App<B> {
             }
         }
         match state.resolver.press(&self.keymap, pressed, &context) {
+            // A suggestion's key goes to the shell while there is nothing
+            // to take, whatever its binding's context.
+            Resolved::Run(invocation) if suggestions::takes(&invocation.command) => {
+                match suggestions::key_takes(state, pane, key) {
+                    suggestions::Takes::It => {
+                        state.held_back.clear();
+                        state.take(key.code);
+                        Taken::Run(invocation)
+                    }
+                    suggestions::Takes::Nothing => Taken::Held,
+                    suggestions::Takes::Shell => {
+                        let mut keys = state.end_sequence();
+                        keys.push(key.clone());
+                        Taken::Program(keys)
+                    }
+                }
+            }
             Resolved::Run(invocation) => {
                 state.held_back.clear();
                 state.take(key.code);
@@ -841,6 +883,11 @@ impl<B: Backend> App<B> {
         // A press over a scroll bar that shows drags its knob, or pages or
         // jumps over its track, the pane under it taking none.
         if pressed && !holds && self.bar_button(platform, window, bar, (position, mods)) {
+            return;
+        }
+        // A press over a suggestion's key opens its menu.
+        if pressed && !holds && self.suggestion_button(platform, window, platform_button, position)
+        {
             return;
         }
         // A press gives the pane under it the keyboard, or the pane of the
@@ -2250,6 +2297,17 @@ pub(super) fn replaces_selection(key: &KeyEvent, options: KeyOptions) -> bool {
     if matches!(key.code, KeyCode::Backspace | KeyCode::Delete) {
         return !(mods.shift || mods.left_alt || mods.right_alt);
     }
+    types_text(key, options)
+}
+
+/// Whether `key` types its text as it is, of a character or of the keypad's
+/// but Enter, of no Control nor Command, nor an Option that acts as Meta in
+/// `options`.
+fn types_text(key: &KeyEvent, options: KeyOptions) -> bool {
+    let mods = key.mods;
+    if mods.control || mods.super_key {
+        return false;
+    }
     let types = match keys::terminal_key(key).map(|event| event.key) {
         Some(Key::Char(_)) => true,
         Some(Key::Keypad(keypad)) => !matches!(keypad, Keypad::Enter),
@@ -2534,6 +2592,13 @@ pub(super) fn key_context<B: Backend>(
     let mut context = context(pane);
     if let Some(pane) = pane {
         hold_selected_blocks(plugins, pane, &mut context);
+        if state
+            .suggestion
+            .as_ref()
+            .is_some_and(|shown| shown.pane == pane.id())
+        {
+            context.hold(suggestions::CONTEXT);
+        }
     }
     let focused_view = match state.focus.target() {
         lokyr_ui_core::focus::Target::Node { panel, .. } if pane.is_none() => Some(panel),
@@ -2552,6 +2617,11 @@ pub(super) fn key_context<B: Backend>(
         if let (Some(panel), true) = (panel, shows) {
             context.hold(format!("{namespace}.open"));
             context.hold(format!("{namespace}.{panel}.open"));
+            // Of an item that the plugin selects as its next tree comes,
+            // too, so that the key right after finds it.
+            if view.select.is_some() || view.surface.lists.any_selected() {
+                context.hold(format!("{namespace}.{panel}.selected"));
+            }
         }
         if focused_view == Some(view.id) {
             context.hold(format!("{namespace}.focused"));

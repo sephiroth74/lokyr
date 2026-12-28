@@ -24,7 +24,7 @@ pub const MOST_COMMANDS: usize = 10_000;
 
 /// The most bytes of a command's line that a shell tells, past which the
 /// rest goes, so that the lines of the commands kept cost no more.
-const MOST_LINE: usize = 2048;
+pub(super) const MOST_LINE: usize = 2048;
 
 /// A command's marks, of the cells that their pins follow, its id, its
 /// line, as the shell told it, if it did, the times of its start and its
@@ -553,6 +553,7 @@ impl Terminal {
     pub fn set_shell_token(&mut self, token: Option<&str>) {
         self.shell_token = token.map(|token| token.as_bytes().into());
         self.shell_told_token = false;
+        self.forget_shell_notes();
         if let Some(note) = self.own_prompt_note.take() {
             self.primary.rows.unpin(note);
         }

@@ -1106,6 +1106,12 @@ fn after(places: &[usize], at: usize) -> usize {
         .unwrap_or_default()
 }
 
+/// Where the first word of `text` ends, with what comes before it, as
+/// Option and Right go to it from the text's start.
+pub fn word_end(text: &str) -> usize {
+    step(text, 0, Toward::WordForward)
+}
+
 /// Where the caret at `from` in `text` goes `toward`.
 fn step(text: &str, from: usize, toward: Toward) -> usize {
     let places = boundaries(text);
@@ -1381,6 +1387,21 @@ mod tests {
         // At an end, a deletion past it changes nothing and tells nothing.
         field.press(Key::Home, NONE, "");
         assert_eq!(field.press(Key::Backspace, NONE, ""), Some(vec![]));
+    }
+
+    #[test]
+    fn a_text_s_first_word_ends_where_option_and_right_go() {
+        for (text, first) in [
+            ("make test", "make"),
+            (" test --all", " test"),
+            (" --all", " --all"),
+            ("ke", "ke"),
+            ("", ""),
+            ("  ", "  "),
+            ("è vero", "è"),
+        ] {
+            assert_eq!(&text[..word_end(text)], first, "{text:?}");
+        }
     }
 
     #[test]

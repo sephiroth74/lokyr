@@ -24,14 +24,15 @@ use lokyr_plugin_sdk::automation;
 use lokyr_plugin_sdk::command::{Args, Capability, Category, Code, Command, Error, Value};
 use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::{
-    Awake, BarPlace, Binding, Broadcast, BroadcastTo, Bytes, CapabilityDecision, Color,
+    AskShell, Awake, BarPlace, Binding, Broadcast, BroadcastTo, Bytes, CapabilityDecision, Color,
     CommandInfo, Decision, DecorationLook, Direction, Edge, FloatingPanes, GroupId, GroupInfo,
     LEAST_DELAY, Layout, Line, LineText, MOST_DELAY, MOST_PANES_A_CALL, MOST_SEARCHES, MOST_STATE,
     MOST_TEMPORARY_BYTES, MOST_TIMERS, MOST_WRITES, MenuBarItem, MenuItem, MenuPlace, Modifier,
     MouseButton, MouseDoes, MouseInput, Packages, PaneId, PluginInfo, PluginState, QuickLength,
     QuickPlace, ScreenPoint, Scroll, SearchMatch, SearchQuery, SelectionKind, SessionFolders,
-    SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId, TabInfo, TextStyle, Underline,
-    Viewport, WindowId, WindowInfo, check_extensions, check_file_name, check_start_folder,
+    SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId, TabInfo, TextStyle, TypedLine,
+    Underline, Viewport, WindowId, WindowInfo, check_extensions, check_file_name,
+    check_start_folder,
 };
 use lokyr_plugin_sdk::image::{
     CellRow, IMAGES_BOUND, Image, ImageBackground, ImageSpec, MOST_IMAGES,
@@ -1376,6 +1377,10 @@ fn tabs(world: &World) -> Scenario {
                 (Request::SetFocusFollowsMouse(true), Response::Done),
                 (Request::SetInactiveDim(0.0), Response::Done),
                 (Request::SetFocusFollowsMouse(false), Response::Done),
+                // The plugin's suggestions in place of the shells' own, and
+                // the shells' back.
+                (Request::ReplaceShellSuggestions(true), Response::Done),
+                (Request::ReplaceShellSuggestions(false), Response::Done),
                 // The panes' look, plain, and back to cards.
                 (
                     Request::SetPaneLook(lokyr_plugin_sdk::host::PaneLook::Plain),
@@ -1416,6 +1421,29 @@ fn tabs(world: &World) -> Scenario {
                 (
                     Request::SetBlockLooks(lokyr_plugin_sdk::host::BlockLooks::default()),
                     Response::Done,
+                ),
+                (
+                    suggest(world.pane, Some("git status".to_owned())),
+                    Response::Done,
+                ),
+                (suggest(world.pane, None), Response::Done),
+                (
+                    suggest(NO_PANE, None),
+                    failed(Code::NotFound, "there is no pane 999999"),
+                ),
+                (
+                    suggest(world.pane, Some(String::new())),
+                    failed(
+                        Code::Failed,
+                        "a suggested line is of 1 to 4096 bytes, not 0",
+                    ),
+                ),
+                (
+                    suggest(world.pane, Some("git status\n".to_owned())),
+                    failed(
+                        Code::Failed,
+                        "a suggested line holds no control character, nor one that hides",
+                    ),
                 ),
             ]),
             // A drag of its column's edge, told to it alone.
@@ -3076,6 +3104,28 @@ fn capabilities(world: &World) -> Scenario {
                 Request::Subscribe(vec!["viewport-changed".to_owned()]),
                 Response::Done,
             ),
+            // The line typed at the prompt, and its event.
+            (Request::TypedLine(world.pane), lacks("terminal-read")),
+            (
+                Request::Subscribe(vec!["line-changed".to_owned()]),
+                lacks("terminal-read"),
+            ),
+            // A line suggested for it.
+            (
+                suggest(world.pane, Some("git status".to_owned())),
+                lacks("decorate"),
+            ),
+            // The commands run before, and what has Lokyr keep them.
+            (past_commands(world.pane, "git "), lacks("history-read")),
+            (
+                completions(world.pane, AskShell::Never),
+                lacks("terminal-read"),
+            ),
+            (complete_line(world.pane, "ls", 0, "l"), lacks("pty-write")),
+            (
+                Request::Subscribe(vec!["past-commands".to_owned()]),
+                lacks("history-read"),
+            ),
             (
                 Request::Viewport(world.pane),
                 Response::Viewport(world.viewport.clone()),
@@ -3181,6 +3231,19 @@ fn commands_and_viewport(world: &World) -> Scenario {
             pane: world.pane,
             viewport: world.viewport.clone(),
         },
+        Event::LineChanged {
+            pane: world.pane,
+            line: Some(TypedLine {
+                before: "git ch".to_owned(),
+                after: "eckout".to_owned(),
+                below: false,
+                host: None,
+            }),
+        },
+        Event::LineChanged {
+            pane: world.pane,
+            line: None,
+        },
         Event::CommandStarted {
             pane: world.pane,
             command: second,
@@ -3196,6 +3259,7 @@ fn commands_and_viewport(world: &World) -> Scenario {
         capabilities: None,
         subscriptions: vec![
             "viewport-changed".to_owned(),
+            "line-changed".to_owned(),
             "command-started".to_owned(),
             "command-ended".to_owned(),
         ],
@@ -3303,6 +3367,11 @@ fn commands_and_viewport(world: &World) -> Scenario {
                     (Request::EditedLine(world.pane), Response::Text(None)),
                     (
                         Request::EditedLine(NO_PANE),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                    (Request::TypedLine(world.pane), Response::TypedLine(None)),
+                    (
+                        Request::TypedLine(NO_PANE),
                         failed(Code::NotFound, "there is no pane 999999"),
                     ),
                     (
@@ -3701,6 +3770,14 @@ fn declarations() -> Scenario {
                 bind("cmd+k", "conformer.ask", Some("pane.focused &&")),
                 invalid("the expression ends early"),
             ),
+            // Its keys taken away, however they are written, and those of
+            // no binding.
+            (Request::Unbind("cmd+K".to_owned()), Response::Done),
+            (Request::Unbind("cmd+shift+k".to_owned()), Response::Done),
+            (
+                Request::Unbind("cmd+shfit+k".to_owned()),
+                invalid("`shfit` is not a modifier, in `cmd+shfit+k`"),
+            ),
             (item("conformer.ask", Args::new()), Response::Done),
             // The same item ticked: its tick changed.
             (ticked("conformer.ask", Args::new(), true), Response::Done),
@@ -3747,6 +3824,13 @@ fn declarations() -> Scenario {
             (
                 bind("global:ctrl+`", "conformer.ask", Some("pane.focused")),
                 invalid("a global key holds everywhere, without `when`, in `global:ctrl+``"),
+            ),
+            (Request::Unbind("global:ctrl+`".to_owned()), Response::Done),
+            (
+                Request::Unbind("global:k".to_owned()),
+                invalid(
+                    "a global key takes `cmd`, `ctrl` or `alt`, but a function key, as it takes the key from every app, in `k`",
+                ),
             ),
             (
                 Request::Subscribe(vec!["window-opened".to_owned(), "window-focus".to_owned()]),
@@ -4266,6 +4350,43 @@ fn app_requests(world: &World) -> Scenario {
     }
 }
 
+/// A suggestion of `line` at `pane`'s prompt, or of none.
+fn suggest(pane: PaneId, line: Option<String>) -> Request {
+    Request::SuggestLine {
+        pane,
+        suggestion: line.map(lokyr_plugin_sdk::host::Suggestion::new),
+    }
+}
+
+/// An ask of the commands run before that start with `start`, of `pane`.
+fn past_commands(pane: PaneId, start: &str) -> Request {
+    Request::PastCommands {
+        pane,
+        start: start.to_owned(),
+        limit: 10,
+    }
+}
+
+/// An ask of what completes the word at `pane`'s prompt, of its shell too as
+/// `shell` says.
+fn completions(pane: PaneId, shell: AskShell) -> Request {
+    Request::Completions {
+        pane,
+        limit: 10,
+        shell,
+    }
+}
+
+/// What completes `line` at `pane`'s prompt, of `erase` and `insert`.
+fn complete_line(pane: PaneId, line: &str, erase: usize, insert: &str) -> Request {
+    Request::CompleteLine {
+        pane,
+        line: line.to_owned(),
+        erase,
+        insert: insert.to_owned(),
+    }
+}
+
 /// What every plugin meets of its state and of the reads of rows: a state
 /// kept, which a read of the same call does not see, and one refused; a
 /// read of rows, whose rows come as an event; the styles of a row that the
@@ -4326,6 +4447,92 @@ fn state_and_rows(world: &World) -> Scenario {
                     }],
                     complete: true,
                 }],
+            },
+            // The commands run before, of a pane whose shell shows no prompt
+            // that it types at: none, and no answer to the ask of the pane
+            // before the last.
+            Step {
+                wait: 0,
+                asks: vec![
+                    (past_commands(world.pane, "git "), Response::Reading(0)),
+                    (past_commands(world.pane, ""), Response::Reading(0)),
+                    (
+                        past_commands(NO_PANE, ""),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                ],
+                posts: Vec::new(),
+                heard: vec![Event::PastCommands {
+                    id: 0,
+                    pane: world.pane,
+                    commands: Vec::new(),
+                }],
+            },
+            // What completes a word, of a pane whose shell shows no prompt:
+            // nothing, and no answer to the ask of the pane before the last.
+            Step {
+                wait: 0,
+                asks: vec![
+                    (
+                        completions(world.pane, AskShell::Never),
+                        Response::Reading(0),
+                    ),
+                    (completions(world.pane, AskShell::Now), Response::Reading(0)),
+                    (
+                        completions(world.pane, AskShell::Alone),
+                        Response::Reading(0),
+                    ),
+                    (
+                        completions(NO_PANE, AskShell::Again),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                ],
+                posts: Vec::new(),
+                heard: vec![Event::Completions {
+                    id: 0,
+                    pane: world.pane,
+                    line: String::new(),
+                    command: false,
+                    start: 0,
+                    cell: None,
+                    completions: Vec::new(),
+                    complete: true,
+                    pending: false,
+                }],
+            },
+            // A line completed, of a pane whose shell shows no prompt, and of
+            // what no line takes.
+            Step {
+                wait: 0,
+                asks: vec![
+                    (
+                        complete_line(world.pane, "ls", 0, " -l"),
+                        failed(
+                            Code::Unavailable,
+                            &format!(
+                                "the shell of the pane {} is not at its prompt",
+                                world.pane.0
+                            ),
+                        ),
+                    ),
+                    (
+                        complete_line(world.pane, "ls", 3, ""),
+                        failed(Code::Failed, "a line of 2 characters loses no 3"),
+                    ),
+                    (
+                        complete_line(world.pane, "ls", 0, "\r"),
+                        failed(
+                            Code::Failed,
+                            "what completes a line holds no control character, nor one that hides",
+                        ),
+                    ),
+                    (
+                        complete_line(NO_PANE, "ls", 0, " -l"),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                ],
+                posts: Vec::new(),
+                heard: Vec::new(),
             },
             // A search of the pane's terminal, whose one match, of the
             // program's line, comes as an event; and what is refused.

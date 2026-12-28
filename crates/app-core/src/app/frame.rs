@@ -35,6 +35,7 @@ use super::chrome;
 use super::input::REFRESH;
 use super::menus::menu_context;
 use super::pane_motion;
+use super::suggestions;
 use super::surfaces;
 use super::trail;
 use super::{App, FLASH_OPACITY, GLYPHS_BUDGET, PointerTold, UNDRAWN_CELL};
@@ -889,6 +890,10 @@ impl<B: Backend> App<B> {
         // The panes' views that changed, for the plugins that follow them.
         let tells_viewports = self.plugins.subscribes(plugins::VIEWPORT_CHANGED);
         let mut viewports = Vec::new();
+        // The lines typed at their prompts that changed, likewise.
+        let tells_lines =
+            self.plugins.subscribes(plugins::LINE_CHANGED) || self.keymap.mentions(super::PROMPT);
+        let mut lines = Vec::new();
         // The half of a pane that a tab's drag lights up.
         let lit = self.lit_half(window);
         // A window of no pane, as of the settings tab, draws its chrome and
@@ -1128,10 +1133,12 @@ impl<B: Backend> App<B> {
             if view.pane != active {
                 pane.set_sticky_prompts(sticky);
                 pane.set_sticky_while_running(while_running);
+                pane.set_tells_line(tells_lines);
                 let share = pane.snapshot().fraction();
                 let updated = pane.update();
                 images_due = sooner(images_due, pane.images_due());
                 viewports.extend(pane.viewport_changed().map(|now| (view.pane, now)));
+                lines.extend(pane.line_changed().map(|line| (view.pane, line)));
                 others |= updated;
                 split_output |= updated && Some(view.pane) == split;
                 if updated && Some(view.pane) != split && pane.runs_program() {
@@ -1162,11 +1169,13 @@ impl<B: Backend> App<B> {
         // Output starts the cursor blinking again, on, as a key does.
         pane.set_sticky_prompts(sticky);
         pane.set_sticky_while_running(while_running);
+        pane.set_tells_line(tells_lines);
         let share = pane.snapshot().fraction();
         let output = pane.update();
         images_due = sooner(images_due, pane.images_due());
         self.pointer_shifted |= shifted_under(self.pointer_told, active, pane, share);
         viewports.extend(pane.viewport_changed().map(|now| (active, now)));
+        lines.extend(pane.line_changed().map(|line| (active, line)));
         if tells_viewports {
             for (pane, viewport) in viewports {
                 self.plugins.post(plugins::Event::ViewportChanged {
@@ -1175,7 +1184,16 @@ impl<B: Backend> App<B> {
                 });
             }
         }
+        for (pane, line) in lines {
+            self.plugins.post(plugins::Event::LineChanged {
+                pane: plugins::host::PaneId(pane.get()),
+                line,
+            });
+        }
         self.pointer_text_changed |= output && text_changed_under(self.pointer_told, active, pane);
+        if output {
+            suggestions::settle_typed(state, pane);
+        }
         let copied = started.map(|_| Instant::now());
         if output {
             state.blink.restart(now);
@@ -1352,6 +1370,10 @@ impl<B: Backend> App<B> {
             Some(_) => self.workspace.pane(active).map(|pane| {
                 let mut context = menu_context(pane.snapshot(), pane.read_only());
                 super::input::hold_selected_blocks(&self.plugins, pane, &mut context);
+                super::hold_prompt(pane, &mut context);
+                if state.suggestion.is_some() {
+                    context.hold(suggestions::CONTEXT);
+                }
                 context
             }),
             None => Some(lokyr_kernel::keymap::Context::new(Vec::<&str>::new())),
@@ -1662,12 +1684,56 @@ impl<B: Backend> App<B> {
             );
             other_batches = other_cells(&others_drawn, &cell, colors, hollow, look, dim, font);
         }
+        // The theme's tokens of the window's look, which its chrome takes.
+        if state
+            .chrome_tokens
+            .as_ref()
+            .is_none_or(|(kept, _)| *kept != chrome_look)
+        {
+            state.chrome_tokens = Some((chrome_look, chrome_tokens(&self.theme, chrome_look)));
+        }
         // A search's matches over the cells, and the plugins' decorations
         // over the text and their labels, under the composition.
         cells::highlight(&mut batch, snapshot, match_colors);
         cells::decorate(&mut batch, snapshot, &cell);
         cells::annotate(&mut batch, snapshot, &cell, look.annotation);
         cells::labels(&mut batch, snapshot, &cell, label_colors, font);
+        // The line suggested for the one typed at the prompt, after the
+        // cursor, and the key that takes it.
+        let (suggested, key_caps) = self
+            .plugins
+            .subscribes(plugins::LINE_CHANGED)
+            .then(|| suggestions::shown(&self.plugins, state, pane))
+            .flatten()
+            .and_then(|shown| {
+                let writer = platform.shortcut_writer();
+                let keys = shown
+                    .key_cap
+                    .then(|| suggestions::keys(&self.keymap, super::TAKE_SUGGESTION, writer))
+                    .flatten();
+                let (_, tokens) = state.chrome_tokens.as_ref()?;
+                suggestions::draw(
+                    (&mut batch, snapshot),
+                    (active, &shown, keys.as_deref()),
+                    rows.corner((x, y)),
+                    text.faint_opacity.value(),
+                    (tokens, size.scale as f32, chrome_dark),
+                    font,
+                )
+            })
+            .unzip();
+        let key_caps = key_caps.unwrap_or_default();
+        // A client of accessibility reads the line as it comes and goes.
+        let line = |shown: &Option<suggestions::Shown>| {
+            shown.as_ref().map(|shown| (shown.pane, shown.line.clone()))
+        };
+        if asked && line(&suggested) != line(&state.suggestion) {
+            state.access_changed = true;
+            if self.access_timer.is_none() {
+                self.access_timer = Some(platform.start_timer(now + access::RATE));
+            }
+        }
+        state.suggestion = suggested;
         if let Some(preedit) = &state.preedit {
             cells::preedit(&mut batch, snapshot, &cell, preedit, font);
         }
@@ -1737,6 +1803,7 @@ impl<B: Backend> App<B> {
                     (snapshot, *corner, (size.columns, size.rows), rows)
                 }),
             );
+            let mut key_caps = Some(key_caps);
             let batches = std::iter::once(batch).chain(other_batches);
             let ids = std::iter::once(active).chain(others.iter().map(|(pane, _)| pane.id()));
             for (((snapshot, corner, size, rows), batch), id) in shown.zip(batches).zip(ids) {
@@ -1762,6 +1829,8 @@ impl<B: Backend> App<B> {
                     drawn.extend(layers.under);
                     drawn.push(Item::Cells(text));
                 }
+                // The first pane is the one with the keyboard.
+                drawn.extend(key_caps.take().unwrap_or_default());
                 // A floating pane's, over the layout's, in its own layer,
                 // and one's that slides.
                 if layered(id) {
@@ -1781,15 +1850,7 @@ impl<B: Backend> App<B> {
             (size.scale, bar_padding),
             (now, reduced),
         );
-        // The slots' views over the panes, of the theme's tokens of the
-        // window's look.
-        if state
-            .chrome_tokens
-            .as_ref()
-            .is_none_or(|(kept, _)| *kept != chrome_look)
-        {
-            state.chrome_tokens = Some((chrome_look, chrome_tokens(&self.theme, chrome_look)));
-        }
+        // The slots' views over the panes.
         let Some((_, tokens)) = state.chrome_tokens.as_ref() else {
             return;
         };
@@ -2722,6 +2783,10 @@ impl<B: Backend> App<B> {
                 .filter(|bar| bar.look.opacity > 0.0 && !floating_ids.contains(&bar.pane))
                 .map(|bar| points(&bar.area, PointerShape::Arrow)),
         );
+        // The arrow over a suggestion's key, whose click opens its menu.
+        if let Some(caps) = state.suggestion.as_ref().and_then(|shown| shown.caps) {
+            areas.push(points(&caps, PointerShape::Arrow));
+        }
         // The hand over the decorations that ask for it, as a link's that
         // Command underlines, of every pane, under the bar.
         for &(pane, corner) in &pointed {

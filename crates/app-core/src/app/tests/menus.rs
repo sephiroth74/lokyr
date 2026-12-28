@@ -108,6 +108,8 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "-",
             "Copy Mode shift+cmd+c",
             "-",
+            "Show Completions",
+            "-",
             "Find… cmd+f",
             "Find Next cmd+g",
             "Find Previous shift+cmd+g",
@@ -247,6 +249,8 @@ fn the_menus_follow_the_keys_of_the_config() {
             "-",
             "Copy Mode shift+cmd+c",
             "-",
+            "Show Completions",
+            "-",
             "Find… cmd+f",
             "Find Next cmd+g",
             "Find Previous shift+cmd+g",
@@ -342,7 +346,7 @@ fn the_built_in_plugins_bind_the_commands_that_are_there_alone() {
         .filter(|command| app.commands.get(command).is_none())
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    assert_eq!(app.keymap.bindings().len(), 152);
+    assert_eq!(app.keymap.bindings().len(), 161);
 }
 
 #[test]
@@ -484,6 +488,8 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("app.settings", "Settings…", Category::App),
             ("app.settings-window", "Open Settings Window", Category::App),
+            ("history.clear", "Clear Command History…", Category::Edit),
+            ("history.forget", "Forget Command", Category::Edit),
             ("pane.annotate", "Annotate…", Category::Edit),
             ("pane.edit-annotation", "Edit Annotation…", Category::Edit),
             ("pane.float", "Float Pane", Category::Panes),
@@ -519,6 +525,12 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
                 Category::Panes
             ),
             ("pane.search-web", "Search the Web", Category::Edit),
+            ("pane.take-suggestion", "Accept Suggestion", Category::Edit),
+            (
+                "pane.take-suggestion-word",
+                "Accept Next Word of Suggestion",
+                Category::Edit
+            ),
             (
                 "pane.toggle-floating",
                 "Show or Hide Floating Panes",
@@ -665,6 +677,8 @@ fn the_menus_take_the_config_s_language_and_change_with_it() {
             "Annota…",
             "-",
             "Modalità copia shift+cmd+c",
+            "-",
+            "Mostra completamenti",
             "-",
             "Trova… cmd+f",
             "Trova successivo cmd+g",

@@ -62,6 +62,11 @@ impl<B: Backend> App<B> {
                 })
             })
             .collect();
+        let suggestion = self
+            .windows
+            .get(&window)
+            .and_then(|state| state.suggestion.as_ref())
+            .map(|shown| self.suggestion_label(platform, shown));
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
@@ -93,6 +98,20 @@ impl<B: Backend> App<B> {
         let mut tree = WindowTree::new();
         for pane in &panes {
             tree.pane(pane);
+        }
+        // The line suggested at the prompt, over its pane.
+        if let (Some(label), Some(shown)) = (&suggestion, &state.suggestion)
+            && let Some(number) = number(shown.pane)
+        {
+            let area = shown.area;
+            let (left, top) = (area.x as f32, area.y as f32);
+            let edges = (
+                left,
+                top,
+                left + area.width as f32,
+                top + area.height as f32,
+            );
+            tree.suggestion(number, label, edges);
         }
         // The slots' views and the panels that show, over the panes.
         for view in &state.chrome {

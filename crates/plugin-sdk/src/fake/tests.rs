@@ -573,6 +573,278 @@ fn a_read_of_rows_gives_every_row_held_from_the_first_a_blank_one_empty() {
 }
 
 #[test]
+fn an_ask_of_past_commands_gives_those_that_go_on_and_takes_the_earlier_ones_place() {
+    let past = |line: &str| host::PastCommand {
+        line: line.to_owned(),
+        here: true,
+        time: None,
+    };
+    let mut host = FakeHost::new("acme/probe");
+    for id in [1, 2] {
+        host.pane(PaneId(id)).past_commands =
+            ["make", "make test", "ls", "make lint"].map(past).to_vec();
+    }
+    let mut probe = Probe::new(|cx, _| {
+        cx.past_commands(PaneId(1), "l", 10)?;
+        cx.past_commands(PaneId(2), "make", 1)?;
+        cx.past_commands(PaneId(1), "make", 10).map(|_| ())
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let owed = std::mem::take(&mut host.owed);
+    let found: Vec<(u64, Vec<&str>)> = owed
+        .iter()
+        .map(|event| match event {
+            Event::PastCommands { pane, commands, .. } => {
+                let lines = commands.iter().map(|past| past.line.as_str());
+                (pane.0, lines.collect())
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [(2, vec!["make test"]), (1, vec!["make test", "make lint"])]
+    );
+}
+
+#[test]
+fn an_ask_of_completions_gives_those_of_the_line_typed_here_and_takes_the_earlier_ones_place() {
+    let of = |name: &str| host::Completion {
+        kind: host::CompletionKind::File,
+        name: name.to_owned(),
+        erase: 0,
+        insert: name[1..].to_owned(),
+        goes_on: false,
+        description: None,
+    };
+    let mut host = FakeHost::new("acme/probe");
+    let line = |before: &str| host::TypedLine {
+        before: before.to_owned(),
+        ..host::TypedLine::default()
+    };
+    let away = host::TypedLine {
+        host: Some("server".to_owned()),
+        ..line("cat n")
+    };
+    for (id, line) in [
+        (1, None),
+        (2, Some(line("cat n"))),
+        (3, Some(away)),
+        (4, Some(line("n"))),
+    ] {
+        let pane = host.pane(PaneId(id));
+        pane.completions = vec![of("notes"), of("numbers")];
+        pane.typed_line = line;
+    }
+    let mut probe = Probe::new(|cx, _| {
+        cx.completions(PaneId(2), 1, host::AskShell::Never)?;
+        for (pane, limit) in [(1, 10), (2, 10), (3, 10), (4, 1)] {
+            cx.completions(PaneId(pane), limit, host::AskShell::Never)?;
+        }
+        Ok(())
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let owed = std::mem::take(&mut host.owed);
+    let found: Vec<(u64, &str, bool, usize, bool)> = owed
+        .iter()
+        .map(|event| match event {
+            Event::Completions {
+                pane,
+                line,
+                command,
+                completions,
+                complete,
+                ..
+            } => (
+                pane.0,
+                line.as_str(),
+                *command,
+                completions.len(),
+                *complete,
+            ),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (1, "", false, 0, true),
+            (2, "cat n", false, 2, true),
+            (3, "", false, 0, true),
+            (4, "n", true, 1, false),
+        ]
+    );
+}
+
+#[test]
+fn an_ask_of_the_shell_too_gives_its_own_completions_where_it_tells_some() {
+    let of = |name: &str, description: Option<&str>| host::Completion {
+        kind: host::CompletionKind::Argument,
+        name: name.to_owned(),
+        erase: 0,
+        insert: name.to_owned(),
+        goes_on: false,
+        description: description.map(str::to_owned),
+    };
+    let mut host = FakeHost::new("acme/probe");
+    for id in [1, 2] {
+        let pane = host.pane(PaneId(id));
+        pane.completions = vec![of("notes", None)];
+        pane.typed_line = Some(host::TypedLine {
+            before: "git ".to_owned(),
+            ..host::TypedLine::default()
+        });
+    }
+    let own = of("commit", Some("record changes"));
+    host.pane(PaneId(1)).shell_completions = vec![own.clone()];
+    let mut probe = Probe::new(|cx, _| {
+        for (pane, shell) in [
+            (1, host::AskShell::Never),
+            (2, host::AskShell::Now),
+            (1, host::AskShell::Now),
+        ] {
+            cx.completions(PaneId(pane), 10, shell)?;
+        }
+        Ok(())
+    });
+    let asked = |host: &mut FakeHost, probe: &mut Probe| {
+        host.command(probe, "probe.go", Args::new()).unwrap();
+        std::mem::take(&mut host.owed)
+            .into_iter()
+            .map(|event| match event {
+                Event::Completions {
+                    completions,
+                    pending,
+                    ..
+                } => (completions, pending),
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let notes = || (vec![of("notes", None)], false);
+    // The first ask of the pane 1 is taken back by its second.
+    assert_eq!(
+        asked(&mut host, &mut probe),
+        [notes(), (vec![own.clone()], false)]
+    );
+    let mut again = Probe::new(|cx, _| {
+        cx.completions(PaneId(1), 10, host::AskShell::Again)
+            .map(drop)
+    });
+    assert_eq!(asked(&mut host, &mut again), [(vec![own.clone()], false)]);
+    // The shell's alone: none of a shell that tells none.
+    let mut alone = Probe::new(|cx, _| {
+        cx.completions(PaneId(1), 10, host::AskShell::Alone)?;
+        cx.completions(PaneId(2), 10, host::AskShell::Alone)
+            .map(drop)
+    });
+    assert_eq!(
+        asked(&mut host, &mut alone),
+        [(vec![own], false), (Vec::new(), false)]
+    );
+}
+
+#[test]
+fn a_plugin_takes_the_bindings_of_a_key_away_however_it_is_written() {
+    let mut host = FakeHost::new("lokyr/probe");
+    let away = Rc::new(RefCell::new(None::<String>));
+    let told = Rc::clone(&away);
+    let mut probe = Probe::new(move |cx, _| {
+        if let Some(keys) = &*told.borrow() {
+            return cx.unbind(keys);
+        }
+        for (keys, when) in [
+            ("cmd+shift+]", None),
+            ("cmd+}", Some("selection")),
+            ("global:ctrl+j", None),
+            ("ctrl+j", None),
+        ] {
+            cx.bind(Binding {
+                keys: keys.to_owned(),
+                command: "probe.go".to_owned(),
+                args: Args::new(),
+                when: when.map(str::to_owned),
+            })?;
+        }
+        Ok(())
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let mut without = |keys: &str| {
+        *away.borrow_mut() = Some(keys.to_owned());
+        let done = host.command(&mut probe, "probe.go", Args::new());
+        let left: Vec<String> = host
+            .bindings()
+            .iter()
+            .map(|binding| binding.keys.clone())
+            .collect();
+        (done.err().map(|error| error.code), left)
+    };
+    let of = |keys: &[&str]| keys.iter().map(|&keys| keys.to_owned()).collect::<Vec<_>>();
+    assert_eq!(without("cmd+}"), (None, of(&["global:ctrl+j", "ctrl+j"])));
+    assert_eq!(without("cmd+k"), (None, of(&["global:ctrl+j", "ctrl+j"])));
+    assert_eq!(without("ctrl+j"), (None, of(&["global:ctrl+j"])));
+    assert_eq!(
+        without("ctrl+"),
+        (Some(Code::InvalidBinding), of(&["global:ctrl+j"]))
+    );
+    assert_eq!(without("global:ctrl+j"), (None, Vec::new()));
+}
+
+#[test]
+fn completions_tell_where_their_name_starts_and_one_completes_its_line_alone() {
+    let mut host = FakeHost::new("acme/probe");
+    let pane = host.pane(PaneId(1));
+    pane.cursor = (20, 7);
+    pane.typed_line = Some(host::TypedLine {
+        before: "cat src/no".to_owned(),
+        ..host::TypedLine::default()
+    });
+    host.pane(PaneId(2));
+    let codes = Rc::new(RefCell::new(Vec::new()));
+    let mut probe = Probe::new({
+        let codes = Rc::clone(&codes);
+        move |cx, _| {
+            cx.completions(PaneId(1), 10, host::AskShell::Never)?;
+            cx.completions(PaneId(2), 10, host::AskShell::Never)?;
+            for (pane, line, erase, insert) in [
+                (1, "cat src/no", 0, "tes"),
+                (1, "cat src/no", 2, "NOTES"),
+                (1, "cat src/n", 0, "otes"),
+                (1, "cat", 0, "x"),
+                (1, "cat src/no", 11, "x"),
+                (1, "cat src/no", 0, "x\ny"),
+                (2, "", 0, "ls"),
+            ] {
+                let done = cx.complete_line(PaneId(pane), line, erase, insert);
+                codes.borrow_mut().push(done.err().map(|error| error.code));
+            }
+            Ok(())
+        }
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let starts: Vec<(usize, Option<(u16, i64)>)> = host
+        .owed
+        .iter()
+        .map(|event| match event {
+            Event::Completions { start, cell, .. } => (*start, *cell),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(starts, [(8, Some((18, 7))), (0, None)]);
+    let (another, refused) = (Some(Code::Unavailable), Some(Code::Failed));
+    assert_eq!(
+        *codes.borrow(),
+        [None, None, None, another, refused, refused, another]
+    );
+    let done = host.take_done();
+    let typed = done
+        .iter()
+        .filter(|done| matches!(done, Request::CompleteLine { .. }))
+        .count();
+    assert_eq!(typed, 3, "{done:?}");
+}
+
+#[test]
 fn a_read_of_commands_gives_those_that_meet_its_rows_and_the_view_its_screen() {
     let mut host = FakeHost::new("acme/probe");
     let pane = host.pane(PaneId(1));

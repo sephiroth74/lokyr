@@ -606,10 +606,13 @@ fn end_the_call_s_reads(plugins: &mut Plugins) {
             && let Some(busy) = worker.busy_mut()
         {
             for read in &mut busy.out.reads {
-                let rows = read.rows.recv_timeout(Duration::from_secs(10)).unwrap();
+                let crate::plugins::Reading::Rows(rows, _) = &mut read.of else {
+                    panic!("a read of rows");
+                };
+                let read = rows.recv_timeout(Duration::from_secs(10)).unwrap();
                 let (sender, receiver) = mpsc::channel();
-                sender.send(rows).unwrap();
-                read.rows = receiver;
+                sender.send(read).unwrap();
+                *rows = receiver;
             }
         }
     }

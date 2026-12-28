@@ -1,6 +1,7 @@
 use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::{
-    Edge, GroupId, Line, PaneId, SearchMatch, SessionId, TabId, Viewport, WindowId,
+    Completion, CompletionKind, Edge, GroupId, Line, PaneId, PastCommand, SearchMatch, SessionId,
+    TabId, TypedLine, Viewport, WindowId,
 };
 use lokyr_plugin_sdk::message::{Data, Mods};
 use lokyr_plugin_sdk::ui::{PanelId, ViewId};
@@ -208,6 +209,60 @@ fn every() -> Vec<Event> {
         Event::SettingsChanged,
         Event::ThemesChanged,
         Event::ThemeChanged,
+        Event::LineChanged {
+            pane,
+            line: Some(TypedLine {
+                before: "git ".to_owned(),
+                after: String::new(),
+                below: false,
+                host: Some("server".to_owned()),
+            }),
+        },
+        Event::LineChanged { pane, line: None },
+        Event::PastCommands {
+            id: 15,
+            pane,
+            commands: vec![
+                PastCommand {
+                    line: "git status".to_owned(),
+                    here: true,
+                    time: Some(1_798_000_000),
+                },
+                PastCommand {
+                    line: "git stash".to_owned(),
+                    here: false,
+                    time: None,
+                },
+            ],
+        },
+        Event::Completions {
+            id: 16,
+            pane,
+            line: "cat my".to_owned(),
+            command: false,
+            start: 4,
+            cell: Some((8, 12)),
+            completions: vec![
+                Completion {
+                    kind: CompletionKind::Folder,
+                    name: "My folder".to_owned(),
+                    erase: 2,
+                    insert: "My\\ folder/".to_owned(),
+                    goes_on: true,
+                    description: None,
+                },
+                Completion {
+                    kind: CompletionKind::File,
+                    name: "my.txt".to_owned(),
+                    erase: 0,
+                    insert: ".txt".to_owned(),
+                    goes_on: false,
+                    description: Some("text".to_owned()),
+                },
+            ],
+            complete: true,
+            pending: true,
+        },
         Event::Click { pane, at: (4, -2) },
         Event::PromptRowsMenu {
             pane,
@@ -288,6 +343,20 @@ fn every_event_is_a_flat_table_of_its_kind_and_its_fields_both_ways() {
         assert(cut.kind == "popup-closed" and cut.pane == 8 and cut.status == nil)
         local folder = events[43]
         assert(folder.kind == "folder-chosen" and folder.id == 14 and folder.path == "/Users/me/src")
+        local typed, none = events[#events - 8], events[#events - 7]
+        assert(typed.kind == "line-changed" and typed.line.before == "git ")
+        assert(typed.line.below == false and typed.line.host == "server")
+        assert(none.kind == "line-changed" and none.pane == typed.pane and none.line == nil)
+        local past = events[#events - 6]
+        assert(past.kind == "past-commands" and past.id == 15 and past.pane == 3)
+        assert(past.commands[1].line == "git status" and past.commands[1].here)
+        assert(past.commands[1].time == 1798000000)
+        assert(past.commands[2].here == false and past.commands[2].time == nil)
+        local found = events[#events - 5]
+        assert(found.kind == "completions" and found.id == 16 and found.line == "cat my")
+        assert(found.command == false and found.complete and #found.completions == 2)
+        local folder = found.completions[1]
+        assert(folder.kind == "folder" and folder.erase == 2 and folder.insert == "My\\ folder/")
         "#,
     )
     .exec()

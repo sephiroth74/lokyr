@@ -1968,6 +1968,8 @@ fn each_section_has_an_icon_of_its_own_of_the_host_s() {
         "command-header",
         "blocks",
         "quick-tips",
+        "suggestions",
+        "completions",
     ];
     let mut icons: Vec<&str> = app
         .iter()

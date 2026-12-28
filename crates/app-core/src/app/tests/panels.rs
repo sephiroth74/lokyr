@@ -866,6 +866,24 @@ fn a_tooltip_in_the_window_s_corner_takes_neither_the_keys_nor_the_pointer() {
 }
 
 #[test]
+fn a_panel_at_a_pane_hides_behind_another_tab_and_comes_back_with_it() {
+    let (mut fake, mut app, window, _) = paneler(reader(""));
+    let first = Args::from([("index".to_owned(), Value::Integer(1))]);
+    for name in ["paneler.cell", "paneler.cursor", "paneler.corner"] {
+        command(&mut fake, &mut app, window, name);
+        let frame = panel_frame(&app, window, "dialog");
+        assert!(frame.is_some(), "{name}");
+        app.run(&mut fake, "tabs.new", Args::new());
+        frames(&mut fake, &mut app, window);
+        assert_eq!(panel_frame(&app, window, "dialog"), None, "{name}");
+        app.run(&mut fake, "tabs.goto", first.clone());
+        frames(&mut fake, &mut app, window);
+        assert_eq!(panel_frame(&app, window, "dialog"), frame, "{name}");
+        command(&mut fake, &mut app, window, "paneler.close");
+    }
+}
+
+#[test]
 fn dialogs_below_a_cell_below_the_cursor_and_in_the_pane_s_corner() {
     let (mut fake, mut app, window, _) = paneler(reader(""));
     let state = &app.windows[&window];

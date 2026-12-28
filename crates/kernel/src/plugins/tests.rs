@@ -227,6 +227,10 @@ pub(super) struct App {
     pub(super) ssh_folder: Option<std::path::PathBuf>,
     /// The ssh config's hosts.
     pub(super) ssh_hosts: crate::ssh::config::Cache,
+    /// The commands run before, in memory alone.
+    pub(super) history: crate::history::History,
+    /// What completes the word at a prompt.
+    pub(super) completions: crate::completions::Completions,
 }
 
 /// The themes of an app of the tests: the built-in ones, dark in force.
@@ -279,6 +283,8 @@ impl App {
             tailnet: &self.tailnet,
             ssh_folder: self.ssh_folder.as_deref(),
             ssh_hosts: &self.ssh_hosts,
+            history: &self.history,
+            completions: &self.completions,
             menu_bar: &Vec::new,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -328,6 +334,60 @@ pub(super) fn text_once(app: &App, pane: PaneId, wanted: &str) -> String {
         assert!(start.elapsed() < Duration::from_secs(10), "{text:?}");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn a_plugin_takes_its_own_keys_away_in_every_context() {
+    let mut app = App::default();
+    let mut plugins = Plugins::new();
+    let binds = |cx: &mut Cx<'_>, name: &str| {
+        cx.register_command(command(&format!("{name}.hello")))?;
+        for (keys, when) in [
+            ("cmd+}", None),
+            ("cmd+shift+]", Some("selection")),
+            ("tab", Some("pane.zsh")),
+            ("global:ctrl+`", None),
+        ] {
+            cx.bind(binding(keys, &format!("{name}.hello"), when))?;
+        }
+        Ok(())
+    };
+    plugins
+        .add(
+            "greeter",
+            scripted(
+                move |cx| binds(cx, "greeter"),
+                |cx, _, args| match args.get("keys") {
+                    Some(Value::String(keys)) => cx.unbind(keys),
+                    _ => Ok(()),
+                },
+            ),
+        )
+        .unwrap();
+    plugins
+        .add(
+            "other",
+            scripted(move |cx| binds(cx, "other"), |_, _, _| Ok(())),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    assert!(plugins.take_declarations_changed());
+    let mut without = |keys: &str| {
+        let args = Args::from([("keys".to_owned(), Value::String(keys.to_owned()))]);
+        let ran = plugins.run("greeter.hello", args, &mut app.context());
+        let left = plugins.bindings().count() + plugins.global_bindings().count();
+        (ran, left, plugins.take_declarations_changed())
+    };
+    // The other plugin's four stay.
+    assert_eq!(without("cmd+{"), (Ok(()), 8, false));
+    assert_eq!(without("cmd+shift+]"), (Ok(()), 6, true));
+    assert_eq!(without("ctrl+`"), (Ok(()), 6, false));
+    assert_eq!(without("global:ctrl+`"), (Ok(()), 5, true));
+    assert_eq!(without("tab"), (Ok(()), 4, true));
+    assert_eq!(without("tab"), (Ok(()), 4, false));
+    let (refused, left, changed) = without("hyper+k");
+    assert_eq!(refused.unwrap_err().code, Code::InvalidBinding);
+    assert_eq!((left, changed), (4, false));
 }
 
 #[test]
@@ -2208,6 +2268,7 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
                     seen.push(code(cx.press_key(pane, "x")));
                     pressed.borrow_mut().push(code(cx.press_key(pane, "cmd+c")));
                     seen.push(code(cx.run_line(pane, "ls")));
+                    seen.push(code(cx.complete_line(pane, "l", 0, "s")));
                     seen.push(code(cx.send_mouse(
                         pane,
                         MouseInput {
@@ -2233,7 +2294,7 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
     plugins
         .run("typist.type", Args::new(), &mut app.context())
         .unwrap();
-    assert_eq!(*log.borrow(), [Some(Code::Failed); 10]);
+    assert_eq!(*log.borrow(), [Some(Code::Failed); 11]);
     assert_eq!(*marks.borrow(), [vec![host::PaneId::from(pane)]]);
     // Nothing of it went to the app but the key of a binding.
     assert_eq!(*presses.borrow(), [None]);
@@ -2943,7 +3004,9 @@ fn a_call_is_its_own_plugin_s() {
             look: host::PaneLook::default(),
             program_icons: BTreeMap::new(),
             follows: false,
+            replaces_suggestions: false,
             block_looks: host::BlockLooks::default(),
+            suggestions: BTreeMap::new(),
             selected_blocks: BTreeMap::new(),
             told_tabs: BTreeMap::new(),
             told_panes: BTreeMap::new(),
@@ -3574,6 +3637,276 @@ fn a_plugin_s_reads_of_rows_are_a_few_at_a_time() {
     plugins.entries[0].state.status = Status::Disabled;
     plugins.take_reads();
     assert!(plugins.out.reads.is_empty());
+}
+
+#[test]
+fn a_plugin_finds_the_commands_run_before_of_its_last_ask_of_a_pane() {
+    let mut app = App::default();
+    // A shell at its prompt in `/here`, of `git ` typed.
+    let window = window(
+        &mut app,
+        concat!(
+            "stty -icanon -echo; ",
+            r"printf '\033]7;file:///here\007\033]133;A\007$ \033]133;B\007git '; ",
+            "read line",
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    let start = Instant::now();
+    let at_prompt = |app: &App| app.workspace.pane(pane).unwrap().typed_line().is_some();
+    while !at_prompt(&app) {
+        assert!(start.elapsed() < Duration::from_secs(10), "no prompt");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for (command, line, folder) in [(1, "git fetch", "/here"), (2, "git push", "/there")] {
+        app.history.started(crate::history::Started {
+            run: crate::history::Run { pane: 1, command },
+            line: line.to_owned(),
+            folder: Some(folder.to_owned()),
+            machine: None,
+            time: std::time::UNIX_EPOCH + Duration::from_secs(command),
+        });
+    }
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new((Vec::new(), Vec::new())));
+    let (asked, heard) = (Rc::clone(&log), Rc::clone(&log));
+    plugins
+        .add(
+            "asker",
+            Box::new(Scripted {
+                activate: Box::new(|cx| {
+                    cx.register_command(command("asker.ask"))?;
+                    cx.register_command(command("asker.fail"))
+                }),
+                on_command: Box::new(move |cx, name, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    if name == "asker.fail" {
+                        cx.past_commands(pane, "never", 10)?;
+                        return Err(Error::new(Code::Failed, "after its ask"));
+                    }
+                    let line = cx.typed_line(pane)?.unwrap().before;
+                    for start in ["", "git p", &line] {
+                        let id = cx.past_commands(pane, start, 10)?;
+                        asked.borrow_mut().0.push(id);
+                    }
+                    Ok(())
+                }),
+                on_event: Some(Box::new(move |_, events| {
+                    heard.borrow_mut().1.extend(events.iter().cloned());
+                    Ok(())
+                })),
+            }),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    plugins
+        .run("asker.ask", Args::new(), &mut app.context())
+        .unwrap();
+    // Another call's ask, which fails, takes the place of none.
+    plugins
+        .run("asker.fail", Args::new(), &mut app.context())
+        .unwrap_err();
+    while plugins.waiting() || plugins.has_events() {
+        assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let (asked, heard) = &*log.borrow();
+    let past = |line: &str, here: bool, time: u64| host::PastCommand {
+        line: line.to_owned(),
+        here,
+        time: Some(time),
+    };
+    assert_eq!(
+        *heard,
+        [Event::PastCommands {
+            id: asked[2],
+            pane: pane.into(),
+            commands: vec![past("git fetch", true, 1), past("git push", false, 2)],
+        }]
+    );
+}
+
+#[test]
+fn a_plugin_finds_what_completes_a_word_of_its_last_ask_of_a_pane() {
+    let mut app = App::default();
+    let window = window(
+        &mut app,
+        concat!(
+            "cd /; stty -icanon -echo; ",
+            r"printf '\033]133;A\007$ \033]133;B\007ls /us'; read line",
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    let start = Instant::now();
+    let typed = |app: &App| {
+        let line = app.workspace.pane(pane).unwrap().typed_line();
+        line.is_some_and(|line| line.before == "ls /us")
+    };
+    while !typed(&app) {
+        assert!(start.elapsed() < Duration::from_secs(10), "no prompt");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new((Vec::new(), Vec::new())));
+    let (asked, heard) = (Rc::clone(&log), Rc::clone(&log));
+    plugins
+        .add(
+            "asker",
+            Box::new(Scripted {
+                activate: Box::new(|cx| cx.register_command(command("asker.ask"))),
+                on_command: Box::new(move |cx, _, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    // An ask of another kind takes the place of none.
+                    cx.past_commands(pane, "never", 10)?;
+                    for _ in 0..3 {
+                        // Of a shell that tells none, whatever is asked.
+                        let id = cx.completions(pane, 1000, host::AskShell::Now)?;
+                        asked.borrow_mut().0.push(id);
+                    }
+                    Ok(())
+                }),
+                on_event: Some(Box::new(move |_, events| {
+                    heard.borrow_mut().1.extend(events.iter().cloned());
+                    Ok(())
+                })),
+            }),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    plugins
+        .run("asker.ask", Args::new(), &mut app.context())
+        .unwrap();
+    while plugins.waiting() || plugins.has_events() {
+        assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let (asked, heard) = &*log.borrow();
+    let mut found = 0;
+    for event in heard {
+        match event {
+            Event::PastCommands { commands, .. } => assert_eq!(*commands, []),
+            Event::Completions {
+                id,
+                pane: of,
+                line,
+                command,
+                start,
+                cell,
+                completions,
+                complete,
+                pending,
+            } => {
+                assert!(!pending);
+                found += 1;
+                // Its name starts after its folder, whose cell a popup goes
+                // under: the prompt's two columns, and the line's four.
+                let row = cell.map(|(_, row)| row);
+                assert_eq!((*start, *cell), (4, row.map(|row| (6, row))));
+                assert!(row.is_some());
+                assert_eq!((*id, *of), (asked[2], pane.into()));
+                assert_eq!(
+                    (line.as_str(), *command, *complete),
+                    ("ls /us", false, true)
+                );
+                let usr = completions.iter().find(|found| found.name == "usr");
+                assert_eq!(usr.map(|usr| usr.insert.as_str()), Some("r/"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!((heard.len(), found), (2, 1));
+}
+
+#[test]
+fn a_plugin_completes_the_line_that_the_shell_edits_and_no_other() {
+    let mut app = App::default();
+    let window = window(
+        &mut app,
+        concat!(
+            "stty -icanon -echo; read line; ",
+            r"printf '\033]133;A\007$ \033]133;B\007ls /us'; read line",
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&log);
+    plugins
+        .add(
+            "typist",
+            scripted(
+                |cx| cx.register_command(command("typist.type")),
+                move |cx, _, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    let mut seen = seen.borrow_mut();
+                    for (line, erase, insert) in [
+                        ("ls /us", 0, "r/"),
+                        // What completes it already typed in part, or its
+                        // name typed anew.
+                        ("ls /u", 0, "sr/"),
+                        ("ls /us", 2, "USR/"),
+                        // Another line, one that lacks nothing, and what no
+                        // completion holds.
+                        ("ls /et", 0, "c/"),
+                        ("ls /u", 0, "s"),
+                        ("ls /us", 0, "r\n"),
+                        ("ls /us", 7, "r"),
+                    ] {
+                        let done = cx.complete_line(pane, line, erase, insert);
+                        seen.push(done.err().map(|error| error.code));
+                    }
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let mut run = |app: &mut App| {
+        log.borrow_mut().clear();
+        plugins
+            .run("typist.type", Args::new(), &mut app.context())
+            .unwrap();
+        (log.borrow().clone(), plugins.take_requests())
+    };
+    // Of a shell that shows no prompt, none.
+    let (codes, requests) = run(&mut app);
+    let (away, failed) = (Some(Code::Unavailable), Some(Code::Failed));
+    assert_eq!(codes, [away, away, away, away, away, failed, failed]);
+    assert_eq!(requests, []);
+    let start = Instant::now();
+    app.workspace.pane(pane).unwrap().text("\n");
+    let typed = |app: &App| {
+        let line = app.workspace.pane(pane).unwrap().typed_line();
+        line.is_some_and(|line| line.before == "ls /us")
+    };
+    while !typed(&app) {
+        assert!(start.elapsed() < Duration::from_secs(10), "no prompt");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (codes, requests) = run(&mut app);
+    assert_eq!(codes, [None, None, None, away, away, failed, failed]);
+    let lines: Vec<(PaneId, &str, usize, &str)> = requests
+        .iter()
+        .map(|request| match request {
+            Request::CompleteLine {
+                pane,
+                line,
+                erase,
+                insert,
+            } => (*pane, line.as_str(), *erase, insert.as_str()),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (pane, "ls /us", 0, "r/"),
+            (pane, "ls /u", 0, "sr/"),
+            (pane, "ls /us", 2, "USR/"),
+        ]
+    );
 }
 
 #[test]

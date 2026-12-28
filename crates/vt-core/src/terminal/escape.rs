@@ -214,12 +214,15 @@ impl Terminal {
         );
         let (window, display_size) = (self.window, self.display_size);
         let given_cols = self.given_cols;
+        let snapshots_typed_line = self.snapshots_typed_line;
         let (sticky_prompts, sticky_while_running) =
             (self.sticky_prompts, self.sticky_while_running);
         let (block_spacing, reading_archive) = (self.block_spacing, self.reading_archive);
         // The shell's token stays, so that a reset that a program prints
         // brings back no look at the foreground for its marks.
         let (shell_token, shell_told_token) = (self.shell_token.take(), self.shell_told_token);
+        // Its notes and the lines that wait stay with it.
+        let entering = std::mem::take(&mut self.entering);
         let noting_line_ends = self.noting_line_ends;
         let next_annotation = self.next_annotation;
         // The program's ask for the drags goes, and the embedder still gives
@@ -260,9 +263,11 @@ impl Terminal {
             (bells, replies, reply_bytes, cell_size);
         (self.window, self.display_size) = (window, display_size);
         self.given_cols = given_cols;
+        self.snapshots_typed_line = snapshots_typed_line;
         (self.sticky_prompts, self.sticky_while_running) = (sticky_prompts, sticky_while_running);
         (self.block_spacing, self.reading_archive) = (block_spacing, reading_archive);
         (self.shell_token, self.shell_told_token) = (shell_token, shell_told_token);
+        self.entering = entering;
         self.noting_line_ends = noting_line_ends;
         self.next_annotation = next_annotation;
         (self.drops, self.drags) = (drops, drags);

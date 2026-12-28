@@ -29,6 +29,13 @@ if [ -n "${LOKYR_BASH_INJECT-}" ]; then
     # POSIX mode turns `inherit_errexit` on, and leaving it does not turn it
     # off; bash before 4.4 has none.
     builtin shopt -u inherit_errexit 2>/dev/null
+    # POSIX mode names the history's file `.sh_history`: bash's own again,
+    # where the environment named none, before the user's files, which may
+    # name another, and before bash reads it, past them.
+    if [ -n "${LOKYR_BASH_HISTFILE+X}" ]; then
+        builtin unset LOKYR_BASH_HISTFILE
+        HISTFILE="$HOME/.bash_history"
+    fi
     # While the user's files load, a host's integration that a line of
     # theirs loads steps aside, as on a Mac that is its own host: this one
     # loads after them, of the app's own commands.
@@ -87,13 +94,47 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             case "$byte" in
                 [A-Za-z0-9/._~-]) url+="$byte" ;;
                 *)
-                    builtin printf -v hex '%%%02X' "'$byte"
+                    # bash 3.2 takes a byte past ASCII for a negative number.
+                    builtin printf -v hex '%d' "'$byte"
+                    builtin printf -v hex '%%%02X' "$((hex & 255))"
                     url+="$hex"
                     ;;
             esac
         done
         builtin printf '\e]7;file://%s%s\a' "$HOSTNAME" "$url"
     }
+
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    # What the shell notes of itself before each prompt, of its token: its
+    # process, and, where they changed since its last note, the file of its
+    # history and the folders of its programs, their bytes but letters,
+    # digits and `/._~:-` escaped. Its process alone gives its last note
+    # back, as after another shell that it started.
+    _lokyr_noted=""
+    _lokyr_note() {
+        [ -n "${_lokyr_token-}" ] || builtin return 0
+        builtin local LC_ALL=C now="${HISTFILE-}|${PATH-}" told="" name value plain hex
+        if [ "$now" != "$_lokyr_noted" ]; then
+            _lokyr_noted="$now"
+            told=";shell=bash"
+            for name in histfile path; do
+                value="${PATH-}"
+                [ "$name" = path ] || value="${HISTFILE-}"
+                told+=";${name}_url="
+                # What needs no escape at once, then the byte after it.
+                while plain="${value%%[!A-Za-z0-9/._~:-]*}" && [ "$plain" != "$value" ]; do
+                    value="${value:${#plain}}"
+                    builtin printf -v hex '%d' "'${value:0:1}"
+                    builtin printf -v hex '%%%02X' "$((hex & 255))"
+                    told+="$plain$hex"
+                    value="${value:1}"
+                done
+                told+="$value"
+            done
+        fi
+        builtin printf '\e]133;E%s;pid=%s%s\a' "$_lokyr_told" "$$" "$told"
+    }
+    # }}
 
     # A copy of one of the prompt's commands that the user's commands
     # hold, of a file or a tool that put its own around them: it passes
@@ -212,6 +253,9 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             _lokyr_running=0
         fi
         _lokyr_report_cwd
+        # {{ The app's own panes alone, which a host's integration leaves out.
+        _lokyr_note
+        # }}
         _lokyr_began=1
         builtin return $ret
     }

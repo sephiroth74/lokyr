@@ -46,6 +46,8 @@ Lokyr sets these variables for the programs of its panes:
 | `COLORTERM` | `truecolor` |
 | `LOKYR_RESOURCES_DIR` | The folder of Lokyr's resources, such as its [shell integration](shell-integration.md) scripts |
 | `LOKYR_SHELL_TOKEN` | A random code of the pane's shell, which [shell integration](shell-integration.md) puts in its reports, so that Lokyr tells your shell's commands from what programs print · Since 1.8 |
+| `LOKYR_SHELL_COMPLETIONS` | The pane's terminal, a colon, and the socket where zsh tells Lokyr what [completes](completions.md#how-it-works) a word · not released yet |
+| `LOKYR_SHELL_SUGGESTIONS` | The pane's terminal and the file by which [shell integration](shell-integration.md) learns whether [Lokyr's suggestions](suggestions.md) take the place of the shell's own · not released yet |
 
 The variables don't cross `ssh`, and a program started under `tmux` or `sudo` may not see them. To learn what the terminal supports wherever the program runs, ask the terminal itself: it answers these queries with these exact replies.
 

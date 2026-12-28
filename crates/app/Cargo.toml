@@ -59,6 +59,7 @@ lokyr-vt-core.workspace = true
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 lokyr-platform-core = { workspace = true, features = ["fake"] }
 lokyr-plugin-sdk = { workspace = true, features = ["unstable"] }
+lokyr-completions.workspace = true
 lokyr-search-plugin.workspace = true
 lokyr-settings.workspace = true
 lokyr-splits.workspace = true

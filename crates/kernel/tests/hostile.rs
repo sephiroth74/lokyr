@@ -68,6 +68,8 @@ struct App {
     folders: lokyr_kernel::session_folders::Cache,
     tailnet: lokyr_kernel::tailnet::Cache,
     ssh_hosts: lokyr_kernel::ssh::config::Cache,
+    history: lokyr_kernel::history::History,
+    completions: lokyr_kernel::completions::Completions,
 }
 
 impl App {
@@ -84,6 +86,8 @@ impl App {
             // look's time.
             tailnet: lokyr_kernel::tailnet::Cache::with_reader(Default::default),
             ssh_hosts: lokyr_kernel::ssh::config::Cache::with_reader(|_| Vec::new()),
+            history: lokyr_kernel::history::History::default(),
+            completions: lokyr_kernel::completions::Completions::default(),
         }
     }
 
@@ -108,6 +112,8 @@ impl App {
             layouts: &Vec::new,
             session_folders: &self.folders,
             tailnet: &self.tailnet,
+            history: &self.history,
+            completions: &self.completions,
             ssh_folder: None,
             ssh_hosts: &self.ssh_hosts,
             menu_bar: &Vec::new,

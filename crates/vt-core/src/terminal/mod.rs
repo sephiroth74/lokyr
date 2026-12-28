@@ -15,6 +15,7 @@ mod desktop_notifications;
 mod drags;
 mod drops;
 mod edit;
+mod entered;
 mod erase;
 mod escape;
 mod events;
@@ -86,6 +87,9 @@ pub use images::{IMAGE_MEMORY, Image, ImageFormat, MOST_PIXELS, Part, Placed, Si
 unstable! {
     pub use images::{MOST_PLACEMENTS, Placing, dimensions};
 }
+unstable! {
+    pub use entered::{Entered, MOST_ENTERED, ShellNote};
+}
 pub use keyboard::KeyboardFlags;
 pub use kitty::{ImageFile, ImageMedium};
 unstable! {
@@ -106,7 +110,7 @@ unstable! {
 }
 pub use osc::{Event, Progress, WorkingDirectory};
 unstable! {
-    pub use prompt_click::{PromptClick, PromptClicks};
+    pub use prompt_click::{PromptClick, PromptClicks, PromptShell, TypedLine};
 }
 unstable! {
     pub use selection::{
@@ -645,6 +649,9 @@ pub struct Terminal {
     /// [`Terminal::take_own_prompt_note`] reads them at that mark, so that
     /// a line feed reads nothing of it.
     own_prompt_note: Option<PinId>,
+    /// The commands' lines that wait for the embedder, and the own shell's
+    /// notes of itself, which RIS keeps.
+    entering: entered::Entering,
     /// The theme's colors, which the resets bring back, and the colors
     /// now, which programs can change.
     default_colors: Colors,
@@ -759,6 +766,9 @@ pub struct Terminal {
     line_text: line_ends::LineText,
     /// The folds of the primary screen, in their rows' order.
     folds: Vec<folds::Fold>,
+    /// Whether the snapshot takes the line typed at the shell's prompt, as
+    /// an embedder asks, which RIS keeps.
+    snapshots_typed_line: bool,
     /// Whether the snapshot pins the prompt rows of the block whose output
     /// the view's top shows, as an embedder asks, which RIS keeps.
     sticky_prompts: bool,
@@ -897,6 +907,7 @@ impl Terminal {
             shell_token: None,
             shell_told_token: false,
             own_prompt_note: None,
+            entering: entered::Entering::default(),
             default_colors: Colors::default(),
             colors: Colors::default(),
             cell_size: None,
@@ -945,6 +956,7 @@ impl Terminal {
             line_end_rows: 0,
             line_text: line_ends::LineText::default(),
             folds: Vec::new(),
+            snapshots_typed_line: false,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
