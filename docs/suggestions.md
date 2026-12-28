@@ -17,7 +17,7 @@ Then type `ec` at the next prompt. The rest of the line shows after the cursor, 
 ## What it gives you
 
 - **This folder's commands first**: the last command that you ran in this folder and that starts with what you typed, however long ago. Then the last one that you ran in any other folder, then the last one in your shell's own history file.
-- **Commands that worked**: a command that ended with an error isn't suggested, so a typo doesn't come back. One that you stopped with ⌃C is, such as a server that you run until you stop it.
+- **Commands that worked**: a command that ended with an error isn't suggested, so a typo doesn't come back. One that you stopped is, such as a server that you end with ⌃C, or a `git log` that you quit before its last page.
 - **A host's own commands over ssh**: at the prompt of a host that has [Lokyr's integration](shell-integration.md#install-the-integration-on-a-host), the suggestions are the commands that you ran on that host, and never your Mac's.
 - **No wait as you type**: Lokyr looks for the command while your keys go on to the shell, and shortens the suggestion in the same frame that shows the key.
 - **Text that isn't there until you accept it**: a suggestion is never in the pane's text, so a copy, a search and a program's screen don't hold it.

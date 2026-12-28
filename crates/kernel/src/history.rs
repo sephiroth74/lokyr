@@ -37,8 +37,11 @@ pub const MOST_COMMANDS: usize = 10_000;
 const MOST_LINE: usize = 2048;
 const MOST_FOLDER: usize = 4096;
 
-/// The status of a command that Control-C ended, which failed at nothing.
-const INTERRUPTED: i32 = 130;
+/// The statuses of the commands that a signal ended from outside, which
+/// failed at nothing: of a terminal that went (SIGHUP), of Control-C
+/// (SIGINT), of a pager that was quit before the end of what it shows
+/// (SIGPIPE), as `git log`'s, and of a `kill` (SIGTERM).
+const ENDED: [i32; 4] = [129, 130, 141, 143];
 
 /// A machine other than this one, as a pane reaches it over `ssh`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -212,8 +215,9 @@ impl History {
         let _ = done.recv_timeout(wait);
     }
 
-    /// Why its file could not be written, once, for the user to know, as of
-    /// a history that they cleared; the main thread wakes for it.
+    /// Why its file could not be written, once, for the user to know, and
+    /// again for a command that they forget and a history that they clear;
+    /// the main thread wakes for it.
     pub fn take_fault(&self) -> Option<String> {
         self.fault
             .lock()
@@ -257,12 +261,16 @@ fn serve(
 ) {
     let mut store = store::Store::load(file);
     let mut shells = shell::Shells::default();
+    // The error told last: the same one, at each command's end, tells no
+    // more, but for what the user asked to forget.
+    let mut told = None;
     let wake = || {
         if let Some(wake) = wake {
             wake();
         }
     };
     while let Ok(job) = jobs.recv() {
+        let asked = matches!(job, Job::Forget(_) | Job::Clear);
         let written = match job {
             Job::Started(started) => {
                 store.started(started);
@@ -300,8 +308,15 @@ fn serve(
             }
         };
         if let Err(error) = written {
-            *fault.lock().unwrap_or_else(PoisonError::into_inner) = Some(error.to_string());
-            wake();
+            let error = Some(error.to_string());
+            if asked || error != told {
+                fault
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone_from(&error);
+                told = error;
+                wake();
+            }
         }
     }
 }
@@ -316,10 +331,10 @@ fn is_kept(line: &str) -> bool {
 }
 
 /// Whether a command that ended of `status` failed: of another than
-/// success, one that Control-C ended aside; one of no status is not known
-/// to have.
+/// success, those of [`ENDED`] aside; one of no status is not known to
+/// have.
 fn failed(status: Option<i32>) -> bool {
-    status.is_some_and(|status| status != 0 && status != INTERRUPTED)
+    status.is_some_and(|status| status != 0 && !ENDED.contains(&status))
 }
 
 /// `time` in seconds since 1970-01-01, in UTC.

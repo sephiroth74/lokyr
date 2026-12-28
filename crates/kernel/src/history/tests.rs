@@ -111,7 +111,7 @@ fn the_folder_s_commands_come_first_then_the_others_then_the_shell_s() {
 }
 
 #[test]
-fn a_command_that_failed_is_not_found_but_one_that_was_interrupted_is() {
+fn a_command_that_failed_is_not_found_but_one_that_a_signal_ended_is() {
     let mut store = Store::load(None);
     run(&mut store, "make tset", "/a", 1, 2);
     run(&mut store, "make watch", "/a", 2, 130);
@@ -135,6 +135,15 @@ fn a_command_that_failed_is_not_found_but_one_that_was_interrupted_is() {
             "make lint"
         ]
     );
+    // A pager quit before the end, a `kill`, a terminal that went.
+    for (at, status) in [141, 143, 129].into_iter().enumerate() {
+        let line = format!("git log -{status}");
+        run(&mut store, &line, "/a", 10 + at as u64, status);
+        assert_eq!(found(&store, "/a", "git log -1", None)[0], line);
+    }
+    run(&mut store, "git log -128", "/a", 20, 128);
+    let of_12 = found(&store, "/a", "git log -12", None);
+    assert_eq!(of_12, ["git log -129"]);
 }
 
 #[test]
@@ -374,6 +383,9 @@ fn zsh_s_history_is_read_of_its_times_and_of_its_own_bytes() {
     file.extend(b": 1700000002:0;for x in 1 2; do\\\necho $x\\\ndone\n");
     file.extend(b": 1700000003:0;echo a\\\\ \n");
     file.extend(b": not a time;true\n");
+    // Of a history of no times, of a command that starts with `:`.
+    file.extend(b"\\: > file\n");
+    file.extend(b"\\ls\n");
     file.extend(b": 1700000004:0; a secret\n");
     file.extend(b": 1700000005:0;a\ttab\n");
     file.extend(b"\xff\xfe\n");
@@ -389,6 +401,8 @@ fn zsh_s_history_is_read_of_its_times_and_of_its_own_bytes() {
             "plain one",
             "echo a\\\\ ",
             ": not a time;true",
+            ": > file",
+            "\\ls",
             "echo フ",
         ]
     );
@@ -536,15 +550,29 @@ fn a_file_that_cannot_be_written_is_told_once_and_the_memory_goes_on() {
     // A folder in the file's place.
     fs::create_dir(state.join(FILE)).unwrap();
     let history = History::new(Some(&state));
-    let one = started("echo one", "/a", 1);
-    let run = one.run;
-    history.started(one);
-    history.ended(run, Some(0));
-    history.finish(Duration::from_secs(60));
+    // Waits for every job before it.
+    let settled = || history.finish(Duration::from_secs(60));
+    let ran = |line: &str, at: u64| {
+        let one = started(line, "/a", at);
+        let run = one.run;
+        history.started(one);
+        history.ended(run, Some(0));
+        settled();
+    };
+    ran("echo one", 1);
     let asked = history.ask(Some(place("/a", None)), "echo ", 10);
     assert_eq!(lines(answer(&asked)), ["echo one"]);
     assert!(history.take_fault().is_some());
     assert_eq!(history.take_fault(), None);
+    // The next commands tell it no more, but for what the user forgets.
+    ran("echo two", 2);
+    assert_eq!(history.take_fault(), None);
+    history.forget("echo one");
+    settled();
+    assert!(history.take_fault().is_some());
+    history.clear();
+    settled();
+    assert!(history.take_fault().is_some());
     fs::remove_dir_all(state).unwrap();
 }
 

@@ -357,6 +357,8 @@ impl Store {
         if !file.metadata()?.is_file() {
             return Err(io::Error::other("it is not a file"));
         }
+        // One cut short, as of a full disk, leaves a line of no end.
+        self.held.cut = true;
         file.write_all(&text)?;
         self.held.cut = false;
         self.held.lines += 1;
