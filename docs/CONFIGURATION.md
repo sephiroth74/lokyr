@@ -1273,7 +1273,7 @@ Whether `tmux -CC` shows tmux's session as tabs and splits.
 
 <sub>Platforms: macOS</sub>
 
-The memory, in MiB, that the inline images of a pane take at most: the pictures that programs show in the terminal, as `imgcat` sends them through iTerm2's protocol and as `kitten icat`, `chafa`, `timg` and file managers' previews send them through kitty's graphics protocol, and as `img2sixel` and `lsix` send them as sixel.
+The memory, in MiB, that the inline images of a pane take at most: the pictures that programs show in the terminal, as `imgcat` sends them through OSC 1337, as `kitten icat`, `chafa`, `timg` and file managers' previews send them through the graphics protocol, and as `img2sixel` and `lsix` send them as sixel.
 
 | Values | Default |
 |---|---|
@@ -1286,6 +1286,7 @@ The memory, in MiB, that the inline images of a pane take at most: the pictures 
 - A program on this Mac can also send an image by the path of a PNG file that you can read, by a temporary file made for the terminal, which Lokyr removes once read, or by shared memory, as `kitten icat` does by itself, which is quicker than the output · not released yet. Lokyr refuses them while a program of the pane, such as `ssh`, `docker` or `tmux`, may show what another machine, a container or another terminal prints, so that none of them reads a file of yours through the terminal: `kitten icat` sends the image in the output then.
 - `0` shows no image: the programs that ask whether the terminal shows them are told it does not.
 - It applies to the panes that open after the change.
+- [Images](images.md) lists programs that show images, and what to do when one doesn't show.
 
 ## `[scrollback]`
 

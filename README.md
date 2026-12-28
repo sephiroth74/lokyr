@@ -112,12 +112,14 @@ Lokyr against Ghostty, kitty, iTerm2, Warp and Terminal.app, under the same cond
 - ✔ Fonts through CoreText: fallback, ligatures, bold and italic faces or their synthesis, emoji, box drawing and powerline symbols drawn to the cell.
 - ✔ xterm's sequences, the kitty keyboard protocol, synchronized output, OSC 8 links, OSC 52 with consent, Unicode 18's grapheme clusters and widths.
 - ✔ Input methods, Secure Keyboard Entry, Option as Meta, chords and leaders in the keys.
-- ✔ Inline images, of iTerm2's protocol and of kitty's graphics protocol, as `imgcat`, `kitten icat`, `chafa`, `timg` and `yazi` send them, within 64 MiB a pane; sixel's too, as `img2sixel`, `chafa -f sixel` and `lsix` print them, and animated ones, as a GIF that `kitten icat` shows, all inside tmux too · not released yet.
+- ✔ [Images](docs/images.md) in the terminal, such as `imgcat`, `kitten icat`, `chafa`, `timg` and `yazi` show them, within 64 MiB a pane; sixel images, such as `img2sixel` and `lsix` print, animated GIFs, and images inside tmux · not released yet.
+- ✔ [Command suggestions](docs/suggestions.md) as you type, from the commands that you ran before, this folder's first, and a [popup of completions](docs/completions.md) at the prompt · not released yet.
 - ✔ AI agents on their tabs, working, waiting for you or done, Claude Code's of its hooks, and ⌘-click on a path's line in your editor.
 - ✔ Selection, copy on select, a copy mode of vi's keys through the scrollback, paste with a check of what it holds, drag and drop of files, onto the programs that ask for them too, and out of those that offer them, such as `yazi` · not released yet.
 - ✔ A quick terminal on a global key, from any edge of the screen.
 - ✔ Windows, tabs and splits that open again as Lokyr starts, each pane in its folder; New Lokyr Window Here and New Lokyr Tab Here in the Finder, and a folder dropped on the Dock's icon; Lokyr as the default terminal of scripts, `ssh` and man pages' links.
-- ✔ Notifications, the bell, smooth cursor blinking that the window server draws.
+- ✔ Notifications, the bell, smooth cursor blinking that the window server draws, and a [trail](docs/fonts-and-cursor.md#leave-a-trail-as-the-cursor-jumps) as the cursor jumps · not released yet.
+- ✔ [Themes](docs/themes/authoring.md): 280 of them included, made and edited in the app, or [in your browser](https://lokyr.dev/theme-editor/) · not released yet; and an [image of yours behind the text](docs/windows-and-tabs.md#show-an-image-behind-the-text) · not released yet.
 - ✔ A config in TOML, applied as it is saved, its errors shown in the window.
 - ✔ English and Italian, as the system's language is, or as the config says.
 

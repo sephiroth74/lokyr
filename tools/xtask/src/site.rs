@@ -99,7 +99,7 @@ const GENERATED: [(&str, &str, &str); 2] = [
 /// preview, where their heading alone says too little: the words that people
 /// search, of `TITLE_MOST` characters at most with the site's name. Their
 /// heading, the sidebar and the breadcrumbs keep the document's own.
-const TITLES: [(&str, &str); 19] = [
+const TITLES: [(&str, &str); 21] = [
     (
         "CHANGELOG.md",
         "Changelog: every change, release by release",
@@ -124,6 +124,14 @@ const TITLES: [(&str, &str); 19] = [
     (
         "docs/escape-codes.md",
         "Escape codes: the control sequences that Lokyr supports",
+    ),
+    (
+        "docs/fonts-and-cursor.md",
+        "Terminal fonts, Nerd Font icons and the cursor",
+    ),
+    (
+        "docs/images.md",
+        "Images in the terminal: sixel, PNG and animated GIF",
     ),
     ("docs/links.md", "Clickable links and file paths (⌘-click)"),
     (
