@@ -459,7 +459,8 @@ impl Completions {
                 Ok(())
             };
         };
-        let mut popup = Popup::new(pane, by.key, &names, items);
+        let size = cx.font_size().unwrap_or(popup::SIZE);
+        let mut popup = Popup::new(pane, by.key, &names, items, size);
         popup.shell = by.shell != AskShell::Never;
         popup.pending = more.is_some();
         if let Some(shown) = shown {
@@ -815,13 +816,15 @@ fn ends_word(typed: &str) -> bool {
 
 /// The popup of a prompt of the text `line` before the cursor, as it shows
 /// the names `completions` and the commands `past` run before, of its item
-/// `selected`, if one is; `list` and `history` are its texts.
+/// `selected`, if one is, over a terminal of a text of `size` points;
+/// `list` and `history` are its texts.
 pub fn popup_view(
     line: &str,
     completions: &[Completion],
     past: &[PastCommand],
     selected: Option<usize>,
     (list, history): (&str, &str),
+    size: f32,
 ) -> Node {
     let names = Names {
         line: line.to_owned(),
@@ -829,7 +832,7 @@ pub fn popup_view(
         ..Names::default()
     };
     let items = popup::items(&names, past, history);
-    let mut popup = Popup::new(PaneId(0), false, &names, items);
+    let mut popup = Popup::new(PaneId(0), false, &names, items, size);
     popup.selected = selected;
     popup.view(&Texts {
         list: list.to_owned(),

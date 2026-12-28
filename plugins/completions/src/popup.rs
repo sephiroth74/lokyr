@@ -12,8 +12,16 @@ use crate::{Names, Word};
 /// The key of the popup's list.
 pub(crate) const LIST: &str = "list";
 
-/// The points of a row's height.
-const ROW: f32 = 24.0;
+/// The size of the terminal's text that the widths below are of, in points:
+/// those of a larger one grow with it.
+pub(crate) const SIZE: f32 = 13.0;
+
+/// The points of a row's height: a line of the terminal's text, of so many
+/// times its size, and the room above and below it; and its least, which
+/// holds the interface's text of a small one.
+const LINE: f32 = 1.4;
+const ROOM: f32 = 8.0;
+const LEAST_ROW: f32 = 26.0;
 
 /// How many rows show at once; the list scrolls to the others.
 const MOST_ROWS: usize = 8;
@@ -161,17 +169,28 @@ pub(crate) struct Popup {
     /// descriptions after it.
     width: f32,
     names: Option<f32>,
+    /// The height of its rows, in points.
+    row: f32,
 }
 
 impl Popup {
     /// The popup of `items`, of what was `found` and the history, at `pane`'s
-    /// prompt, opened by the user's key or not, whose cell is still to tell.
-    pub(crate) fn new(pane: PaneId, by_key: bool, found: &Names, items: Vec<Item>) -> Self {
+    /// prompt, opened by the user's key or not, of the terminal's text of
+    /// `size` points, whose cell is still to tell.
+    pub(crate) fn new(
+        pane: PaneId,
+        by_key: bool,
+        found: &Names,
+        items: Vec<Item>,
+        size: f32,
+    ) -> Self {
+        let scale = (size / SIZE).max(1.0);
+        let character = CHARACTER * scale;
         let longest = |text: fn(&Item) -> &str| {
             let columns = items.iter().map(|item| columns(text(item))).max();
             columns.unwrap_or_default() as f32
         };
-        let texts = longest(|item| &item.text) * CHARACTER;
+        let texts = longest(|item| &item.text) * character;
         let descriptions = longest(|item| item.description.as_deref().unwrap_or_default());
         let (width, names) = if descriptions > 0.0 {
             // As wide as the names, the headings and the commands run before
@@ -181,13 +200,15 @@ impl Popup {
                 .iter()
                 .filter(of_names)
                 .map(|item| columns(&item.text));
-            let names = longest.max().unwrap_or_default() as f32 * CHARACTER;
-            let names = names.min(MOST_NAMES);
+            let names = longest.max().unwrap_or_default() as f32 * character;
+            let names = names.min(MOST_NAMES * scale);
             let described = names + GAP + descriptions * DESCRIBING;
             let width = described.max(texts) + AROUND;
-            (width.clamp(WIDTHS.0, MOST_DESCRIBED), Some(names))
+            let most = MOST_DESCRIBED * scale;
+            (width.clamp(WIDTHS.0, most), Some(names))
         } else {
-            ((texts + AROUND).clamp(WIDTHS.0, WIDTHS.1), None)
+            let most = WIDTHS.1 * scale;
+            ((texts + AROUND).clamp(WIDTHS.0, most), None)
         };
         let mut popup = Self {
             pane,
@@ -202,6 +223,7 @@ impl Popup {
             pending: false,
             width,
             names,
+            row: (size * LINE + ROOM).round().max(LEAST_ROW),
         };
         popup.selected = popup.first().filter(|_| by_key);
         popup
@@ -341,11 +363,11 @@ impl Popup {
             .label(texts.list.as_str())
             .layout(Layout {
                 width: Length::Fraction(1.0),
-                height: Length::Points(shown as f32 * ROW),
+                height: Length::Points(shown as f32 * self.row),
                 ..Layout::default()
             });
         if let lokyr_plugin_sdk::view::Kind::List(list) = &mut list.kind {
-            list.row_height = Some(ROW);
+            list.row_height = Some(self.row);
             list.menu = true;
             list.unselected = self.selected.is_none();
         }

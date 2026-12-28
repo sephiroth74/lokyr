@@ -2553,7 +2553,8 @@ fn the_completions_popup_draws_as_its_golden_images() {
     // does.
     let popup = |selected| {
         let texts = ("Completions", "History");
-        let popup = lokyr_completions::popup_view("m", &completions, &past, selected, texts);
+        let popup =
+            lokyr_completions::popup_view("m", &completions, &past, selected, texts, POINTS as f32);
         Node::container(vec![popup]).layout(Box {
             padding: Edges::all(16.0),
             ..Box::default()
@@ -2604,7 +2605,8 @@ fn the_completions_of_a_shell_draw_their_descriptions_as_their_golden_images() {
         time: None,
     }];
     let texts = ("Completions", "History");
-    let popup = lokyr_completions::popup_view("git ", &completions, &past, Some(0), texts);
+    let popup =
+        lokyr_completions::popup_view("git ", &completions, &past, Some(0), texts, POINTS as f32);
     let popup = Node::container(vec![popup]).layout(Box {
         padding: Edges::all(16.0),
         ..Box::default()

@@ -386,7 +386,7 @@ fn the_view_is_a_menu_of_icons_and_of_the_terminals_font() {
     use lokyr_plugin_sdk::view::Length;
     assert_eq!(
         sizes(&mut at),
-        (Length::Points(220.0), Length::Points(5.0 * 24.0))
+        (Length::Points(220.0), Length::Points(5.0 * 26.0))
     );
     let long = "a".repeat(200);
     let many: Vec<Completion> = (0..20)
@@ -395,8 +395,45 @@ fn the_view_is_a_menu_of_icons_and_of_the_terminals_font() {
     at.finds(&many).ran(&[]).typed("cat ").key();
     assert_eq!(
         sizes(&mut at),
-        (Length::Points(480.0), Length::Points(8.0 * 24.0))
+        (Length::Points(480.0), Length::Points(8.0 * 26.0))
     );
+}
+
+#[test]
+fn the_popup_grows_with_the_terminals_text() {
+    use lokyr_plugin_sdk::view::{Kind, Length};
+    let view = ViewId::Panel(PanelId::from(POPUP));
+    // The height of a row, the list's, the names' column's width and the
+    // popup's, over a text of `size` points.
+    let look = |size: f32| {
+        let mut at = at("never");
+        at.host.set_font_size(size);
+        at.shell_tells(&[
+            told_of("--exec-path", "--exec-path", Some("the folder of programs")),
+            told_of("-C", "-C", None),
+        ])
+        .typed("git ")
+        .key();
+        let tree = at.host.render(&mut at.plugin, &view).unwrap();
+        let Kind::List(list) = &tree.children[0].kind else {
+            panic!("{}", snapshot(&tree));
+        };
+        let of = |length| match length {
+            Length::Points(points) => points,
+            other => panic!("{other:?}"),
+        };
+        let row = list.row_height.unwrap();
+        let height = of(tree.children[0].layout.height);
+        assert_eq!(height, 2.0 * row);
+        let names = of(list.row.children[1].layout.min_width);
+        (row, names.round(), of(tree.layout.width).round())
+    };
+    assert_eq!(look(13.0), (26.0, 88.0, 314.0));
+    // Of a line of the text and the same room about it, and of its
+    // characters.
+    assert_eq!(look(18.0), (33.0, 122.0, 348.0));
+    // A small text leaves the rows the room of the interface's.
+    assert_eq!(look(8.0), (26.0, 88.0, 314.0));
 }
 
 #[test]
