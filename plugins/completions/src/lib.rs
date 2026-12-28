@@ -332,7 +332,7 @@ impl Completions {
             return self.insert(cx, None, true);
         }
         let line = cx.typed_line(pane)?.filter(|line| {
-            let within = line.after.starts_with(|c: char| !c.is_whitespace());
+            let within = !line.at_end() && !line.after.starts_with(char::is_whitespace);
             !line.below && !within && !line.before.trim().is_empty()
         });
         let Some(line) = line.filter(|_| !broadcasts(cx, pane)) else {
@@ -392,7 +392,7 @@ impl Completions {
         let names = cx.completions(pane, MOST_NAMES, by.shell);
         // A command run before goes on from the whole line, so at its end
         // alone; one typed after a space is kept out of the history.
-        let past = (line.after.is_empty() && !line.below && !line.before.starts_with(' '))
+        let past = (line.at_end() && !line.below && !line.before.starts_with(' '))
             .then(|| cx.past_commands(pane, &line.before, MOST_PAST));
         self.look = Some(Look {
             pane,
@@ -668,7 +668,7 @@ impl Completions {
             .take_if(|word| word.pane == pane && !word.holds(pane, before));
         self.as_you_type != AsYouType::Never
             && self.dismissed.is_none()
-            && line.after.is_empty()
+            && line.at_end()
             && !line.below
             && line.host.is_none()
             && !before.ends_with(char::is_whitespace)
@@ -705,10 +705,7 @@ impl Completions {
         else {
             return Ok(());
         };
-        let ends = self
-            .lines
-            .get(&pane)
-            .is_none_or(|line| line.after.is_empty());
+        let ends = self.lines.get(&pane).is_none_or(TypedLine::at_end);
         let mut insert = item.insert.clone();
         let into = goes_on && item.goes_on;
         if goes_on && ends && matches!(item.what, What::Name(_)) && !into {

@@ -46,7 +46,41 @@ _lokyr_note() {
         told+=";histfile_url=${${HISTFILE-}//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
         told+=";path_url=${PATH//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
     fi
+    if [[ "${widgets[zle-line-pre-redraw]-}" == *azhw:* ]] && (( _lokyr_follows )); then
+        told+=";line="
+        _lokyr_lined=""
+    fi
     builtin print -nr -- $'\e]133;E'"$_lokyr_told;pid=$$$told"$'\a'
+}
+
+# What the terminal cannot read of the line at the prompt on its screen,
+# told as it changes: that its keys are commands, as in vi's command mode
+# (`c`), and that text of it follows the cursor, spaces alone too (`t`). What
+# shows after the cursor with no such text is what a plugin suggests, or a
+# completion of zsh's own.
+builtin typeset -g _lokyr_lined=""
+builtin typeset -gi _lokyr_follows=0
+_lokyr_line_drawn() {
+    builtin local now=""
+    [[ "${KEYMAP-}" == (vicmd|visual|viopp) ]] && now=c
+    [[ -n "${RBUFFER-}" ]] && now+=t
+    [[ "$now" == "$_lokyr_lined" ]] && builtin return 0
+    _lokyr_lined="$now"
+    builtin print -nr -- $'\e]133;E'"$_lokyr_told;line=$now"$'\a'
+}
+
+# Has zsh call it before it draws the line, beside what else it calls then;
+# again before a next prompt, a few times, where a plugin took its place.
+_lokyr_follow_line() {
+    [[ -n "${_lokyr_token-}" ]] || builtin return 0
+    [[ "${widgets[zle-line-pre-redraw]-}" == *azhw:* ]] && (( _lokyr_follows )) &&
+        builtin return 0
+    (( _lokyr_follows++ < 4 )) || builtin return 0
+    (( ${+functions[add-zle-hook-widget]} )) ||
+        builtin autoload -Uz +X add-zle-hook-widget 2>/dev/null || builtin return 0
+    zle -N _lokyr_line_drawn
+    add-zle-hook-widget line-pre-redraw _lokyr_line_drawn
+    builtin return 0
 }
 
 # Whether the suggestions of zsh-autosuggestions rest here, while the
@@ -137,6 +171,7 @@ _lokyr_precmd() {
     fi
     _lokyr_report_cwd
     # {{ The app's own panes alone, which a host's integration leaves out.
+    _lokyr_follow_line
     _lokyr_note
     _lokyr_suggestions
     # }}

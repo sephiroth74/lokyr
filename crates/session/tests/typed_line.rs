@@ -179,6 +179,7 @@ fn typed(before: &str, after: &str) -> TypedLine {
     TypedLine {
         before: before.to_owned(),
         after: after.to_owned(),
+        suggested: false,
         below: false,
         shell: PromptShell::Own,
     }
@@ -267,7 +268,61 @@ fn a_suggestion_of_zsh_s_own_is_the_text_after_the_cursor() {
     );
     let mut shell = Shell::start("zsh-suggests", &path, ".zshrc", &suggests);
     shell.session.send("ech");
-    shell.shows("its suggestion", &typed("ech", "o hello"));
+    let suggested = TypedLine {
+        suggested: true,
+        ..typed("ech", "o hello")
+    };
+    shell.shows("its suggestion", &suggested);
+    shell.session.send("\x1b[D");
+    shell.until("text typed before it", |line| {
+        line.is_some_and(|line| line.after.starts_with('h') && !line.suggested)
+    });
+    shell.session.send("\x1b[C");
+    shell.shows("the line's end again", &suggested);
+    shell.session.send("o");
+    shell.shows("the line typed on", &typed("echo", ""));
+}
+
+#[test]
+fn zsh_tells_its_vi_command_mode_and_the_spaces_after_the_cursor() {
+    let Some(path) = found(&["/bin/zsh", "/usr/bin/zsh"]) else {
+        return;
+    };
+    // A plugin that puts its own widget in the place of the integration's,
+    // as it loads after the first prompt.
+    let late = "bindkey -v\nKEYTIMEOUT=1\ndrawn() { : }\n\
+                late() { zle -N zle-line-pre-redraw drawn; precmd_functions=(${precmd_functions:#late}) }\n\
+                precmd_functions+=(late)\n";
+    for (test, more) in [("zsh-vi", "bindkey -v\nKEYTIMEOUT=1\n"), ("zsh-late", late)] {
+        let mut shell = Shell::start(test, &path, ".zshrc", &format!("{ZSH}{more}"));
+        // The one put there late stays until the next prompt.
+        shell.session.send("echo next\r");
+        shell.prints("next");
+        shell.shows("the prompt after it", &typed("", ""));
+        shell.session.send("git st");
+        shell.shows("the line", &typed("git st", ""));
+        // Its keys are commands: no line to type in.
+        shell.session.send("\x1b");
+        shell.until("no line", |line| line.is_none());
+        shell.session.send("a at");
+        shell.shows("the line typed on", &typed("git st at", ""));
+        // One entered from there leaves the next prompt its line.
+        shell.clears();
+        shell.session.send(": ok\x1b");
+        shell.until("no line", |line| line.is_none());
+        shell.session.send("\r");
+        shell.shows("the prompt after it", &typed("", ""));
+        // As one taken away does.
+        shell.session.send("ls\x1b");
+        shell.until("no line", |line| line.is_none());
+        shell.clears();
+        // Spaces alone after the cursor are text still.
+        shell.session.send("git ");
+        shell.shows("the line and its space", &typed("git ", ""));
+        shell.session.send("\x1b[D");
+        shell.shows("the cursor before it", &typed("git", " "));
+        shell.clears();
+    }
 }
 
 #[test]

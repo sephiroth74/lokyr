@@ -100,6 +100,7 @@ The suggestion takes as many rows as it needs below the cursor's, where they are
 
 - **fish** suggests commands by itself, so Lokyr shows no suggestion in it.
 - **A shell that shows a suggestion of its own**, such as zsh with zsh-autosuggestions, hides Lokyr's while its own shows after the cursor. [Use Lokyr's in its place](#use-lokyrs-suggestions-in-place-of-zsh-autosuggestions).
+- **zsh's vi mode** shows no suggestion in the command mode, where → is zsh's.
 - **A shell without marks** shows none: Lokyr needs the [shell integration](shell-integration.md), which macOS's own `/bin/bash` gets only when you add it by hand.
 - **No suggestion shows** while the shell hides what you type, such as a password, while an input method composes a character, while you are scrolled back, in copy mode, or in a read-only pane.
 - **A command that failed** can still come from your shell's own history file, which doesn't say how a command ended, when you ran it outside Lokyr.

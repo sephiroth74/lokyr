@@ -1805,6 +1805,7 @@ impl Pane {
             host: self.prompt_host(line.shell)?,
             before: line.before,
             after: line.after,
+            suggested: line.suggested,
             below: line.below,
         })
     }

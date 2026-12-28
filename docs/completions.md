@@ -137,6 +137,7 @@ Lokyr keeps the commands that you run for the completions and the [command sugge
 
 - **fish** has completions of its own, so Lokyr shows none in it.
 - **A host over ssh** shows the commands that you ran on that host as [suggestions](suggestions.md), and no popup, as its files are not on your Mac.
+- **zsh's vi mode**: in the command mode, the keys are zsh's, and no popup opens. Press `i` or `a` to type again, and Lokyr's keys are back.
 - **A shell without marks** shows none: Lokyr needs the [shell integration](shell-integration.md), which macOS's own `/bin/bash` gets only when you add it by hand.
 - **A folder of a network volume** is not listed, because it can take long to answer.
 - **In bash**, the popup lists files, folders, commands and your history: no options. A word that bash works out gets no names, such as `$HOME/src` or `*.rs`.

@@ -321,6 +321,7 @@ impl Terminal {
         self.right_prompt = None;
         if matches!(kind, b"C" | b"D") {
             self.forget_prompt_clicks();
+            self.forget_line_note();
         }
         let mut status = None;
         if kind == b"D"

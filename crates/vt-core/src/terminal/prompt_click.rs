@@ -73,9 +73,13 @@ pub enum PromptClick {
 pub struct TypedLine {
     /// Its text before the cursor, the spaces before it too.
     pub before: String,
-    /// Its text from the cursor on, without the spaces that end it: of the
-    /// line, or of a suggestion that the shell shows after it.
+    /// Its text from the cursor on, without the spaces that end it, but one
+    /// where the shell tells that spaces alone follow: of the line, or of a
+    /// suggestion that the shell shows after it.
     pub after: String,
+    /// Whether that text is such a suggestion, none of it typed, where the
+    /// shell tells it.
+    pub suggested: bool,
     /// Whether the shell shows more lines under it: a completions' list, a
     /// search of the history, or the rest of a command of several lines.
     pub below: bool,
@@ -266,7 +270,8 @@ impl Terminal {
     /// while [`Terminal::edited_command_line`] tells one and the cursor is
     /// in its first line. None of a cursor in a line after it, as of a
     /// command of several, nor while the line editor draws over its
-    /// prompt, as readline does through a search of the history.
+    /// prompt, as readline does through a search of the history, nor while
+    /// the shell tells that its keys are commands, as in vi's command mode.
     pub fn typed_line(&self) -> Option<TypedLine> {
         let (start, _) = self.command_line_start()?;
         // The prompt's own cells, before the input's: of the prompt still.
@@ -300,8 +305,17 @@ impl Terminal {
             _ if self.tells_shell_token() => PromptShell::Own,
             _ => PromptShell::Untold,
         };
+        let note = self.line_note().filter(|_| shell == PromptShell::Own);
+        if note.is_some_and(|note| note.commands) {
+            return None;
+        }
+        let follows = note.is_some_and(|note| note.follows);
+        if after.is_empty() && follows {
+            after.push(' ');
+        }
         Some(TypedLine {
             before: self.text_of(before),
+            suggested: note.is_some() && !follows && !after.is_empty(),
             after,
             below: end.is_some(),
             shell,
@@ -476,7 +490,7 @@ impl Terminal {
                 .take(input.end)
                 .skip(input.start)
             {
-                if (cell.semantic() == Semantic::Input || is_blank(cell))
+                if (cell.semantic() == Semantic::Input || is_blank(*cell))
                     && !matches!(cell.width(), Width::SpacerTail | Width::SpacerHead)
                     && let Ok(x) = u16::try_from(cell_x)
                 {
@@ -537,7 +551,7 @@ impl Terminal {
         } else {
             cells
                 .iter()
-                .position(|cell| !is_blank(cell))
+                .position(|&cell| !is_blank(cell))
                 .unwrap_or(cells.len())
         };
         if wraps(y) {
@@ -556,11 +570,11 @@ impl Terminal {
         };
         let end = cells[typed..stop]
             .iter()
-            .rposition(|cell| !is_blank(cell))
+            .rposition(|&cell| !is_blank(cell))
             .map_or(typed, |at| typed + at + 1);
         // zsh leaves the row's last column blank after its right prompt.
         if told.is_none() && end + 1 >= cells.len() {
-            let blank = cells[typed..end].iter().position(is_blank);
+            let blank = cells[typed..end].iter().position(|&cell| is_blank(cell));
             return first..blank.map_or(end, |at| typed + at);
         }
         first..end
@@ -658,7 +672,7 @@ fn shows_text(content: Content) -> bool {
 
 /// Whether nothing was printed in `cell`, nor in its zone: an erased one,
 /// or one that the cursor moved over.
-fn is_blank(cell: &Cell) -> bool {
+fn is_blank(cell: Cell) -> bool {
     cell.semantic() == Semantic::Output && !has_character(cell.content())
 }
 

@@ -166,9 +166,23 @@ impl At {
         self.line(TypedLine {
             before: before.to_owned(),
             after: after.to_owned(),
+            suggested: false,
             below: false,
             host: None,
         })
+    }
+
+    /// The line `before` with the cursor at its end, after which the shell
+    /// itself suggests `after`, and what the plugin asks for answered.
+    fn suggested(&mut self, before: &str, after: &str) -> &mut Self {
+        self.line(TypedLine {
+            before: before.to_owned(),
+            after: after.to_owned(),
+            suggested: true,
+            below: false,
+            host: None,
+        })
+        .answered()
     }
 
     /// Puts `line` at the prompt, and tells the plugin of it.
@@ -598,6 +612,7 @@ fn the_popup_closes_with_its_word() {
     at.line(TypedLine {
         before: "ls a".to_owned(),
         after: String::new(),
+        suggested: false,
         below: true,
         host: None,
     });
@@ -685,6 +700,7 @@ fn a_line_of_another_machine_or_of_no_prompt_shows_nothing() {
     let remote = TypedLine {
         before: "l".to_owned(),
         after: String::new(),
+        suggested: false,
         below: false,
         host: Some("mini".to_owned()),
     };
@@ -1152,6 +1168,7 @@ fn zsh_s_tab_goes_to_zsh_where_it_finds_nothing_or_knows_better() {
         at.line(TypedLine {
             before: before.to_owned(),
             after: after.to_owned(),
+            suggested: false,
             below,
             host: None,
         })
@@ -1174,6 +1191,30 @@ fn zsh_s_tab_goes_to_zsh_where_it_finds_nothing_or_knows_better() {
     at.host.set_broadcast(window, BroadcastTo::Off);
     at.zsh_tab();
     assert_eq!(at.typed_out(), completed("eckout "));
+}
+
+#[test]
+fn what_the_shell_suggests_after_the_cursor_is_no_text_of_the_word() {
+    let mut at = at("always");
+    at.shell_tells(&[told_of("checkout", "eckout", None)])
+        .finds(&[file("chart.txt", "art.txt")])
+        .ran(&["git checkout main"]);
+    // Tab completes the word, with the space of a line's end.
+    at.suggested("git ch", "erry-pick").zsh_tab();
+    assert_eq!(at.typed_out(), completed("eckout "));
+    // The popup opens as one types, with the commands run before.
+    at.typed("git checkout ").typed("git c");
+    at.suggested("git ch", "erry-pick");
+    let all = ["  chart.txt", "# History", "  git checkout main"];
+    assert_eq!(at.shown(), items(all));
+    // Within a word that is there, neither.
+    let mut at = self::at("always");
+    at.shell_tells(&[told_of("checkout", "eckout", None)])
+        .finds(&[file("chart.txt", "art.txt")]);
+    at.told("git ch", "erry-pick").answered();
+    assert_eq!(at.shown(), None);
+    at.zsh_tab();
+    assert_eq!(at.typed_out(), to_zsh());
 }
 
 #[test]

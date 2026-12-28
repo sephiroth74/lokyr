@@ -672,9 +672,15 @@ fn each_shell_notes_its_history_and_its_folders_where_they_change() {
             )),
             "{first:?}"
         );
-        // Nothing changed: its process alone.
+        // Nothing changed: its process alone, and that zsh tells of the line
+        // that it edits.
+        let line = if name == "zsh" { ";line=" } else { "" };
+        assert!(first.ends_with(line), "{first:?}");
         shell.run("true");
-        assert_eq!(note_of(shell.until("note> \x1b]133;B"), &told), pid);
+        assert_eq!(
+            note_of(shell.until("note> \x1b]133;B"), &told),
+            format!("{pid}{line}")
+        );
         // Its folders changed: whole again.
         shell.run("PATH=\"/new:$PATH\"");
         let changed = note_of(shell.until("note> \x1b]133;B"), &told).to_owned();

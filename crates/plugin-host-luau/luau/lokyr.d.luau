@@ -1485,6 +1485,7 @@ export type Transition = {
 export type TypedLine = {
     before: string,
     after: string,
+    suggested: boolean?,
     below: boolean,
     host: string?,
 }
