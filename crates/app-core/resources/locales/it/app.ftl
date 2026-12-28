@@ -25,6 +25,7 @@ command-history-forget = Dimentica comando
 command-history-clear = Cancella cronologia dei comandi…
 command-pane-take-suggestion = Accetta suggerimento
 command-pane-take-suggestion-word = Accetta la parola successiva del suggerimento
+command-pane-hide-suggestion = Nascondi suggerimento
 command-pane-new-floating = Nuovo pannello flottante
 command-pane-toggle-floating = Mostra o nascondi i pannelli flottanti
 command-pane-float = Rendi flottante il pannello

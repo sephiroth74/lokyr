@@ -20,6 +20,7 @@ The keys that macOS's apps have taught you, bound to Lokyr's commands and to the
 | ⌘↑, ⌘↓ | the previous prompt and the next, of the commands that the shell marks; while [Blocks](../blocks.md) runs, the block of the prompt before or after, selected, `blocks.select-previous`, `blocks.select-next` · Since 1.4 |
 | ↑, ↓, Escape, while a block is selected | the block before or after, and none, `blocks.select-previous`, `blocks.select-next`, `blocks.deselect` · Since 1.4 |
 | →, ⌥→, while a suggestion shows | the [suggested command](../suggestions.md), whole or its next word, `pane.take-suggestion`, `pane.take-suggestion-word` · not released yet |
+| Escape, while a suggestion shows | hides it until the line changes, `pane.hide-suggestion`; in the shells' vi mode and over ssh it goes to the shell · not released yet |
 | ⌥Escape, ⌃Space, at the prompt | the popup of the [completions](../completions.md), `completions.show`; while it shows, ↑ ↓ Return Tab and Escape are its own · not released yet |
 | ⌘-click | `links.open` |
 | A force click, ⌘Y | `links.quick-look`: the file, the folder or the web page under the pointer, in Quick Look · not released yet |

@@ -12,7 +12,7 @@ card-never = Don't show again
 
 # The tips of a command's keys, as the keymap binds them now: `$keys`.
 tip-palette = Press { $keys } for the command palette, which runs any command or menu item by its name, as Split Right.
-tip-suggestions = As you type a command, the rest of one that you ran before shows after the cursor, this folder's first: press the key at its end to accept it, or click that key to forget the command or turn the suggestions off.
+tip-suggestions = As you type a command, the rest of one that you ran before shows after the cursor, this folder's first: press the key in the small cap at its end to accept it, { $keys } to hide it, or click the cap to forget the command or turn the suggestions off.
 tip-zsh-autosuggestions = If you use zsh-autosuggestions, set [plugins.suggestions] replace-zsh-autosuggestions = true in the config to see Lokyr's suggestions in its place, with no change to your zsh files.
 tip-completions = At the prompt, press { $keys } to see what completes the word that you type: files, folders, commands, in zsh a command's options too, and the commands that you ran before. The arrows move, Return inserts, and Tab goes on into a folder.
 tip-completions-as-you-type = Set [plugins.completions] as-you-type = "parameters" in the config, and the completions show by themselves as you type a file or a folder after a command.

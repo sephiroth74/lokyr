@@ -2,7 +2,7 @@
 
 <sub>macOS · zsh, bash · on by default · the `lokyr/suggestions` plugin · [`[plugins.suggestions]`](CONFIGURATION.md#pluginssuggestions) · not released yet</sub>
 
-As you type a command, Lokyr shows the rest of one that you ran before, in faint text after the cursor. Press → to accept it, or keep typing to leave it out. The commands of the folder that you are in come first, so the suggestion follows the project that you work on.
+As you type a command, Lokyr shows the rest of one that you ran before, in faint text after the cursor. Press → to accept it, Escape to hide it, or keep typing to leave it out. The commands of the folder that you are in come first, so the suggestion follows the project that you work on.
 
 ## Try it
 
@@ -39,6 +39,19 @@ To accept a suggestion with another key too, such as ⌃F, bind it in your confi
 ```
 
 With no suggestion to accept, that key goes to the shell too. The key cap shows your own key.
+
+## Hide a suggestion
+
+Press **Escape** to hide the suggestion that shows. The line stays as you typed it, and Tab, → and Return do what they do without a suggestion. The suggestions are back as soon as the line changes.
+
+Lokyr keeps that Escape for itself, so your shell doesn't see it. If you press Escape as a prefix, such as Escape then B to go back a word, press it twice while a suggestion shows, or use [Option as Meta](CONFIGURATION.md#option-as-meta).
+
+In the vi mode of zsh and bash, Escape always goes to your shell, which needs it to change mode. To hide a suggestion there, choose **Hide Suggestion** in the key cap's menu, or bind another key:
+
+```toml
+[keys]
+"ctrl+g" = { command = "pane.hide-suggestion", when = "suggestion" }
+```
 
 ## Leave a command out
 
@@ -85,6 +98,7 @@ The faint text takes the opacity of the terminal's faint text, [`[text] faint-op
 |---|---|---|
 | `pane.take-suggestion` | →, while a suggestion shows | Accepts the suggestion |
 | `pane.take-suggestion-word` | ⌥→, while a suggestion shows | Accepts its next word |
+| `pane.hide-suggestion` | Escape, while a suggestion shows | Hides the suggestion until the line changes |
 | `history.forget` | | Forgets a command, by its line |
 | `history.clear` | | Forgets every command that Lokyr kept, once you confirm it |
 
@@ -102,7 +116,8 @@ The suggestion takes as many rows as it needs below the cursor's, where they are
 - **A shell that shows a suggestion of its own**, such as zsh with zsh-autosuggestions, hides Lokyr's while its own shows after the cursor. [Use Lokyr's in its place](#use-lokyrs-suggestions-in-place-of-zsh-autosuggestions).
 - **zsh's vi mode** shows no suggestion in the command mode, where → is zsh's.
 - **A shell without marks** shows none: Lokyr needs the [shell integration](shell-integration.md), which macOS's own `/bin/bash` gets only when you add it by hand.
-- **No suggestion shows** while the shell hides what you type, such as a password, while an input method composes a character, right after Escape, as your shell waits for the key that goes with it, while you are scrolled back, in copy mode, or in a read-only pane.
+- **No suggestion shows** while the shell hides what you type, such as a password, while an input method composes a character, right after an Escape that goes to your shell, which waits for the key that goes with it, while you are scrolled back, in copy mode, or in a read-only pane.
+- **Escape** hides no suggestion in the vi mode of zsh and bash, nor over ssh, where it goes to the shell. Hide Suggestion in the key cap's menu does everywhere.
 - **A command that failed** can still come from your shell's own history file, which doesn't say how a command ended, when you ran it outside Lokyr.
 - **A command of several lines** is neither suggested nor kept, and a line that you started on a second row of a loop gets no suggestion.
 - **Programs with a prompt of their own**, such as `python3` or an agent, get none: only your shell's prompt does.

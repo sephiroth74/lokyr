@@ -346,7 +346,7 @@ fn the_built_in_plugins_bind_the_commands_that_are_there_alone() {
         .filter(|command| app.commands.get(command).is_none())
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    assert_eq!(app.keymap.bindings().len(), 161);
+    assert_eq!(app.keymap.bindings().len(), 162);
 }
 
 #[test]
@@ -493,6 +493,7 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ("pane.annotate", "Annotate…", Category::Edit),
             ("pane.edit-annotation", "Edit Annotation…", Category::Edit),
             ("pane.float", "Float Pane", Category::Panes),
+            ("pane.hide-suggestion", "Hide Suggestion", Category::Edit),
             (
                 "pane.install-host-integration",
                 "Install Lokyr Integration on Host…",

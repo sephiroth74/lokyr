@@ -64,6 +64,9 @@ pub struct ShellNote {
     /// Whether it tells what completes a word of its line, by a socket of
     /// the embedder's, as a key of Lokyr's own asks it.
     pub completes: bool,
+    /// Whether Escape alone does nothing at its prompt but wait for the key
+    /// after it, as in emacs's keys and not in vi's.
+    pub idle_escape: bool,
 }
 
 /// The lines that wait, and the shells' notes, the one of the shell at the
@@ -139,7 +142,8 @@ impl Terminal {
     /// Takes the note that the terminal's own shell tells before a prompt,
     /// of `options`: its process, `pid=`, and, where they changed since its
     /// last, its name, `shell=`, whether it tells its completions,
-    /// `completes=1`, and its history's file, `histfile_url=`, and the
+    /// `completes=1`, whether Escape alone does nothing there,
+    /// `idle_escape=1`, and its history's file, `histfile_url=`, and the
     /// folders of its programs, `path_url=`, percent-encoded; of its process
     /// alone, the note that it told before holds, as after another shell
     /// that it started ended. Of `line=` too, it tells of the line that it
@@ -176,6 +180,7 @@ impl Terminal {
                 b"histfile_url" => note.history = text(value, MOST_FILE),
                 b"path_url" => note.path = text(value, MOST_FOLDERS),
                 b"completes" => note.completes = value == b"1",
+                b"idle_escape" => note.idle_escape = value == b"1",
                 _ => {}
             }
         }

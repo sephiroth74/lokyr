@@ -8,7 +8,7 @@ card-more = Altro
 card-never = Non mostrare più
 
 tip-palette = Premi { $keys } per la palette dei comandi, che esegue qualsiasi comando o voce di menu dal suo nome, come Dividi a destra.
-tip-suggestions = Mentre scrivi un comando, dopo il cursore compare il resto di uno che hai già eseguito, prima quelli di questa cartella: premi il tasto indicato alla fine per accettarlo, o fai clic su quel tasto per dimenticare il comando o disattivare i suggerimenti.
+tip-suggestions = Mentre scrivi un comando, dopo il cursore compare il resto di uno che hai già eseguito, prima quelli di questa cartella: premi il tasto nel riquadro alla fine per accettarlo, { $keys } per nasconderlo, o fai clic sul riquadro per dimenticare il comando o disattivare i suggerimenti.
 tip-zsh-autosuggestions = Se usi zsh-autosuggestions, imposta [plugins.suggestions] replace-zsh-autosuggestions = true nella configurazione per vedere al suo posto i suggerimenti di Lokyr, senza toccare i tuoi file di zsh.
 tip-completions = Al prompt, premi { $keys } per vedere che cosa completa la parola che scrivi: file, cartelle, comandi, in zsh anche le opzioni di un comando, e i comandi già eseguiti. Le frecce si spostano, Invio inserisce e Tab prosegue dentro una cartella.
 tip-completions-as-you-type = Imposta [plugins.completions] as-you-type = "parameters" nella configurazione, e i completamenti compaiono da soli mentre scrivi un file o una cartella dopo un comando.

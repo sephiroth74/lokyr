@@ -1417,11 +1417,11 @@ type Cx = {
     -- Suggests a whole command line for the one being typed at the pane's prompt, or none, in place of the plugin's last
     -- one there: the host draws what the typed text lacks of it after the cursor, faint, over blank cells, never in the
     -- terminal's text, in the frames whose line still starts it; the user takes it with → or, a word at a time, with
-    -- ⌥→, `pane.take-suggestion` and `pane.take-suggestion-word`, whose keys' context is `suggestion`. It stays until
-    -- the line ends or is emptied: a plugin that has nothing better for a longer line gives none anew. Of several
-    -- plugins' lines that go on from the typed one, that of the plugin started first shows. None shows while the input
-    -- is hidden, composed or read-only, while the view is scrolled back, nor in a shell that suggests its own, as fish
-    -- · not released yet.
+    -- ⌥→, `pane.take-suggestion` and `pane.take-suggestion-word`, whose keys' context is `suggestion`, or hides it with
+    -- Escape, `pane.hide-suggestion`, until the line is another. It stays until the line ends or is emptied: a plugin
+    -- that has nothing better for a longer line gives none anew. Of several plugins' lines that go on from the typed
+    -- one, that of the plugin started first shows. None shows while the input is hidden, composed or read-only, while
+    -- the view is scrolled back, nor in a shell that suggests its own, as fish · not released yet.
     suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (boolean, Error?),
     -- The shells' own suggestions rest while the plugin runs, as any plugin asks, so that the plugin's show in their
     -- place: zsh-autosuggestions' in zsh, from each shell's next prompt on, and back at the next one once no plugin asks

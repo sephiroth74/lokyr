@@ -106,17 +106,20 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
 
     # {{ The app's own panes alone, which a host's integration leaves out.
     # What the shell notes of itself before each prompt, of its token: its
-    # process, and, where they changed since its last note, the file of its
-    # history and the folders of its programs, their bytes but letters,
-    # digits and `/._~:-` escaped. Its process alone gives its last note
-    # back, as after another shell that it started.
+    # process, and, where they changed since its last note, whether Escape
+    # alone does nothing at its prompt but wait for the next key, as in
+    # emacs's keys, the file of its history and the folders of its programs,
+    # their bytes but letters, digits and `/._~:-` escaped. Its process alone
+    # gives its last note back, as after another shell that it started.
     _lokyr_noted=""
     _lokyr_note() {
         [ -n "${_lokyr_token-}" ] || builtin return 0
-        builtin local LC_ALL=C now="${HISTFILE-}|${PATH-}" told="" name value plain hex
+        builtin local LC_ALL=C escape="" now told="" name value plain hex
+        builtin shopt -qo vi || escape=";idle_escape=1"
+        now="$escape|${HISTFILE-}|${PATH-}"
         if [ "$now" != "$_lokyr_noted" ]; then
             _lokyr_noted="$now"
-            told=";shell=bash"
+            told=";shell=bash$escape"
             for name in histfile path; do
                 value="${PATH-}"
                 [ "$name" = path ] || value="${HISTFILE-}"

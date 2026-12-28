@@ -28,7 +28,7 @@ const OPTION: Modifiers = Modifiers {
 
 /// A plugin that suggests [`LINE`], or what its cell holds, at each prompt
 /// whose line changes, and counts the changes that it hears.
-struct Suggests(Rc<RefCell<(Option<Suggestion>, usize)>>);
+pub(super) struct Suggests(pub(super) Rc<RefCell<(Option<Suggestion>, usize)>>);
 
 impl Plugin for Suggests {
     fn activate(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
@@ -111,7 +111,7 @@ fn told() -> Rc<RefCell<(Option<Suggestion>, usize)>> {
 }
 
 /// The line suggested in `window`, as its last frame drew it.
-fn suggested(app: &App, window: WindowId) -> Option<&str> {
+pub(super) fn suggested(app: &App, window: WindowId) -> Option<&str> {
     let shown = app.windows[&window].suggestion.as_ref();
     shown.map(|shown| shown.line.as_str())
 }
@@ -341,6 +341,73 @@ fn a_key_held_since_before_a_suggestion_takes_nothing_of_it() {
         (KeyCode::ArrowRight, RIGHT, Modifiers::NONE),
     );
     assert_eq!(read(&mut fake, &mut app, window), "^[[C^[[C test");
+}
+
+/// A window of a shell as [`echoing`]'s, at its second prompt, of `ma`
+/// typed, which notes `escape` of itself before it; `text` its config.
+fn noting(text: &str, escape: &str) -> (Fake, App, WindowId) {
+    // Its first prompt shows before it has its token, whose note counts.
+    let note = format!("stty -echo; p; read -r line; stty echo; m 'E;pid=1;shell=zsh{escape}'");
+    let script = echoing_script("ma").replace("p 'ma'", &format!("{note}; p 'ma'"));
+    let (mut fake, mut app, window) = suggesting(text, shell(&script), &told());
+    app.pane(window).text("\n");
+    until_typed(&mut fake, &mut app, window, "ma");
+    assert_eq!(suggested(&app, window), Some(LINE));
+    (fake, app, window)
+}
+
+/// The key that hides a suggestion.
+pub(super) const ESCAPE: (KeyCode, &str, Modifiers) = (KeyCode::Escape, "\u{1b}", Modifiers::NONE);
+
+#[test]
+fn escape_hides_a_suggestion_until_the_line_changes() {
+    let (mut fake, mut app, window) = noting("", ";idle_escape=1");
+    // Held down, it hides it and goes on to no shell.
+    let (code, text, mods) = ESCAPE;
+    let press = key_event(code, text, mods, true);
+    fake.send(&mut app, window, press.clone());
+    for _ in 0..3 {
+        settled(&mut fake, &mut app, window);
+        assert_eq!(suggested(&app, window), None);
+        fake.send(&mut app, window, repeated(press.clone()));
+    }
+    fake.send(&mut app, window, key_event(code, text, mods, false));
+    assert_eq!(line_of(&app, window), Some("ma"));
+    // The line another, it is back; and it hides after a key that the
+    // prompt does not show yet, as it comes.
+    app.pane(window).text("k");
+    until_typed(&mut fake, &mut app, window, "mak");
+    assert_eq!(suggested(&app, window), Some(LINE));
+    let key = (KeyCode::KeyE, "e", Modifiers::NONE);
+    tap(&mut fake, &mut app, window, key);
+    tap(&mut fake, &mut app, window, ESCAPE);
+    until_typed(&mut fake, &mut app, window, "make");
+    assert_eq!(suggested(&app, window), None);
+    // With none that shows, its keys are the shell's, Escape as well.
+    let right = (KeyCode::ArrowRight, RIGHT, Modifiers::NONE);
+    tap(&mut fake, &mut app, window, right);
+    tap(&mut fake, &mut app, window, ESCAPE);
+    assert_eq!(read(&mut fake, &mut app, window), "ke^[[C^[");
+}
+
+#[test]
+fn escape_is_the_shell_s_where_it_does_something_there() {
+    let text = "[keys]\n\"ctrl+g\" = \"pane.hide-suggestion\"\n";
+    let (mut fake, mut app, window) = noting(text, "");
+    // Another key hides it there.
+    let control = Modifiers {
+        control: true,
+        ..Modifiers::NONE
+    };
+    let own = (KeyCode::KeyG, "g", control);
+    tap(&mut fake, &mut app, window, own);
+    settled(&mut fake, &mut app, window);
+    assert_eq!(suggested(&app, window), None);
+    app.pane(window).text("k");
+    until_typed(&mut fake, &mut app, window, "mak");
+    assert_eq!(suggested(&app, window), Some(LINE));
+    tap(&mut fake, &mut app, window, ESCAPE);
+    assert_eq!(read(&mut fake, &mut app, window), "k^[");
 }
 
 #[test]
@@ -687,6 +754,7 @@ fn a_click_on_the_key_opens_the_suggestion_s_menu_which_takes_forgets_and_turns_
         [
             "Accept Suggestion",
             "Accept Next Word of Suggestion",
+            "Hide Suggestion",
             "Forget This Command",
             "Clear Command History…",
             "Turn Off Suggestions"
@@ -694,6 +762,13 @@ fn a_click_on_the_key_opens_the_suggestion_s_menu_which_takes_forgets_and_turns_
     );
     // Closed with nothing chosen, nothing goes.
     fake.send(&mut app, window, WindowEvent::ContextMenuClosed);
+    assert_eq!(suggested(&app, window), Some("make tent"));
+    // Hidden, it is back as the line goes on.
+    choose(&mut fake, &mut app, &shown, "Hide Suggestion");
+    settled(&mut fake, &mut app, window);
+    assert_eq!(suggested(&app, window), None);
+    app.pane(window).text("k");
+    until_typed(&mut fake, &mut app, window, "mak");
     assert_eq!(suggested(&app, window), Some("make tent"));
     // Forgotten, the next best takes its place.
     let shown = menu(&mut fake, &mut app, MouseButton::Right);

@@ -955,6 +955,17 @@
   },
   {
     "capabilities": [
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "pane.hide-suggestion",
+    "params": [],
+    "plugin": null,
+    "title": "Hide Suggestion",
+    "when": "suggestion"
+  },
+  {
+    "capabilities": [
       "user-commands"
     ],
     "category": "panes",

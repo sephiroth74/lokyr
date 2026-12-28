@@ -31,18 +31,21 @@ _lokyr_report_cwd() {
 # {{ The app's own panes alone, which a host's integration leaves out.
 # What the shell notes of itself before each prompt, of its token: its
 # process, and, where they changed since its last note, whether it tells its
-# completions, the file of its history and the folders of its programs,
-# `PATH`, their bytes but letters, digits and `/._~:-` escaped. Its process
-# alone gives its last note back, as after another shell that it started.
+# completions, whether Escape alone does nothing in it, the file of its
+# history and the folders of its programs, `PATH`, their bytes but letters,
+# digits and `/._~:-` escaped. Its process alone gives its last note back, as
+# after another shell that it started.
 builtin typeset -g _lokyr_noted=""
 _lokyr_note() {
     [[ -n "${_lokyr_token-}" ]] || builtin return 0
     builtin emulate -L zsh -o extended_glob -o no_multibyte
-    builtin local now="${HISTFILE-}"$'\n'"$PATH" told=""
+    _lokyr_look_at_escape
+    builtin local now="$_lokyr_idle_escape${HISTFILE-}"$'\n'"$PATH" told=""
     if [[ "$now" != "$_lokyr_noted" ]]; then
         _lokyr_noted="$now"
         told=";shell=zsh"
         (( _lokyr_completes )) && told+=";completes=1"
+        (( _lokyr_idle_escape )) && told+=";idle_escape=1"
         told+=";histfile_url=${${HISTFILE-}//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
         told+=";path_url=${PATH//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
     fi
@@ -51,6 +54,19 @@ _lokyr_note() {
         _lokyr_lined=""
     fi
     builtin print -nr -- $'\e]133;E'"$_lokyr_told;pid=$$$told"$'\a'
+}
+
+# Whether Escape alone does nothing at the prompt but wait for the next key,
+# as in emacs's keys, so that the terminal may take one: asked of zsh, of a
+# copy of it, at its first two prompts alone, as a plugin may set the keys at
+# one; and not any more once a line was in vi's command mode.
+builtin typeset -gi _lokyr_idle_escape=0 _lokyr_escapes=0
+_lokyr_look_at_escape() {
+    (( _lokyr_escapes++ < 2 )) || builtin return 0
+    _lokyr_idle_escape=0
+    [[ "$(builtin bindkey -M main '^[' 2>/dev/null)" == *' undefined-key' ]] &&
+        _lokyr_idle_escape=1
+    builtin return 0
 }
 
 # What the terminal cannot read of the line at the prompt on its screen,
@@ -62,7 +78,10 @@ builtin typeset -g _lokyr_lined=""
 builtin typeset -gi _lokyr_follows=0
 _lokyr_line_drawn() {
     builtin local now=""
-    [[ "${KEYMAP-}" == (vicmd|visual|viopp) ]] && now=c
+    if [[ "${KEYMAP-}" == (vicmd|visual|viopp) ]]; then
+        now=c
+        _lokyr_idle_escape=0 _lokyr_escapes=2
+    fi
     [[ -n "${RBUFFER-}" ]] && now+=t
     [[ "$now" == "$_lokyr_lined" ]] && builtin return 0
     _lokyr_lined="$now"

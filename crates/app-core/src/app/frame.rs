@@ -1193,6 +1193,7 @@ impl<B: Backend> App<B> {
         self.pointer_text_changed |= output && text_changed_under(self.pointer_told, active, pane);
         if output {
             suggestions::settle_typed(state, pane);
+            suggestions::settle_hidden(state, pane);
         }
         let copied = started.map(|_| Instant::now());
         if output {

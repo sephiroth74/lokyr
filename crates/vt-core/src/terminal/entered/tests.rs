@@ -196,7 +196,7 @@ fn the_own_shell_s_note_tells_its_history_and_its_folders() {
     feed(
         &mut terminal,
         format!(
-            "\x1b]133;E{OWN};pid=12;shell=zsh;completes=1;histfile_url=/Users/a%20b/.zsh_history;path_url=/bin:/usr/bin\x07"
+            "\x1b]133;E{OWN};pid=12;shell=zsh;completes=1;idle_escape=1;histfile_url=/Users/a%20b/.zsh_history;path_url=/bin:/usr/bin\x07"
         ),
     );
     let zsh = ShellNote {
@@ -205,6 +205,7 @@ fn the_own_shell_s_note_tells_its_history_and_its_folders() {
         history: Some("/Users/a b/.zsh_history".to_owned()),
         path: Some("/bin:/usr/bin".to_owned()),
         completes: true,
+        idle_escape: true,
     };
     assert_eq!(terminal.shell_note().as_deref(), Some(&zsh));
     // It marks no prompt, and leaves the note of the token before one.
@@ -222,7 +223,7 @@ fn the_own_shell_s_note_tells_its_history_and_its_folders() {
     );
     let bash = terminal.shell_note().unwrap();
     assert_eq!((bash.shell.as_str(), &bash.history), ("bash", &None));
-    assert!(!bash.completes);
+    assert!(!bash.completes && !bash.idle_escape);
     feed(&mut terminal, format!("\x1bc\x1b]133;E{OWN};pid=12\x07"));
     assert_eq!(terminal.shell_note().as_deref(), Some(&zsh));
     // A process that told none has none.

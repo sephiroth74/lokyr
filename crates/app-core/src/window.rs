@@ -308,9 +308,11 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) cursor_steady: Option<CursorSteady>,
     /// The trail that its cursor left last.
     pub(crate) trail: crate::app::trail::Shown,
-    /// The line suggested at its prompt, as the last frame drew it, and
-    /// what the user typed that the prompt does not show yet.
+    /// The line suggested at its prompt, as the last frame drew it, the
+    /// typed one at which the user hid it, and what the user typed that the
+    /// prompt does not show yet.
     pub(crate) suggestion: Option<crate::app::suggestions::Shown>,
+    pub(crate) hidden_suggestion: Option<crate::app::suggestions::Hidden>,
     pub(crate) ahead: Option<crate::app::suggestions::Ahead>,
     /// The title of the man page that it shows, as `man ls`, when it shows
     /// one: it takes the man page's colors, and keeps the page once `man`
@@ -588,6 +590,7 @@ impl<B: Backend> Window<B> {
             cursor_steady: None,
             trail: None,
             suggestion: None,
+            hidden_suggestion: None,
             ahead: None,
             page: None,
             place: (String::new(), String::new()),
