@@ -641,6 +641,38 @@ fn the_shell_s_note_of_its_line_tells_what_the_screen_does_not() {
 }
 
 #[test]
+fn a_key_that_the_shell_waits_for_the_rest_of_leaves_no_line_to_type_in() {
+    let mut terminal = fed(40, &prompt("", "git"));
+    let shows = line("git", "", false);
+    for key in [&b"\x1b"[..], b"\x18", b"\x16"] {
+        terminal.note_input(key);
+        assert_eq!(typed(&terminal), None, "{key:?}");
+        // A modifier alone sends nothing.
+        terminal.note_input(b"");
+        assert_eq!(typed(&terminal), None, "{key:?}");
+        // The next key goes with it, the same one too.
+        for next in [&b"b"[..], b"\t", b"\x1b[C", b"\x1b"] {
+            terminal.note_input(next);
+            assert_eq!(typed(&terminal), shows, "{key:?} {next:?}");
+            terminal.note_input(key);
+        }
+        terminal.note_input(b"b");
+    }
+    // Keys that are whole, and text that holds one.
+    for key in [&b"\x1b[C"[..], b"\x1bb", b"\x01", b"a\x1b"] {
+        terminal.note_input(key);
+        assert_eq!(typed(&terminal), shows, "{key:?}");
+    }
+    // The next prompt is of another key's.
+    terminal.note_input(b"\x1b");
+    Parser::new().advance(
+        &mut terminal,
+        format!("\r\n{}", prompt("", "ls")).as_bytes(),
+    );
+    assert_eq!(typed(&terminal), line("ls", "", false));
+}
+
+#[test]
 fn a_snapshot_takes_the_typed_line_where_asked() {
     let mut terminal = fed(40, &prompt("", "ls"));
     let mut snapshot = crate::terminal::Snapshot::default();

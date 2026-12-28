@@ -102,7 +102,7 @@ The suggestion takes as many rows as it needs below the cursor's, where they are
 - **A shell that shows a suggestion of its own**, such as zsh with zsh-autosuggestions, hides Lokyr's while its own shows after the cursor. [Use Lokyr's in its place](#use-lokyrs-suggestions-in-place-of-zsh-autosuggestions).
 - **zsh's vi mode** shows no suggestion in the command mode, where → is zsh's.
 - **A shell without marks** shows none: Lokyr needs the [shell integration](shell-integration.md), which macOS's own `/bin/bash` gets only when you add it by hand.
-- **No suggestion shows** while the shell hides what you type, such as a password, while an input method composes a character, while you are scrolled back, in copy mode, or in a read-only pane.
+- **No suggestion shows** while the shell hides what you type, such as a password, while an input method composes a character, right after Escape, as your shell waits for the key that goes with it, while you are scrolled back, in copy mode, or in a read-only pane.
 - **A command that failed** can still come from your shell's own history file, which doesn't say how a command ended, when you ran it outside Lokyr.
 - **A command of several lines** is neither suggested nor kept, and a line that you started on a second row of a loop gets no suggestion.
 - **Programs with a prompt of their own**, such as `python3` or an agent, get none: only your shell's prompt does.

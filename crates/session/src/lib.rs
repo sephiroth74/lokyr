@@ -1314,11 +1314,12 @@ fn encode_key(
 }
 
 /// Brings the view of `terminal` back to the screen for `bytes`, input
-/// that the user sent, if it sends anything: a modifier alone sends
-/// nothing, and leaves the view.
+/// that the user sent, if it sends anything, and has it note them: a
+/// modifier alone sends nothing, and leaves the view.
 fn typed(terminal: &mut Terminal, bytes: &[u8]) {
     if !bytes.is_empty() {
         terminal.scroll_viewport(Scroll::Bottom);
+        terminal.note_input(bytes);
     }
 }
 

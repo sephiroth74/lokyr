@@ -271,8 +271,12 @@ impl Terminal {
     /// in its first line. None of a cursor in a line after it, as of a
     /// command of several, nor while the line editor draws over its
     /// prompt, as readline does through a search of the history, nor while
-    /// the shell tells that its keys are commands, as in vi's command mode.
+    /// the shell tells that its keys are commands, as in vi's command mode,
+    /// or waits for the rest of one, as [`Terminal::note_input`] has it.
     pub fn typed_line(&self) -> Option<TypedLine> {
+        if self.input_waits {
+            return None;
+        }
         let (start, _) = self.command_line_start()?;
         // The prompt's own cells, before the input's: of the prompt still.
         let (page, row) = self.screen().rows.screen_row(start.1);
@@ -320,6 +324,19 @@ impl Terminal {
             below: end.is_some(),
             shell,
         })
+    }
+    }
+
+    unstable! {
+    /// Notes `bytes`, the input that the user just sent the program: a key
+    /// that a line editor waits for the rest of, as Escape, Control-X and
+    /// Control-V are where they come alone, takes the next one with it,
+    /// whatever it types, so that [`Terminal::typed_line`] gives no line to
+    /// type in until then, or until the next prompt.
+    pub fn note_input(&mut self, bytes: &[u8]) {
+        if !bytes.is_empty() {
+            self.input_waits = !self.input_waits && matches!(bytes, b"\x1b" | b"\x18" | b"\x16");
+        }
     }
     }
 

@@ -474,6 +474,65 @@ fn a_plugin_s_suggestion_after_zsh_s_line_is_no_text_of_the_word() {
 }
 
 #[test]
+fn the_keys_are_zsh_s_while_it_waits_for_the_rest_of_one() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-waits");
+    // zsh's own Tab shows that it came.
+    let own = "_own() { LBUFFER+='[zsh]' }\nzle -N _own\nbindkey '^I' _own\n";
+    let (mut fake, mut app, window, _) = of_zsh(zsh, &base, "replace-zsh-tab = true\n", own);
+    let ctrl_v = (KeyCode::KeyV, "\u{16}", CTRL);
+    let ctrl_x = (KeyCode::KeyX, "\u{18}", CTRL);
+    // Right after the key, and once a frame showed that it came.
+    for waits in [false, true] {
+        for first in [ESCAPE, ctrl_x] {
+            app.pane(window).text("\u{15}greet --l");
+            until_typed(&mut fake, &mut app, window, "greet --l");
+            tap(&mut fake, &mut app, window, first);
+            if waits {
+                run_until(&mut fake, &mut app, |fake, app| {
+                    app.pane(window).shown_line().is_none()
+                        && !fake.command_enabled("completions.show")
+                });
+            }
+            // Lokyr's key asks zsh for nothing, whose own it ends, unless it
+            // comes before the frame, as the next letter does then.
+            tap(&mut fake, &mut app, window, CTRL_SPACE);
+            app.pane(window).text("o");
+            app.pane(window).text("o");
+            run_until_or(
+                &mut fake,
+                &mut app,
+                |_, app| {
+                    let line = app.pane(window).shown_line();
+                    line.is_some_and(|line| {
+                        line.before == "greet --loo" || (!waits && line.before == "greet --lo")
+                    })
+                },
+                |app| format!("{first:?} {waits}: {}", screen(app, window)[0]),
+            );
+            assert_eq!(items(&app, window), None, "{first:?} {waits}");
+        }
+    }
+    // Control-V types the next key as it is, Tab too.
+    app.pane(window).text("\u{15}greet --l");
+    until_typed(&mut fake, &mut app, window, "greet --l");
+    tap(&mut fake, &mut app, window, ctrl_v);
+    tap(&mut fake, &mut app, window, TAB);
+    app.pane(window).text(".");
+    run_until(&mut fake, &mut app, |_, app| {
+        let line = app.pane(window).shown_line();
+        line.is_some_and(|line| {
+            let typed = line.before.strip_prefix("greet --l");
+            typed.is_some_and(|typed| typed.len() > 1 && typed.trim() == ".")
+        })
+    });
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
 fn the_keys_are_zsh_s_where_its_line_s_keys_are_commands() {
     let Some(zsh) = zsh() else {
         return;

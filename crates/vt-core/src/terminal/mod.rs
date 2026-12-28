@@ -769,6 +769,9 @@ pub struct Terminal {
     /// Whether the snapshot takes the line typed at the shell's prompt, as
     /// an embedder asks, which RIS keeps.
     snapshots_typed_line: bool,
+    /// Whether the last input was a key that the shell waits for the rest
+    /// of, as [`Terminal::note_input`] takes it.
+    input_waits: bool,
     /// Whether the snapshot pins the prompt rows of the block whose output
     /// the view's top shows, as an embedder asks, which RIS keeps.
     sticky_prompts: bool,
@@ -957,6 +960,7 @@ impl Terminal {
             line_text: line_ends::LineText::default(),
             folds: Vec::new(),
             snapshots_typed_line: false,
+            input_waits: false,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
