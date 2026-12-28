@@ -684,14 +684,24 @@ fn a_snapshot_takes_the_typed_line_where_asked() {
         snapshot.typed_line().map(|line| line.before.clone())
     };
     assert_eq!(before(&snapshot).as_deref(), Some("ls"));
+    let row = snapshot.typed_line_row();
+    assert_eq!(row, Some(terminal.cursor_cell().1));
     // The cursor alone moved.
     Parser::new().advance(&mut terminal, b"\x1b[D");
     terminal.snapshot(&mut snapshot);
     assert_eq!(before(&snapshot).as_deref(), Some("l"));
+    assert_eq!(snapshot.typed_line_row(), row);
+    // Its prompt alone did.
+    let below = format!("\r\n\r\n{}", prompt("", "l"));
+    Parser::new().advance(&mut terminal, below.as_bytes());
+    terminal.snapshot(&mut snapshot);
+    assert_eq!(before(&snapshot).as_deref(), Some("l"));
+    assert_eq!(snapshot.typed_line_row(), row.map(|row| row + 2));
     // A reset keeps the asking, and has no prompt.
     Parser::new().advance(&mut terminal, b"\x1bc");
     terminal.snapshot(&mut snapshot);
     assert_eq!(snapshot.typed_line(), None);
+    assert_eq!(snapshot.typed_line_row(), None);
     Parser::new().advance(&mut terminal, prompt("", "id").as_bytes());
     terminal.snapshot(&mut snapshot);
     assert_eq!(before(&snapshot).as_deref(), Some("id"));

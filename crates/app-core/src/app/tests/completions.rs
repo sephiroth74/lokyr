@@ -443,6 +443,35 @@ fn tab_at_zsh_s_prompt_completes_the_word_where_the_config_says() {
 }
 
 #[test]
+fn the_popup_goes_with_the_prompt_that_a_cleared_screen_moves() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-clear");
+    let (mut fake, mut app, window, _) = of_zsh(zsh, &base, "", "");
+    app.pane(window).text("print -l one two three\r");
+    until_typed(&mut fake, &mut app, window, "");
+    app.pane(window).text("greet --");
+    until_typed(&mut fake, &mut app, window, "greet --");
+    tap(&mut fake, &mut app, window, CTRL_SPACE);
+    let all = ["> --loud", "--name"];
+    until_items(&mut fake, &mut app, window, Some(&all));
+    // The rows of the pane above the popup: those of the prompt and of what
+    // is above it, then the prompt's alone.
+    let above = |app: &App| {
+        let view = app.windows[&window].views[0];
+        let frame = panel(app, window, "popup").and_then(|popup| popup.frame);
+        frame.map(|it| (it.y - view.rect.y as f32) / f32::from(view.grid.cell_height))
+    };
+    assert_eq!(above(&app), Some(5.0));
+    app.pane(window).text("\u{c}");
+    run_until(&mut fake, &mut app, |_, app| above(app) == Some(1.0));
+    until_items(&mut fake, &mut app, window, Some(&all));
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
 fn a_plugin_s_suggestion_after_zsh_s_line_is_no_text_of_the_word() {
     let Some(zsh) = zsh() else {
         return;

@@ -470,12 +470,34 @@ impl Completions {
         // word goes on in it.
         let cursor = cx.cursor_cell(pane).ok().flatten();
         popup.cell = (cell.0, cursor.map_or(cell.1, |(_, row)| row.max(cell.1)));
+        popup.cursor = cursor.map(|(_, row)| row);
         let stays = shown.is_some_and(|shown| shown.cell == popup.cell);
         if !stays {
             self.close(cx);
             cx.open_panel(POPUP, options(popup.anchor(), Role::Overlay, true))?;
         }
         self.popup = Some(popup);
+        self.render(cx)
+    }
+
+    /// Puts the popup under its word again, where the prompt moved to other
+    /// rows with the same line, as Control-L clears the screen.
+    fn follow_prompt(&mut self, cx: &mut Cx<'_>, pane: PaneId) -> Result<(), Error> {
+        let Some((_, row)) = cx.cursor_cell(pane)? else {
+            return Ok(());
+        };
+        let Some(popup) = &mut self.popup else {
+            return Ok(());
+        };
+        let by = popup.cursor.map_or(0, |cursor| row - cursor);
+        if by == 0 {
+            return Ok(());
+        }
+        popup.cell.1 += by;
+        popup.cursor = Some(row);
+        let options = options(popup.anchor(), Role::Overlay, true);
+        self.shut(cx);
+        cx.open_panel(POPUP, options)?;
         self.render(cx)
     }
 
@@ -509,7 +531,14 @@ impl Completions {
 
     /// Closes the popup, if it shows.
     fn close(&mut self, cx: &mut Cx<'_>) {
-        if self.popup.take().is_some() && cx.close_panel(POPUP).is_ok() {
+        if self.popup.take().is_some() {
+            self.shut(cx);
+        }
+    }
+
+    /// Closes its panel, whose close that the host tells is the plugin's.
+    fn shut(&mut self, cx: &mut Cx<'_>) {
+        if cx.close_panel(POPUP).is_ok() {
             self.closing += 1;
         }
     }
@@ -625,6 +654,10 @@ impl Completions {
             ..By::default()
         };
         if line.before == popup.line && !line.below {
+            let _ = self.follow_prompt(cx, pane);
+            let Some(popup) = &self.popup else {
+                return;
+            };
             // What the shell has still to tell of it goes on.
             let of_another = |look: &Look| look.line != line.before;
             if !popup.pending {

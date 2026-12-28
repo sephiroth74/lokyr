@@ -348,7 +348,7 @@ fn a_suggestion_is_taken_after_what_is_typed_and_does_not_show_yet() {
     let told = told();
     // A shell that shows nothing of what is typed, as one far away.
     let program = shell(&format!(
-        "stty -icanon -echo; {PROMPT} p 'ma'; for n in 1 2 3; do read -r line; \
+        "stty -icanon -echo; {PROMPT} p 'ma'; for n in 1 2 3 4 5; do read -r line; \
          m C; printf '\\ngot:%s.\\n' \"$line\" | cat -v; p 'ma'; done; read -r line"
     ));
     let (mut fake, mut app, window) = suggesting("", program, &told);
@@ -375,6 +375,23 @@ fn a_suggestion_is_taken_after_what_is_typed_and_does_not_show_yet() {
         assert_eq!(suggested(app, window), Some(LINE), "after {got}");
     };
     next(&mut fake, &mut app, "got:ke test --all.");
+    // Right after a paste, whose text the line does not show yet, the
+    // shell's, and so after the key typed next.
+    let cmd = Modifiers {
+        super_key: true,
+        ..Modifiers::NONE
+    };
+    fake.set_clipboard_text("k");
+    tap(&mut fake, &mut app, window, (KeyCode::KeyV, "v", cmd));
+    assert!(app.pane(window).sent_unseen());
+    tap(&mut fake, &mut app, window, right);
+    next(&mut fake, &mut app, "got:k^[[C.");
+    assert!(!app.pane(window).sent_unseen());
+    tap(&mut fake, &mut app, window, (KeyCode::KeyV, "v", cmd));
+    tap(&mut fake, &mut app, window, key(KeyCode::KeyE, "e"));
+    at(&mut app, later);
+    tap(&mut fake, &mut app, window, right);
+    next(&mut fake, &mut app, "got:ke^[[C.");
     // After a key that the shell alone knows, the shell's.
     tap(
         &mut fake,

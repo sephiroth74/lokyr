@@ -592,6 +592,29 @@ fn typing_on_narrows_the_popup_down_in_its_place() {
 }
 
 #[test]
+fn the_popup_follows_its_prompt() {
+    let mut at = at("never");
+    at.finds(&[file("ab", "b"), file("ac", "c")])
+        .typed("ls a")
+        .key()
+        .arrow(1);
+    let (column, row) = at.cell();
+    let shown = at.shown();
+    // The same line, whose prompt went to the screen's first row, as ⌃L
+    // has it, and back: the popup, of the item selected, under it.
+    for to in [0, ROW] {
+        let line = at.host.pane(PANE).typed_line.clone();
+        at.host.pane(PANE).cursor.1 = to;
+        let changed = Event::LineChanged { pane: PANE, line };
+        at.host.events(&mut at.plugin, &[changed]).unwrap();
+        assert_eq!(at.cell(), (column, row - ROW + to));
+        assert_eq!(at.shown(), shown);
+    }
+    at.enter();
+    assert_eq!(at.inserted(), after("ls a", "c"));
+}
+
+#[test]
 fn the_popup_closes_with_its_word() {
     // The word ended: of a space, but one that the shell reads as its own.
     let mut at = at("never");

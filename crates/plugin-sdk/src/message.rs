@@ -2478,9 +2478,10 @@ pub enum Event {
         /// Its view.
         viewport: Viewport,
     },
-    /// The line typed at a pane's prompt changed, or the cursor moved in
-    /// it, as a frame showed it: once a frame at most, of the panes that
-    /// show, to a plugin of `terminal-read`.
+    /// The line typed at a pane's prompt changed, the cursor moved in it,
+    /// or the prompt moved to other rows, as Control-L clears the screen, as
+    /// a frame showed it: once a frame at most, of the panes that show, to a
+    /// plugin of `terminal-read`.
     LineChanged {
         /// The pane.
         pane: PaneId,

@@ -28,7 +28,10 @@ impl Shell {
     fn start(test: &str, path: &Path, file: &str, text: &str) -> Self {
         let home = std::env::temp_dir().join(format!("lokyr-typed-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
-        for folder in ["alpha", "alphabet"] {
+        // fish makes completions of every manual where it has none yet, on
+        // and on once the test took the home away.
+        let made = ".cache/fish/generated_completions";
+        for folder in ["alpha", "alphabet", made] {
             std::fs::create_dir_all(home.join(folder)).unwrap();
         }
         let config = home.join(file);

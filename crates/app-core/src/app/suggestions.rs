@@ -197,13 +197,17 @@ fn to_take<B: Backend>(state: &Window<B>, pane: &Pane, now: Instant) -> Option<S
 
 /// The text before the cursor of the prompt of `pane`, whose terminal shows
 /// `live`, with what the user typed in its window, of `state`, that it does
-/// not show yet; none right after a key whose effect did not show yet.
+/// not show yet; none right after a key whose effect did not show yet, or a
+/// paste.
 fn typed_before<'a, B: Backend>(
     state: &'a Window<B>,
     pane: &Pane,
     live: &'a host::TypedLine,
     now: Instant,
 ) -> Option<&'a str> {
+    if pane.sent_unseen() {
+        return None;
+    }
     let ahead = state
         .ahead
         .as_ref()
@@ -267,7 +271,7 @@ pub(super) fn typed<B: Backend>(state: &mut Window<B>, pane: &Pane, text: Option
         Some(ahead) if ahead.pane == pane.id() && now.duration_since(ahead.at) < AWAITED => {
             ahead.line
         }
-        _ => told.after.is_empty().then(|| told.before.clone()),
+        _ => (told.at_end() && !pane.sent_unseen()).then(|| told.before.clone()),
     };
     state.ahead = Some(Ahead {
         pane: pane.id(),
