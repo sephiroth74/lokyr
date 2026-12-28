@@ -4735,6 +4735,97 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
     );
 }
 
+/// The settings of the tests, whose `[theme]` names `light` and `dark`.
+fn settings_of_themes(light: &str, dark: &str) -> Settings {
+    let mut settings = settings();
+    let section = settings
+        .sections
+        .iter_mut()
+        .find(|section| section.name == "theme")
+        .unwrap();
+    for (key, name) in section.keys.iter_mut().zip([light, dark]) {
+        key.value = Some(Data::Text(name.to_owned()));
+    }
+    settings
+}
+
+#[test]
+fn the_themes_in_use_come_first_as_the_page_opens_and_the_cards_stay_where_they_are() {
+    let (mut host, mut plugin) = host();
+    host.set_settings(settings_of_themes("Paper", "Night"));
+    // Opened as the app reads the themes still.
+    let mut reading = many_themes();
+    (reading.themes, reading.loading) = (Vec::new(), true);
+    host.set_themes(reading);
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    host.render(&mut plugin, &themes_page()).unwrap();
+    host.set_themes(many_themes());
+    host.deliver(&mut plugin).unwrap();
+    let cards = |host: &mut FakeHost, plugin: &mut SettingsPage, variant: &str| {
+        let row = format!("{SIDE}{variant}");
+        host.ui_event(plugin, &on_themes(&row, UiEventKind::Click))
+            .unwrap();
+        cards_of(&host.render(plugin, &themes_page()).unwrap(), variant)
+    };
+    let dark = ["Night", "Lokyr Dark", "Dracula", "Nord"];
+    let light = ["Paper", "Lokyr Light"];
+    assert_eq!(cards(&mut host, &mut plugin, "dark"), dark);
+    assert_eq!(cards(&mut host, &mut plugin, "light"), light);
+    // Others chosen: the cards stay, whichever appearance shows between, of
+    // the words of a search too.
+    host.set_settings(settings_of_themes("Lokyr Light", "Nord"));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(cards(&mut host, &mut plugin, "dark"), dark);
+    assert_eq!(cards(&mut host, &mut plugin, "light"), light);
+    host.ui_event(&mut plugin, &themes_filter("n")).unwrap();
+    assert_eq!(cards(&mut host, &mut plugin, "dark"), ["Night", "Nord"]);
+    host.ui_event(&mut plugin, &themes_filter("")).unwrap();
+    // The first renamed: first still.
+    let menu = ViewId::Panel(PanelId::from(THEME_MENU));
+    host.ui_event(
+        &mut plugin,
+        &on_themes("theme:dark:Night", UiEventKind::ContextMenu),
+    )
+    .unwrap();
+    host.render(&mut plugin, &menu).unwrap();
+    host.ui_event(
+        &mut plugin,
+        &UiEvent {
+            view: menu,
+            key: THEME_RENAME.into(),
+            kind: UiEventKind::Click,
+        },
+    )
+    .unwrap();
+    let (id, _) = plugin.renaming.clone().expect("a question");
+    let mut renamed = many_themes();
+    renamed.themes.last_mut().unwrap().name = "Evening".to_owned();
+    host.set_themes(renamed);
+    host.post(Event::Answered {
+        id,
+        text: Some("Evening".to_owned()),
+    });
+    host.deliver(&mut plugin).unwrap();
+    let dark = ["Evening", "Lokyr Dark", "Dracula", "Nord"];
+    assert_eq!(cards(&mut host, &mut plugin, "dark"), dark);
+    // The page opened again: those in use now, none of a name that no theme
+    // has.
+    for (named, dark) in [
+        ("Nord", ["Nord", "Lokyr Dark", "Dracula", "Evening"]),
+        ("Gone", ["Lokyr Dark", "Dracula", "Nord", "Evening"]),
+    ] {
+        host.set_settings(settings_of_themes("Lokyr Light", named));
+        host.hide_page();
+        host.deliver(&mut plugin).unwrap();
+        host.show_page(THEMES);
+        host.deliver(&mut plugin).unwrap();
+        assert_eq!(cards(&mut host, &mut plugin, "dark"), dark);
+        let light = ["Lokyr Light", "Paper"];
+        assert_eq!(cards(&mut host, &mut plugin, "light"), light);
+    }
+}
+
 #[test]
 fn the_themes_page_s_search_field_holds_its_words_back_from_the_theme_editor() {
     let (mut host, mut plugin) = host();
