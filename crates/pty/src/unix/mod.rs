@@ -114,14 +114,20 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         .and_then(|_| shell_token());
     if let Some(token) = &shell_token {
         env.insert(SHELL_TOKEN.into(), token.into());
-        // The file of the suggestions, after the shell's own terminal, by
-        // which a shell of another terminal inside this one, as tmux's,
-        // finds that it is none of its own.
-        if let Some(file) = &options.shell_suggestions {
-            let mut told = tty.clone().into_os_string();
-            told.push(":");
-            told.push(file);
-            env.insert(SHELL_SUGGESTIONS.into(), told);
+        // Each after the shell's own terminal, by which a shell of another
+        // terminal inside this one, as tmux's, finds that it is none of its
+        // own.
+        let files = [
+            (SHELL_SUGGESTIONS, &options.shell_suggestions),
+            (SHELL_COMPLETIONS, &options.shell_completions),
+        ];
+        for (name, file) in files {
+            if let Some(file) = file {
+                let mut told = tty.clone().into_os_string();
+                told.push(":");
+                told.push(file);
+                env.insert(name.into(), told);
+            }
         }
     }
     let (program, args, arg0) = command_line(&options.program, &account, &injection.args);
@@ -2084,12 +2090,13 @@ fn quoted(text: &OsStr) -> Vec<u8> {
 /// The variables that describe the terminal that started this one, which
 /// the program must not see: `TERMINFO` would send it to another
 /// terminal's description, `COLUMNS` and `LINES` to another size.
-const LEFT_OUT: [&str; 5] = [
+const LEFT_OUT: [&str; 6] = [
     "TERMINFO",
     "COLUMNS",
     "LINES",
     SHELL_TOKEN,
     SHELL_SUGGESTIONS,
+    SHELL_COMPLETIONS,
 ];
 
 /// The variable of the shell's token, as [`Pty::shell_token`] tells.
@@ -2098,6 +2105,10 @@ const SHELL_TOKEN: &str = "LOKYR_SHELL_TOKEN";
 /// The variable of the shell's terminal and of the file of
 /// [`Options::shell_suggestions`], a colon between them.
 const SHELL_SUGGESTIONS: &str = "LOKYR_SHELL_SUGGESTIONS";
+
+/// The variable of the shell's terminal and of the socket of
+/// [`Options::shell_completions`], a colon between them.
+const SHELL_COMPLETIONS: &str = "LOKYR_SHELL_COMPLETIONS";
 
 /// A new token for a shell, of 16 random bytes of the system's, in
 /// hexadecimal; `None` where the system gives none.

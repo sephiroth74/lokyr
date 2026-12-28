@@ -285,6 +285,7 @@ const ICONS: &[(&str, char)] = &[
     ("sqlite", '\u{e7c4}'),
     ("swift", '\u{e755}'),
     ("symbol-color", '\u{eb5c}'),
+    ("symbol-constant", '\u{eb5d}'),
     ("terminal", '\u{ea85}'),
     ("terraform", '\u{e8bd}'),
     ("text-size", '\u{eb69}'),

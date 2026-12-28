@@ -1219,6 +1219,30 @@ pub struct Completion {
     /// that was open: a folder's ends with a `/`, its quote open still. It
     /// holds no control character, nor one that hides.
     pub insert: String,
+    /// Whether the word goes on after it, of no space: a folder's, or that
+    /// of an option that takes a value, as `--color=`.
+    #[serde(default)]
+    pub goes_on: bool,
+    /// What the shell tells of it, as an option's use, in a line; none of
+    /// the host's own.
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+/// Whether a read of the completions asks the pane's own shell too, as its
+/// key does: zsh, of the shells' integration, whose completion functions
+/// know what a command takes, and may run programs to find it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AskShell {
+    /// It does not: what the host finds alone, as while the user types.
+    #[default]
+    Never,
+    /// It asks now, as the user's key asks for the completions.
+    Now,
+    /// It narrows what the shell told last, as the user typed on, and asks
+    /// again where that tells nothing of the line, as of its next word.
+    Again,
 }
 
 /// What completes a line typed at a prompt, as
@@ -1320,6 +1344,10 @@ pub enum CompletionKind {
     Folder,
     /// Any other file.
     File,
+    /// An option of a command, as `--all`.
+    Option,
+    /// Anything else that a command takes, as a git branch.
+    Argument,
 }
 
 /// A command line that a plugin suggests for the one being typed at a

@@ -1518,6 +1518,7 @@ impl Read {
                 cell: found.cell,
                 completions: found.completions,
                 complete: found.complete,
+                pending: found.pending,
             }),
         }
     }
@@ -4052,9 +4053,10 @@ impl Plugins {
             .push((Some(name.to_owned()), Event::PanelClosed(id.clone())));
     }
 
-    /// Takes the reads that ended, and the searches' parts that
-    /// came, as events to their plugins.
-    fn take_reads(&mut self) {
+    /// Takes the reads that ended, or that told a part of what they read,
+    /// and the searches' parts that came, as events to their plugins;
+    /// whether a read did.
+    fn take_reads(&mut self) -> bool {
         // The searches' parts that came, to their plugins.
         for entry in &mut self.entries {
             let name = &entry.state.name;
@@ -4098,13 +4100,18 @@ impl Plugins {
                 reads.remove(at);
             }
         }
+        let mut told = false;
         reads.retain(|read| {
             let Some(event) = read.take() else {
                 return true;
             };
+            // What the shell completes a word with comes after.
+            let goes_on = matches!(event, Event::Completions { pending: true, .. });
             events.push((Some(read.plugin.clone()), event));
-            false
+            told = true;
+            goes_on
         });
+        told
     }
 
     /// Delivers the events posted and emitted since the last delivery, in
@@ -4369,10 +4376,10 @@ impl Plugins {
     /// for its plugin begun. A call that panicked disables its plugin,
     /// whose thread ends, and its writes go.
     pub fn serve(&mut self, context: &mut Context<'_>) -> Served {
-        let mut served = Served::default();
-        let reads = self.out.reads.len();
-        self.take_reads();
-        served.any = self.out.reads.len() < reads;
+        let mut served = Served {
+            any: self.take_reads(),
+            ..Served::default()
+        };
         self.serve_messages(context, &mut served);
         // A read that a call began and that ended before the call did woke
         // the main thread before the call's end brought it here: it comes
@@ -7232,14 +7239,23 @@ impl Host<'_, '_> {
                 });
                 Response::Reading(id)
             }
-            Asked::Completions { pane, limit } => {
-                let place = self.pane(pane)?.completion_place();
+            Asked::Completions { pane, limit, shell } => {
+                let found = self.pane(pane)?;
+                let place = found.completion_place();
+                let shell = match shell {
+                    host::AskShell::Never => None,
+                    shell => place
+                        .as_ref()
+                        .filter(|place| place.completes)
+                        .and_then(|_| found.completer(shell == host::AskShell::Now)),
+                };
+                let asked = self.context.completions.ask(place, limit, shell);
                 let id = new_id();
                 self.out.reads.push(Read {
                     id,
                     plugin: self.state.name.clone(),
                     pane,
-                    of: Reading::Completions(self.context.completions.ask(place, limit)),
+                    of: Reading::Completions(asked),
                 });
                 Response::Reading(id)
             }

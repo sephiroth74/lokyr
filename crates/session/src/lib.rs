@@ -878,6 +878,18 @@ impl Session {
         self.shared.queue.push(bytes.into());
     }
 
+    /// What writes to the program from another thread, which keeps nothing
+    /// of the session.
+    pub fn input(&self) -> Input {
+        Input(Arc::downgrade(&self.shared))
+    }
+
+    /// The token of its program, a shell that loads the shells'
+    /// integration, as [`Pty::shell_token`] gives it.
+    pub fn shell_token(&self) -> Option<&str> {
+        self.pty().and_then(Pty::shell_token)
+    }
+
     /// Scrolls the view of the terminal's primary screen, as
     /// [`Terminal::scroll_viewport`] does.
     pub fn scroll(&self, scroll: Scroll) {
@@ -1307,6 +1319,21 @@ fn encode_key(
 fn typed(terminal: &mut Terminal, bytes: &[u8]) {
     if !bytes.is_empty() {
         terminal.scroll_viewport(Scroll::Bottom);
+    }
+}
+
+/// What writes to a session's program from any thread, as
+/// [`Session::input`] gives it.
+#[derive(Clone, Debug)]
+pub struct Input(Weak<Shared>);
+
+impl Input {
+    /// Sends `bytes` to the program as [`Session::write`] does: nothing once
+    /// the session has gone.
+    pub fn write(&self, bytes: impl Into<Vec<u8>>) {
+        if let Some(shared) = self.0.upgrade() {
+            shared.queue.push(bytes.into());
+        }
     }
 }
 

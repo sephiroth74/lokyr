@@ -672,7 +672,6 @@ fn each_shell_notes_its_history_and_its_folders_where_they_change() {
             )),
             "{first:?}"
         );
-        assert_eq!(first.contains(";fpath_url=/"), name == "zsh", "{first:?}");
         // Nothing changed: its process alone.
         shell.run("true");
         assert_eq!(note_of(shell.until("note> \x1b]133;B"), &told), pid);
@@ -736,6 +735,84 @@ fn zsh_autosuggestions_rests_while_the_terminal_s_file_is_there() {
     let inside = "unset _ZSH_AUTOSUGGEST_DISABLED; \
                   LOKYR_SHELL_SUGGESTIONS=\"/dev/none:${LOKYR_SHELL_SUGGESTIONS#*:}\"";
     assert_eq!(after(inside), "0");
+}
+
+#[test]
+fn zsh_tells_its_completions_by_the_terminal_s_key_and_socket() {
+    let Some(zsh) = found(&["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]) else {
+        return;
+    };
+    // Of its own completion system, which its files do not start, and whose
+    // dump goes beside the socket.
+    let rc = "PS1='tells> '\nbindkey -e\nunsetopt beep\n\
+              greet() { : }\n_greet() { compadd -d '(the\\ first)' one; compadd -S = 'two x' }\n";
+    let start = |test: &str, rc: &str| {
+        let home = home(test, &[(".zshrc", rc)]);
+        let mut options = Options::new(
+            Program::command(&zsh, Vec::<String>::new()),
+            "xterm-256color",
+        );
+        options.shell_integration = Some(scripts());
+        // Short, as a socket's path is.
+        let folder = std::env::temp_dir().join(format!("lokyr-c-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        options.shell_completions = Some(folder.join("zsh"));
+        (Shell::of_options(options, &home), folder)
+    };
+    let (mut shell, folder) = start("tells", rc);
+    let told = shell.told();
+    let note = note_of(shell.until("tells> \x1b]133;B"), &told).to_owned();
+    assert!(note.contains(";shell=zsh;completes=1;"), "{note:?}");
+    let socket = std::os::unix::net::UnixListener::bind(folder.join("zsh")).unwrap();
+    // Each ask's answer: the names of the shell's system as it starts, then
+    // those of its own.
+    let mut answer = |keys: &[u8]| {
+        shell.press(keys);
+        let mut bytes = Vec::new();
+        let (mut stream, _) = socket.accept().unwrap();
+        stream.read_to_end(&mut bytes).unwrap();
+        String::from_utf8(bytes).unwrap()
+    };
+    let token = told.strip_prefix(";lokyr_token=").unwrap();
+    let first = answer(b"compinit -D x\x1b[133~");
+    assert!(
+        first.starts_with(&format!("{token}\0compinit -D x\0x\0")),
+        "{first:?}"
+    );
+    assert!(std::fs::read_dir(&folder).unwrap().any(|entry| {
+        entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("zcompdump-")
+    }));
+    shell.run("\x15autoload -Uz compinit && compinit -D && compdef _greet greet");
+    shell.until("tells> \x1b]133;B");
+    shell.press(b"greet \x1b[133~");
+    let mut bytes = Vec::new();
+    let (mut stream, _) = socket.accept().unwrap();
+    stream.read_to_end(&mut bytes).unwrap();
+    let fields = [
+        &[token, "greet ", "", "1"][..],
+        &["1", "0", "w", "1", "", "one", "one", "the first"],
+        &["2", "0", "w", "0", "", "two\\ x=", "two x", ""],
+        &[""],
+    ]
+    .concat();
+    let expected: String = fields.iter().flat_map(|field| [field, "\0"]).collect();
+    assert_eq!(String::from_utf8(bytes).unwrap(), expected);
+    std::fs::remove_dir_all(&folder).unwrap();
+    // A shell of another terminal inside the pane tells none.
+    let inside = "LOKYR_SHELL_COMPLETIONS=\"/dev/none:${LOKYR_SHELL_COMPLETIONS#*:}\"\n";
+    let (mut shell, folder) = start("inside", &format!("{rc}{inside}"));
+    let told = shell.told();
+    let note = note_of(shell.until("tells> \x1b]133;B"), &told).to_owned();
+    assert!(
+        note.contains(";shell=zsh;histfile_url=") && !note.contains("completes"),
+        "{note:?}"
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 #[test]

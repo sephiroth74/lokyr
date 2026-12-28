@@ -1490,7 +1490,7 @@ fn a_host_is_up_to_date_of_this_build_s_number_or_more() {
 /// a host that [`INTEGRATION`] numbers.
 const DIGESTS: [u64; 4] = [
     0x38ba_6502_0f20_ec3c,
-    0x40ae_f5f7_2a6d_8350,
+    0x418a_189a_876a_70d6,
     0xa5a3_8037_8c17_5ee4,
     0x56e2_2609_bcd3_b3c7,
 ];
@@ -1523,7 +1523,7 @@ fn the_integration_s_number_goes_with_what_an_install_puts_on_a_host() {
     .map(|text| digest(without_comments(&text).as_bytes()));
     assert_eq!(
         (INTEGRATION, digests),
-        (8, DIGESTS),
+        (9, DIGESTS),
         "what an install puts on a host changed: raise INTEGRATION, and write its digests in \
          this test"
     );

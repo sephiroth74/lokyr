@@ -26,10 +26,10 @@ use serde::{Deserialize, Serialize};
 use crate::command::{Args, Capability, Command, Error};
 use crate::event::WorkspaceEvent;
 use crate::host::{
-    BarPlace, Binding, Bytes, Color, CommandInfo, Completion, Current, DecorationLook, Direction,
-    Edge, Found, GroupId, GroupInfo, Layout, Line, LineText, PaneId, PastCommand, ScreenPoint,
-    Scroll, SearchMatch, SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side,
-    StyleRun, TabId, TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
+    AskShell, BarPlace, Binding, Bytes, Color, CommandInfo, Completion, Current, DecorationLook,
+    Direction, Edge, Found, GroupId, GroupInfo, Layout, Line, LineText, PaneId, PastCommand,
+    ScreenPoint, Scroll, SearchMatch, SearchQuery, SelectionKind, SessionId, SessionInfo,
+    ShellCommand, Side, StyleRun, TabId, TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
 };
 use crate::ui::{PanelId, PanelOptions, ViewId};
 use crate::view::Key;
@@ -920,15 +920,21 @@ pub enum Request {
     /// their names' order, those that go on as typed before those of
     /// another case. None of a word of a variable, a pattern or an option,
     /// of a folder of a network's volume, in fish, which has its own, of a
-    /// shell on another machine, nor of a pane that shows no prompt. A new
-    /// ask of the same pane takes the place of the plugin's last one,
-    /// which has no answer then.
+    /// shell on another machine, nor of a pane that shows no prompt. As
+    /// `shell` says, what the pane's own zsh completes the word with comes
+    /// in their place, options, arguments and descriptions, in the shell's
+    /// order; the host's come where it tells nothing, or takes longer than
+    /// a moment, until it tells. A new ask of the same pane takes the place
+    /// of the plugin's last one, which has no answer then.
     Completions {
         /// The pane.
         pane: PaneId,
         /// How many, [`MOST_COMPLETIONS`](crate::host::MOST_COMPLETIONS) at
         /// most.
         limit: usize,
+        /// Whether it asks the pane's shell too, which takes `pty-write`.
+        #[serde(default)]
+        shell: AskShell,
     },
     /// Types at a pane's prompt what completes the line before the cursor,
     /// as the user types it, into the panes that take their keys: `erase`
@@ -1697,8 +1703,15 @@ impl Request {
                 vec![Capability::WorkspaceWrite, Capability::PtyWrite]
             }
             // The line typed at the prompt, and what the folder of the
-            // pane's shell holds.
-            Self::Completions { .. } => vec![Capability::TerminalRead, Capability::ProcessRead],
+            // pane's shell holds; and the key that asks the shell itself,
+            // whose completion functions run.
+            Self::Completions { shell, .. } => {
+                let mut needed = vec![Capability::TerminalRead, Capability::ProcessRead];
+                if *shell != AskShell::Never {
+                    needed.push(Capability::PtyWrite);
+                }
+                needed
+            }
             // A key as the user presses it, whose binding runs a command.
             Self::PressKey { .. } => vec![Capability::UserCommands, Capability::PtyWrite],
             // A new pane of environment variables, which can run a command
@@ -2511,6 +2524,10 @@ pub enum Event {
         /// Whether they are all there are: not past the ask's limit, nor
         /// of a folder too large to be looked through.
         complete: bool,
+        /// Whether the pane's shell, which was asked, has still to tell its
+        /// own, which come in their place, of the same id.
+        #[serde(default)]
+        pending: bool,
     },
     /// A command that the shell marked started in a pane, as its output's
     /// mark came, of its id among the pane's commands, as a read of them
@@ -3160,6 +3177,24 @@ mod tests {
         };
         assert!(!script.is_act());
         assert!(!Event::Timer { id: 1 }.is_act());
+    }
+
+    #[test]
+    fn completions_of_the_shell_itself_take_the_ptys_writes_too() {
+        let asks = |shell: AskShell| {
+            Request::Completions {
+                pane: PaneId(1),
+                limit: 10,
+                shell,
+            }
+            .capabilities()
+        };
+        let reads = [Capability::TerminalRead, Capability::ProcessRead];
+        assert_eq!(asks(AskShell::Never), reads);
+        for shell in [AskShell::Now, AskShell::Again] {
+            let writes = [&reads[..], &[Capability::PtyWrite]].concat();
+            assert_eq!(asks(shell), writes, "{shell:?}");
+        }
     }
 
     #[test]

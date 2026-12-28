@@ -338,6 +338,7 @@ impl Symbols {
                 cell,
                 completions,
                 complete,
+                pending,
                 ..
             } => Event::Completions {
                 id: 0,
@@ -348,6 +349,7 @@ impl Symbols {
                 cell,
                 completions,
                 complete,
+                pending,
             },
             Event::Searched {
                 pane,

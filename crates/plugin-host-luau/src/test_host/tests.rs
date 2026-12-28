@@ -852,12 +852,14 @@ fn a_test_gives_the_word_typed_its_completions() {
         on_event = function(cx, events)
             for _, event in events do
                 if event.kind == "line-changed" and event.line then
-                    assert(cx.completions(event.pane, 10))
+                    local shell = if event.line.before == "git " then "now" else nil
+                    assert(cx.completions(event.pane, 10, shell))
                 elseif event.kind == "completions" then
                     local found = { event.line, tostring(event.command) }
                     for _, completion in event.completions do
                         local typed = string.rep("-", completion.erase) .. completion.insert
-                        table.insert(found, `{completion.kind} {completion.name} {typed}`)
+                        local does = completion.description or ""
+                        table.insert(found, `{completion.kind} {completion.name} {typed}{does}`)
                     end
                     assert(cx.set_clipboard_text(table.concat(found, "|")))
                 end
@@ -877,6 +879,18 @@ fn a_test_gives_the_word_typed_its_completions() {
             host.events({})
             local found = "ls do|false|folder Documents --Documents/|file do it \\ it"
             assert(host.clipboard() == found, host.clipboard())
+            -- What the shell itself tells, where the plugin asks it.
+            host.set_shell_completions({
+                { kind = "argument", name = "add", insert = "add", description = ": a file" },
+                { kind = "option", name = "-C", insert = "-C", goes_on = true },
+            })
+            host.set_typed_line({ before = "ls do", after = "x", below = false })
+            host.events({})
+            assert(host.clipboard() == found, host.clipboard())
+            host.set_typed_line({ before = "git ", after = "", below = false })
+            host.events({})
+            found = "git |false|argument add add: a file|option -C -C"
+            assert(host.clipboard() == found, host.clipboard())
         end,
     }
     "#;
@@ -890,6 +904,7 @@ fn a_test_gives_the_word_typed_its_completions() {
             capabilities: &[
                 Capability::TerminalRead,
                 Capability::ProcessRead,
+                Capability::PtyWrite,
                 Capability::ClipboardWrite,
             ],
             uses: &[],

@@ -3706,7 +3706,8 @@ fn a_plugin_finds_what_completes_a_word_of_its_last_ask_of_a_pane() {
                     // An ask of another kind takes the place of none.
                     cx.past_commands(pane, "never", 10)?;
                     for _ in 0..3 {
-                        let id = cx.completions(pane, 1000)?;
+                        // Of a shell that tells none, whatever is asked.
+                        let id = cx.completions(pane, 1000, host::AskShell::Now)?;
                         asked.borrow_mut().0.push(id);
                     }
                     Ok(())
@@ -3741,7 +3742,9 @@ fn a_plugin_finds_what_completes_a_word_of_its_last_ask_of_a_pane() {
                 cell,
                 completions,
                 complete,
+                pending,
             } => {
+                assert!(!pending);
                 found += 1;
                 // Its name starts after its folder, whose cell a popup goes
                 // under: the prompt's two columns, and the line's four.

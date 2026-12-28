@@ -30,22 +30,21 @@ _lokyr_report_cwd() {
 
 # {{ The app's own panes alone, which a host's integration leaves out.
 # What the shell notes of itself before each prompt, of its token: its
-# process, and, where they changed since its last note, the file of its
-# history and the folders of its programs and of its functions, `PATH` and
-# `FPATH`, their bytes but letters, digits and `/._~:-` escaped. Its
-# process alone gives its last note back, as after another shell that it
-# started.
+# process, and, where they changed since its last note, whether it tells its
+# completions, the file of its history and the folders of its programs,
+# `PATH`, their bytes but letters, digits and `/._~:-` escaped. Its process
+# alone gives its last note back, as after another shell that it started.
 builtin typeset -g _lokyr_noted=""
 _lokyr_note() {
     [[ -n "${_lokyr_token-}" ]] || builtin return 0
     builtin emulate -L zsh -o extended_glob -o no_multibyte
-    builtin local now="${HISTFILE-}"$'\n'"$PATH"$'\n'"$FPATH" told=""
+    builtin local now="${HISTFILE-}"$'\n'"$PATH" told=""
     if [[ "$now" != "$_lokyr_noted" ]]; then
         _lokyr_noted="$now"
         told=";shell=zsh"
+        (( _lokyr_completes )) && told+=";completes=1"
         told+=";histfile_url=${${HISTFILE-}//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
         told+=";path_url=${PATH//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
-        told+=";fpath_url=${FPATH//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
     fi
     builtin print -nr -- $'\e]133;E'"$_lokyr_told;pid=$$$told"$'\a'
 }
@@ -73,6 +72,41 @@ _lokyr_suggestions() {
             builtin unset _ZSH_AUTOSUGGEST_DISABLED
     fi
     builtin return 0
+}
+
+# The completions of the word at the cursor, which the terminal asks for by a
+# key of its own, no keyboard's: a copy of the shell finds them and tells
+# them, as its file says, while the prompt goes on. It works as long as the
+# shell holds the pipe to it, which another ask and a line entered let go.
+builtin typeset -g _lokyr_dir="${${(%):-%x}:A:h}" _lokyr_copy="" _lokyr_line=""
+builtin typeset -gi _lokyr_completes=0
+_lokyr_complete() {
+    builtin setopt local_options complete_in_word no_beep no_list_beep no_err_return
+    # The line as it is, without what the completion makes of its quotes.
+    _lokyr_line="$LBUFFER"
+    zle _lokyr_completer
+    builtin return 0
+}
+_lokyr_completer() {
+    _lokyr_leave_copy
+    builtin exec {_lokyr_copy}> >(builtin source "$_lokyr_dir/lokyr-completions")
+    compstate[insert]=""
+    compstate[list]=""
+}
+_lokyr_leave_copy() {
+    [[ -n "$_lokyr_copy" ]] && builtin exec {_lokyr_copy}>&-
+    _lokyr_copy=""
+}
+_lokyr_bind_completions() {
+    builtin local told="${LOKYR_SHELL_COMPLETIONS-}" map
+    [[ -n "${_lokyr_token-}" && -n "${TTY-}" && "$told" == "$TTY:"/* &&
+        -r "$_lokyr_dir/lokyr-completions" ]] || builtin return 0
+    zle -C _lokyr_completer complete-word _lokyr_completer || builtin return 0
+    zle -N _lokyr_complete
+    for map in emacs viins vicmd visual viopp; do
+        builtin bindkey -M "$map" $'\e[133~' _lokyr_complete
+    done 2>/dev/null
+    _lokyr_completes=1
 }
 
 # As a line is entered: whether it starts with a space, by which its user
@@ -123,6 +157,9 @@ _lokyr_precmd() {
 # shares.
 _lokyr_preexec() {
     builtin emulate -L zsh -o extended_glob -o no_multibyte
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    _lokyr_leave_copy
+    # }}
     # The line as typed, `$1`, which a hook that switches the history list
     # as the line is added leaves empty, as Oh My Zsh's per-directory-history
     # does of `share_history`: the text that runs, `$3`, of its aliases
@@ -161,11 +198,14 @@ _lokyr_define_ssh() {
 # At the first prompt, once the user's files have loaded: the hooks last,
 # after the user's own, as a prompt's theme may set PS1 in its own.
 _lokyr_deferred() {
+    builtin emulate -L zsh
     precmd_functions=(${precmd_functions:#_lokyr_deferred})
     precmd_functions=(${precmd_functions:#_lokyr_precmd} _lokyr_precmd)
     preexec_functions=(${preexec_functions:#_lokyr_preexec} _lokyr_preexec)
     # {{ The app's own panes alone, which a host's integration leaves out.
+    builtin typeset -ga zshaddhistory_functions
     zshaddhistory_functions=(${zshaddhistory_functions:#_lokyr_addhistory} _lokyr_addhistory)
+    _lokyr_bind_completions
     # ssh, unless the user has a function of that name. An alias of theirs
     # runs as they wrote it, and the ssh that it calls is this one; a global
     # alias, which would expand in the definition itself, leaves ssh alone.

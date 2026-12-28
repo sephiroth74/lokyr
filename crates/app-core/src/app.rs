@@ -1874,6 +1874,19 @@ impl<B: Backend> App<B> {
         self.history = lokyr_kernel::history::History::new(state.as_deref());
         self.environment.shell_suggestions =
             state.as_ref().map(|state| state.join(suggestions::REST));
+        self.environment.shell_completions = state.as_ref().and_then(|_| {
+            // A folder of this run's alone, under the system's temporary
+            // one, as a socket's path is short.
+            let since =
+                std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH);
+            let folder = format!(
+                "lokyr-{}-{:x}",
+                std::process::id(),
+                since.unwrap_or_default().as_nanos()
+            );
+            self.completions
+                .set_shells(std::env::temp_dir().join(folder))
+        });
         self.state = state;
         self
     }
@@ -3501,6 +3514,7 @@ impl<B: Backend> App<B> {
     /// whose input ends would take that end as its file's.
     fn leave(&mut self, platform: &mut dyn Platform) {
         self.plugins.empty_temporary();
+        self.completions.end_shells();
         self.finish_history();
         self.taildrop.stop_all();
         platform.quit();

@@ -1,0 +1,163 @@
+# What zsh completes the word at the cursor with, told to the terminal: read
+# by a copy of the shell alone, which its integration makes, within the
+# widget of a completion, so that it knows what the shell knows, its
+# functions, its aliases and its styles, and that nothing that goes wrong
+# here reaches the prompt.
+#
+# The copy tells what it found by the socket that `LOKYR_SHELL_COMPLETIONS`
+# names after the shell's own terminal, each field ended by a NUL: the
+# shell's token, the line before the cursor, its word as typed, and whether
+# what follows is all there is (`1`); then, of each completion, the call that
+# added it, by its number, whether the call's keep their order (`1`), what it
+# is (`d` a folder, `f` another file, `w` anything else), whether a space
+# ends it (`1`), the part of the word before its name as it goes on the line,
+# the rest of it, its name, and the text that the shell shows for it.
+
+# The shell's pipe, which it holds while it waits for the copy.
+builtin exec {_lokyr_held}<&0
+builtin exec </dev/null >/dev/null 2>/dev/null
+
+# The most completions told, and the most hundredths of a second that they
+# take.
+builtin typeset -gi _lokyr_most=4000 _lokyr_longest=500
+
+# In place of `compadd`, by which the completion functions add what they
+# find: what a call adds, kept as it is typed on the line.
+_lokyr_compadd() {
+    # Whatever the options of the function that calls it, as git's own sets
+    # another shell's.
+    builtin setopt local_options extended_glob no_ksh_arrays no_sh_word_split unset
+    # A call that asks which words match, and adds none.
+    builtin local -i _lokyr_n="${argv[(i)(-|--)]}"
+    if (( ${argv[1,_lokyr_n][(I)-[akfeqQnUl12C]#[OAD]*]} )); then
+        builtin compadd "$@"
+        builtin return
+    fi
+    builtin local -a _lokyr_hits _lokyr_shows _lokyr_show
+    builtin local -A _lokyr_opts
+    zparseopts -E -A _lokyr_opts d:=_lokyr_show P: S: p: s: i: I: W: J: V: X: x: \
+        r: R: M+: F: E: a k f e q Q n U l 1 2 C
+    if (( $#_lokyr_show )); then
+        case "$_lokyr_show[2]" in
+            (\(*) builtin eval "_lokyr_shows=$_lokyr_show[2]" ;;
+            (*) _lokyr_shows=("${(@P)_lokyr_show[2]}") ;;
+        esac
+    fi
+    builtin compadd -A _lokyr_hits -D _lokyr_shows "$@"
+    if (( $#_lokyr_hits )); then
+        (( ++_lokyr_calls ))
+        builtin local _lokyr_lead _lokyr_ends _lokyr_text _lokyr_name _lokyr_at _lokyr_kind
+        builtin local _lokyr_spaced='(|*[^\\])(\\\\)# '
+        builtin local -i _lokyr_kept=0 _lokyr_space _lokyr_slash
+        _lokyr_lead="$_lokyr_open$IPREFIX${_lokyr_opts[-i]-}${_lokyr_opts[-P]-}${_lokyr_opts[-p]-}"
+        (( ${+_lokyr_opts[-V]} || ${argv[1,_lokyr_n][(I)*nosort*]} )) && _lokyr_kept=1
+        for (( _lokyr_n = 1; _lokyr_n <= $#_lokyr_hits; _lokyr_n++ )); do
+            if (( $#_lokyr_told >= _lokyr_most * 8 )); then
+                _lokyr_all=0
+                builtin break
+            fi
+            _lokyr_text="$_lokyr_hits[_lokyr_n]" _lokyr_space=0
+            # A space that a name holds to end the word with, as git's own
+            # completions add theirs, is no part of it.
+            if [[ -z "$_lokyr_within" && "$_lokyr_text" == ${~_lokyr_spaced} ]]; then
+                _lokyr_text="${_lokyr_text% }" _lokyr_space=1
+            fi
+            _lokyr_plain "$_lokyr_text"
+            _lokyr_kind=w _lokyr_slash=0
+            if (( ${+_lokyr_opts[-f]} )); then
+                _lokyr_kind=f
+                # The folder that holds it, as the call tells it, or as the
+                # word names it, a `~` of it as the shell reads it.
+                if (( ${+_lokyr_opts[-W]} )); then
+                    _lokyr_at="$_lokyr_opts[-W]"
+                else
+                    _lokyr_at="${(Q)~${:-$IPREFIX${_lokyr_opts[-p]-}}}"
+                fi
+                [[ -d "$_lokyr_at$_lokyr_name" ]] && _lokyr_kind=d _lokyr_slash=1
+            fi
+            _lokyr_ends="${_lokyr_opts[-s]-}${_lokyr_opts[-I]-}"
+            if (( _lokyr_slash )); then
+                [[ "$_lokyr_text$_lokyr_ends${_lokyr_opts[-S]-}" == */ ]] ||
+                    _lokyr_ends+=/
+            elif (( ! ${+_lokyr_opts[-S]} )); then
+                _lokyr_ends+="$_lokyr_close" _lokyr_space=1
+            fi
+            _lokyr_ends+="${_lokyr_opts[-S]-}"
+            if [[ -z "$_lokyr_within" && "$_lokyr_ends" == ${~_lokyr_spaced} ]]; then
+                _lokyr_ends="${_lokyr_ends% }" _lokyr_space=1
+            fi
+            _lokyr_told+=("$_lokyr_calls" "$_lokyr_kept" "$_lokyr_kind" "$_lokyr_space"
+                "$_lokyr_lead" "$_lokyr_text$_lokyr_ends" "$_lokyr_name"
+                "${_lokyr_shows[_lokyr_n]-}")
+        done
+    fi
+    # Added too, as the functions look at what was: without the titles, whose
+    # colors zsh has no terminal here to measure them of, and breaks.
+    zparseopts -D -E X+:=_lokyr_show x+:=_lokyr_show
+    builtin compadd "$@"
+}
+
+# The word that the shell reads of `$1`, as it goes on the line within the
+# quote that is open, into `_lokyr_name`.
+_lokyr_plain() {
+    case "$_lokyr_within" in
+        # A quote within quotes, `'\''`, and a `!` that the history would take.
+        (\') _lokyr_name="'$1'" ;;
+        (\") _lokyr_name="\"${1//\\!/!}\"" ;;
+        (*) _lokyr_name="$1" ;;
+    esac
+    _lokyr_name="${(Q)_lokyr_name}"
+}
+
+# The completions of the line, told.
+_lokyr_tell() {
+    builtin setopt local_options extended_glob no_ksh_arrays no_sh_word_split unset
+    builtin local _lokyr_open="$QIPREFIX" _lokyr_within="${compstate[quote]-}" _lokyr_close=""
+    builtin local _lokyr_word="$QIPREFIX$IPREFIX$PREFIX"
+    builtin local -i _lokyr_calls=0 _lokyr_all=1
+    builtin local -a _lokyr_told
+    [[ -z "$QISUFFIX" ]] && _lokyr_close="$_lokyr_within"
+    # The completion system's own functions, in place of those that a plugin
+    # of the shell's put there to show its own menu.
+    builtin unfunction compadd _main_complete _approximate _correct _expand 2>/dev/null
+    if (( ! ${#_comps} )); then
+        builtin autoload -Uz compinit &&
+            compinit -i -d "${_lokyr_socket:h}/zcompdump-$ZSH_VERSION"
+    fi
+    builtin autoload -Uz _main_complete
+    # No corrected nor expanded word: what goes on from the one typed.
+    _approximate() { builtin return 1 }
+    _correct() { builtin return 1 }
+    _expand() { builtin return 1 }
+    # Nothing is drawn, and nobody is asked.
+    zle() { builtin return 1 }
+    compadd() { _lokyr_compadd "$@" }
+    zstyle ':completion:*' list-grouped false
+    zstyle ':completion:*' insert-tab false
+    zstyle ':completion:*' verbose true
+    COLUMNS=500 _main_complete
+    builtin unfunction zle compadd
+    zmodload zsh/net/socket && zsocket "$_lokyr_socket" || builtin return
+    builtin print -rN -u $REPLY -- "$_lokyr_token" "$_lokyr_line" "$_lokyr_word" \
+        "$_lokyr_all" "${(@)_lokyr_told}" ""
+}
+
+# Told by a copy of the copy, whose end its pipe tells: past the time that it
+# may take, or once the shell lets go of its own pipe, as another ask comes
+# or a line is entered, it goes, and what it started with it.
+_lokyr_watch() {
+    builtin setopt local_options no_ksh_arrays no_sh_word_split no_err_return no_err_exit unset
+    builtin typeset -g _lokyr_socket="${LOKYR_SHELL_COMPLETIONS#*:}"
+    builtin local _lokyr_pipe _lokyr_maker
+    builtin local -a _lokyr_ready
+    zmodload zsh/system zsh/zselect zsh/zutil || builtin return
+    builtin exec {_lokyr_pipe}< <(_lokyr_tell)
+    _lokyr_maker=$!
+    zselect -t $_lokyr_longest -a _lokyr_ready -r $_lokyr_pipe $_lokyr_held
+    [[ " $_lokyr_ready " == *" $_lokyr_pipe "* ]] && builtin return
+    builtin kill -KILL $_lokyr_maker
+    # Its group, where it leads one of its own: never the shell's.
+    builtin kill -0 -- -$sysparams[pid] && builtin kill -KILL -- -$sysparams[pid]
+}
+_lokyr_watch
+builtin exit

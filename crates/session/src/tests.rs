@@ -240,6 +240,26 @@ fn the_main_thread_is_woken_once_until_it_looks() {
 }
 
 #[test]
+fn another_thread_writes_to_the_program_for_as_long_as_the_session_is_there() {
+    let session = Session::spawn(&sh("read line; echo \"got $line\"; read line"), || {}).unwrap();
+    // No shell of the integration, so of no token.
+    assert_eq!(session.shell_token(), None);
+    let input = session.input();
+    let writes = input.clone();
+    thread::spawn(move || writes.write("it\n")).join().unwrap();
+    wait_for(&session, "the line", |terminal| shows(terminal, "got it"));
+    drop(session);
+    // Its threads end a moment after it.
+    let start = Instant::now();
+    while input.0.upgrade().is_some() {
+        assert!(start.elapsed() < Duration::from_secs(10), "it goes on");
+        input.write("nobody\n");
+        thread::sleep(Duration::from_millis(1));
+    }
+    input.write("nobody\n");
+}
+
+#[test]
 fn the_output_s_bytes_are_counted() {
     let session =
         Session::spawn(&sh("head -c 1000 /dev/zero | tr '\\0' x; sleep 5"), || {}).unwrap();

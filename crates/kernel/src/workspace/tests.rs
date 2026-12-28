@@ -1289,6 +1289,7 @@ fn a_word_is_completed_where_a_shell_of_this_machine_edits_its_line_but_fish_s()
                 columns: grid().columns,
                 widths: pane.terminal().unwrap().widths(),
             }),
+            completes: false,
         }
     );
     next(pane, "ls fish");

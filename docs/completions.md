@@ -2,7 +2,7 @@
 
 <sub>macOS · zsh, bash · on by default · the `lokyr/completions` plugin · [`[plugins.completions]`](CONFIGURATION.md#pluginscompletions) · not released yet</sub>
 
-Press ⌥Escape at the prompt, and a popup under the word shows what completes it: files, folders and commands, then the commands that you ran before. Pick one with the arrow keys, and it is at the prompt as if you had typed it.
+Press ⌥Escape at the prompt, and a popup under the word shows what completes it: files, folders and commands, then the commands that you ran before. In zsh it also lists what each command takes, such as git's subcommands and options, and says what they do. Pick one with the arrow keys, and it is at the prompt as if you had typed it.
 
 ## Try it
 
@@ -14,10 +14,13 @@ ls /usr/
 
 The popup lists the folders of `/usr`. Press ↓ to reach `lib/`, then Tab: the line reads `ls /usr/lib/`, and the popup goes on with what that folder holds. Press Escape to close it, and Return to run the line.
 
+In zsh, type `git ` with a space after it, and press ⌥Escape: the popup lists git's subcommands. Type `ls -` instead, and it lists the options of `ls`, each with what it does.
+
 ## What it gives you
 
 - **Files and folders** of the path that you type, from the folder that your shell is in. After `cd`, the folders alone.
 - **Commands**, once you type a letter of the first word: the programs of your shell's `PATH` and the shell's own commands, such as `export`.
+- **What a command takes**, in zsh: its subcommands, its options with what they do, and their values, such as the branches after `git switch`. They come from your own zsh, so the popup knows the completions that you installed and your aliases.
 - **The commands that you ran before**, under **History**, where the cursor is at the end of the line: those that start with the whole line, this folder's first, as the [command suggestions](suggestions.md) have them. On an empty line, your latest commands.
 - **Names that your shell reads right**: Lokyr quotes a space or another special character as you started the word, so `My Files` becomes `My\ Files`, or stays plain between quotes.
 - **A list that follows your keys**: type on, and the popup narrows down. It closes by itself when you end the word.
@@ -45,7 +48,7 @@ In a shell, ⌃Space sets the mark that ⌃X ⌃X goes back to. If you use it, g
 |---|---|
 | ↓, ↑ | Move to the next item, or to the one before, round the ends |
 | Return | Inserts the selected item and closes the popup |
-| Tab | Inserts the selected item, then a space, so that you type the next word; on a folder, goes on into it |
+| Tab | Inserts the selected item, then a space, so that you type the next word; on a folder, or an option that takes a value, such as `--color=`, goes on into it |
 | Escape | Closes the popup |
 
 A click on an item inserts it too. Lokyr types the text for you, so your shell takes it as it takes your keys, and [Broadcast Input](windows-and-tabs.md#type-into-several-panes-at-once) sends it to the other panes too. Inserting an item never runs the line.
@@ -66,6 +69,8 @@ as-you-type = "parameters"
 - `"never"`, the default, leaves it to the key.
 
 A popup that opens by itself selects nothing, so Return still runs your command. Press ↓ to move into it, or Tab to insert its first item. Press Escape to close it for the word that you are typing: it opens again at the next one.
+
+A popup that opens by itself lists files, folders and commands alone. To see the options and the arguments that zsh knows, press ⌥Escape: finding them can run a program, such as `git`, so Lokyr does it when you ask.
 
 ## Settings
 
@@ -92,7 +97,9 @@ A popup that opens by itself selects nothing, so Return still runs your command.
 
 Your shell marks where its prompt ends, with the [shell integration](shell-integration.md), so Lokyr reads the line that you type from the pane itself. It looks through the folders on a thread of its own, for a fifth of a second at most, so your keys never wait for it. It reads no folder until you ask for the popup, or have it open as you type.
 
-Lokyr doesn't run your shell's own completion scripts: it lists what is on your disk, not the options of each command.
+In zsh, your key also asks the shell in the pane. The shell makes a copy of itself, which runs the same completion functions that Tab runs, and sends Lokyr what they find. The copy ends once it has answered, when you run a line, or after five seconds. Your prompt stays free meanwhile, and nothing that goes wrong in the copy reaches it. While you type on, Lokyr narrows the list that it has, and asks your shell again only at the next word.
+
+When zsh takes longer than a third of a second, the popup shows the files and folders that Lokyr found, then what zsh tells takes their place.
 
 ## Turn completions off
 
@@ -111,7 +118,9 @@ Lokyr keeps the commands that you run for the completions and the [command sugge
 - **A host over ssh** shows the commands that you ran on that host as [suggestions](suggestions.md), and no popup, as its files are not on your Mac.
 - **A shell without marks** shows none: Lokyr needs the [shell integration](shell-integration.md), which macOS's own `/bin/bash` gets only when you add it by hand.
 - **A folder of a network volume** is not listed, because it can take long to answer.
-- **A word that the shell works out** gets no names, such as `$HOME/src`, `*.rs` or an option that starts with `-`.
+- **In bash**, the popup lists files, folders, commands and your history: no options. A word that bash works out gets no names, such as `$HOME/src` or `*.rs`.
+- **A completion of zsh's that takes more than five seconds** is stopped, and the popup keeps what Lokyr found on your disk.
+- **zsh corrects no typing mistake here**: the popup lists what goes on from what you typed, even when your zsh completes approximate words.
 - **A folder of more than 10,000 entries** shows a part of them, and the popup lists 256 names at most. Type a letter more to see the others.
 - **Files whose name starts with a dot** show once you type the dot.
 
@@ -124,6 +133,14 @@ Lokyr keeps the commands that you run for the completions and the [command sugge
 **Fix**: try the other of the two keys, and Edit › Show Completions. If that is dimmed at the prompt, turn the shell integration on, or set it up by hand, as [shell integration](shell-integration.md#set-it-up-by-hand) explains. On the settings window's Plugins page, check that `lokyr/completions` is enabled.
 
 **Check**: type `ls /` and press ⌥Escape. The popup lists your disk's folders.
+
+### A command's options don't show
+
+**Why**: the shell isn't zsh, or zsh has no completion for that command, or the popup opened by itself as you typed.
+
+**Fix**: press ⌥Escape to ask zsh. When a tool comes with a zsh completion, install it as the tool's own documentation says, then open a new tab.
+
+**Check**: type `ls -` and press ⌥Escape. The popup lists the options of `ls`.
 
 ### It says No Completions
 

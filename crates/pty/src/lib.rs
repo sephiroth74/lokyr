@@ -180,6 +180,10 @@ pub struct Options {
     /// for before each prompt, of `LOKYR_SHELL_SUGGESTIONS`: `None` for
     /// none.
     pub shell_suggestions: Option<PathBuf>,
+    /// The socket that the shell tells what completes a word by, as the
+    /// terminal asks for it by a key of its own, of
+    /// `LOKYR_SHELL_COMPLETIONS`: `None` for none.
+    pub shell_completions: Option<PathBuf>,
     /// More environment variables, set after the others.
     pub env: Vec<(OsString, OsString)>,
     /// The terminal's size.
@@ -201,6 +205,7 @@ impl Options {
             fallback_locale: "en_US.UTF-8".to_owned(),
             shell_integration: None,
             shell_suggestions: None,
+            shell_completions: None,
             env: Vec::new(),
             size: Size {
                 cols: 80,

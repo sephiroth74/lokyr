@@ -61,8 +61,9 @@ pub struct ShellNote {
     pub history: Option<String>,
     /// The folders that it looks for programs in, parted by colons.
     pub path: Option<String>,
-    /// The folders that it looks for functions in, parted by colons.
-    pub functions: Option<String>,
+    /// Whether it tells what completes a word of its line, by a socket of
+    /// the embedder's, as a key of Lokyr's own asks it.
+    pub completes: bool,
 }
 
 /// The lines that wait, and the shells' notes, the one of the shell at the
@@ -114,10 +115,11 @@ impl Terminal {
 
     /// Takes the note that the terminal's own shell tells before a prompt,
     /// of `options`: its process, `pid=`, and, where they changed since its
-    /// last, its name, `shell=`, its history's file, `histfile_url=`, and
-    /// its lists of folders, `path_url=` and `fpath_url=`, percent-encoded;
-    /// of its process alone, the note that it told before holds, as after
-    /// another shell that it started ended.
+    /// last, its name, `shell=`, whether it tells its completions,
+    /// `completes=1`, and its history's file, `histfile_url=`, and the
+    /// folders of its programs, `path_url=`, percent-encoded; of its process
+    /// alone, the note that it told before holds, as after another shell
+    /// that it started ended.
     pub(super) fn note_shell<'a>(&mut self, options: impl Iterator<Item = &'a [u8]>) {
         let text = |value: &[u8], most: usize| {
             let decoded = String::from_utf8(percent_decoded(value)).ok()?;
@@ -140,7 +142,7 @@ impl Terminal {
                 b"shell" => note.shell = text(value, 32).unwrap_or_default(),
                 b"histfile_url" => note.history = text(value, MOST_FILE),
                 b"path_url" => note.path = text(value, MOST_FOLDERS),
-                b"fpath_url" => note.functions = text(value, MOST_FOLDERS),
+                b"completes" => note.completes = value == b"1",
                 _ => {}
             }
         }

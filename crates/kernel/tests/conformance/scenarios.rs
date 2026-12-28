@@ -24,7 +24,7 @@ use lokyr_plugin_sdk::automation;
 use lokyr_plugin_sdk::command::{Args, Capability, Category, Code, Command, Error, Value};
 use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::{
-    Awake, BarPlace, Binding, Broadcast, BroadcastTo, Bytes, CapabilityDecision, Color,
+    AskShell, Awake, BarPlace, Binding, Broadcast, BroadcastTo, Bytes, CapabilityDecision, Color,
     CommandInfo, Decision, DecorationLook, Direction, Edge, FloatingPanes, GroupId, GroupInfo,
     LEAST_DELAY, Layout, Line, LineText, MOST_DELAY, MOST_PANES_A_CALL, MOST_SEARCHES, MOST_STATE,
     MOST_TEMPORARY_BYTES, MOST_TIMERS, MOST_WRITES, MenuBarItem, MenuItem, MenuPlace, Modifier,
@@ -3117,7 +3117,10 @@ fn capabilities(world: &World) -> Scenario {
             ),
             // The commands run before, and what has Lokyr keep them.
             (past_commands(world.pane, "git "), lacks("history-read")),
-            (completions(world.pane), lacks("terminal-read")),
+            (
+                completions(world.pane, AskShell::Never),
+                lacks("terminal-read"),
+            ),
             (complete_line(world.pane, "ls", 0, "l"), lacks("pty-write")),
             (
                 Request::Subscribe(vec!["past-commands".to_owned()]),
@@ -4349,9 +4352,14 @@ fn past_commands(pane: PaneId, start: &str) -> Request {
     }
 }
 
-/// An ask of what completes the word at `pane`'s prompt.
-fn completions(pane: PaneId) -> Request {
-    Request::Completions { pane, limit: 10 }
+/// An ask of what completes the word at `pane`'s prompt, of its shell too as
+/// `shell` says.
+fn completions(pane: PaneId, shell: AskShell) -> Request {
+    Request::Completions {
+        pane,
+        limit: 10,
+        shell,
+    }
 }
 
 /// What completes `line` at `pane`'s prompt, of `erase` and `insert`.
@@ -4450,10 +4458,13 @@ fn state_and_rows(world: &World) -> Scenario {
             Step {
                 wait: 0,
                 asks: vec![
-                    (completions(world.pane), Response::Reading(0)),
-                    (completions(world.pane), Response::Reading(0)),
                     (
-                        completions(NO_PANE),
+                        completions(world.pane, AskShell::Never),
+                        Response::Reading(0),
+                    ),
+                    (completions(world.pane, AskShell::Now), Response::Reading(0)),
+                    (
+                        completions(NO_PANE, AskShell::Again),
                         failed(Code::NotFound, "there is no pane 999999"),
                     ),
                 ],
@@ -4467,6 +4478,7 @@ fn state_and_rows(world: &World) -> Scenario {
                     cell: None,
                     completions: Vec::new(),
                     complete: true,
+                    pending: false,
                 }],
             },
             // A line completed, of a pane whose shell shows no prompt, and of

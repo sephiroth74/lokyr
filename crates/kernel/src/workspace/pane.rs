@@ -127,6 +127,10 @@ pub struct Environment {
     /// The file that is there while the suggestions of a plugin show in
     /// place of the shells' own, which the shells' integration looks for.
     pub shell_suggestions: Option<PathBuf>,
+    /// The socket that the shells tell what completes a word by, as
+    /// [`Completions::set_shells`](crate::completions::Completions::set_shells)
+    /// gives it.
+    pub shell_completions: Option<PathBuf>,
     /// What the pane shows before its program's first output, as a pane
     /// that opens again shows what it showed as the app quit; none of a
     /// new pane.
@@ -148,6 +152,7 @@ impl Default for Environment {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             shell_integration: None,
             shell_suggestions: None,
+            shell_completions: None,
             restored: None,
             variables: Vec::new(),
         }
@@ -431,6 +436,8 @@ fn pty_options(
         .clone_from(&environment.shell_integration);
     pty.shell_suggestions
         .clone_from(&environment.shell_suggestions);
+    pty.shell_completions
+        .clone_from(&environment.shell_completions);
     pty.env = environment
         .variables
         .iter()
@@ -1055,7 +1062,9 @@ impl Pane {
     /// complete the word at the cursor: of a shell of this machine alone,
     /// whose line is one, and not fish's, which completes words itself; the
     /// line and the folder as [`Pane::history_place`] takes them, and the
-    /// folder that the system tells, of its shell or of its program.
+    /// folder that the system tells, of its shell or of its program. The
+    /// pane's own shell tells its own completions while its prompt shows, as
+    /// its note says, unless the pane takes no keys.
     pub fn completion_place(&self) -> Option<crate::completions::Place> {
         let (line, told, note, cursor) = {
             let terminal = self.session.as_ref()?.lock();
@@ -1072,6 +1081,11 @@ impl Pane {
         };
         // The cursor of a prompt that its shell draws again is anywhere.
         let cursor = line.is_some().then_some(cursor);
+        let completes = !self.read_only
+            && line
+                .as_ref()
+                .is_some_and(|line| line.shell == PromptShell::Own)
+            && note.as_ref().is_some_and(|note| note.completes);
         let line = match line {
             Some(line) => self.of_line(line)?,
             None => self.line_told.clone()?,
@@ -1098,6 +1112,21 @@ impl Pane {
                 .or_else(|| std::env::var("PATH").ok()),
             shell,
             cursor,
+            completes,
+        })
+    }
+
+    /// What asks the shell of [`Pane::completion_place`] for what completes
+    /// the word at its cursor, `anew` or where what it told last does not;
+    /// none of a pane of no such shell.
+    pub fn completer(&self, anew: bool) -> Option<crate::completions::Shell> {
+        let session = self.session.as_ref()?;
+        let token = session.shell_token()?.to_owned();
+        let input = session.input();
+        Some(crate::completions::Shell {
+            token,
+            anew,
+            ask: Box::new(move || input.write(crate::completions::KEY)),
         })
     }
 
@@ -3209,6 +3238,7 @@ mod tests {
                 "/Applications/Lokyr.app/Contents/Resources/shell-integration".into(),
             ),
             shell_suggestions: Some("/state/rest".into()),
+            shell_completions: Some("/tmp/lokyr/zsh".into()),
             restored: None,
         };
         let grid = Grid {
@@ -3228,6 +3258,7 @@ mod tests {
         assert_eq!(options.env, [("EDITOR".into(), "vim".into())]);
         assert_eq!(options.shell_integration, environment.shell_integration);
         assert_eq!(options.shell_suggestions, environment.shell_suggestions);
+        assert_eq!(options.shell_completions, environment.shell_completions);
         assert_eq!(Settings::default().term, "xterm-256color");
         assert_eq!(options.size, grid.size());
     }

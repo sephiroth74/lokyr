@@ -49,8 +49,8 @@ use std::borrow::Cow;
 
 use crate::command::{Args, Code, Command, Error};
 use crate::host::{
-    BarPlace, Binding, Color, CommandInfo, Current, DecorationLook, Direction, Edge, Found,
-    GroupId, GroupInfo, Host, Layout, LineText, PaneId, ScreenPoint, Scroll, SearchMatch,
+    AskShell, BarPlace, Binding, Color, CommandInfo, Current, DecorationLook, Direction, Edge,
+    Found, GroupId, GroupInfo, Host, Layout, LineText, PaneId, ScreenPoint, Scroll, SearchMatch,
     SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId,
     TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
 };
@@ -1451,11 +1451,19 @@ impl<'a> Cx<'a> {
     /// come to [`on_event`](Plugin::on_event) as an [`Event::Completions`]
     /// of that id, `limit` of them at most: the files and folders of the
     /// path being typed, folders alone after `cd`, or the commands of the
-    /// name. A new ask of the same pane takes the place of the one before,
-    /// which has no answer then. Requires `terminal-read` and
-    /// `process-read`.
-    pub fn completions(&mut self, pane: PaneId, limit: usize) -> Result<u64, Error> {
-        match self.request(Request::Completions { pane, limit }) {
+    /// name. As `shell` says, the pane's zsh is asked too, whose own come in
+    /// their place, a command's options and arguments with what they do:
+    /// at the user's key, as its completion functions may run programs. A
+    /// new ask of the same pane takes the place of the one before, which has
+    /// no answer then. Requires `terminal-read` and `process-read`, and
+    /// `pty-write` where the shell is asked.
+    pub fn completions(
+        &mut self,
+        pane: PaneId,
+        limit: usize,
+        shell: AskShell,
+    ) -> Result<u64, Error> {
+        match self.request(Request::Completions { pane, limit, shell }) {
             Response::Reading(id) => Ok(id),
             other => Err(failed(other)),
         }

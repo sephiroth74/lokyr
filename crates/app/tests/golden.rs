@@ -2536,6 +2536,8 @@ fn the_completions_popup_draws_as_its_golden_images() {
         name: name.to_owned(),
         erase: 0,
         insert: name[1..].to_owned(),
+        goes_on: kind == CompletionKind::Folder,
+        description: None,
     };
     let completions = [
         of(CompletionKind::Folder, "make"),
@@ -2564,6 +2566,58 @@ fn the_completions_popup_draws_as_its_golden_images() {
                     (None, None, None, None)
                 });
             }
+        }
+    }
+}
+
+#[test]
+fn the_completions_of_a_shell_draw_their_descriptions_as_their_golden_images() {
+    use lokyr_plugin_sdk::host::{Completion, CompletionKind, PastCommand};
+    let of = |kind, name: &str, description: &str| Completion {
+        kind,
+        name: name.to_owned(),
+        erase: 0,
+        insert: name.to_owned(),
+        goes_on: false,
+        description: Some(description.to_owned()).filter(|text| !text.is_empty()),
+    };
+    use CompletionKind::{Argument, Option as Flag};
+    let completions = [
+        of(Argument, "checkout", "switch branches or restore files"),
+        of(
+            Argument,
+            "cherry-pick",
+            "apply the changes that some commits made",
+        ),
+        of(Argument, "clone", ""),
+        of(
+            Flag,
+            "--exec-path",
+            "the folder of git's own programs, or where they are kept, whatever it is that calls",
+        ),
+        of(Flag, "-C", "run as if git was started in a folder"),
+    ];
+    let past = [PastCommand {
+        line: "git commit --all --message 'A message that goes over both of the columns'"
+            .to_owned(),
+        here: true,
+        time: None,
+    }];
+    let texts = ("Completions", "History");
+    let popup = lokyr_completions::popup_view("git ", &completions, &past, Some(0), texts);
+    let popup = Node::container(vec![popup]).layout(Box {
+        padding: Edges::all(16.0),
+        ..Box::default()
+    });
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_tree_of(
+                "completions-described",
+                &popup,
+                (dark, scale, 680.0),
+                |_| (None, None, None, None),
+                &lokyr_ui_core::paint::NO_PREVIEWS,
+            );
         }
     }
 }

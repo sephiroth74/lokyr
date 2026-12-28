@@ -141,6 +141,10 @@ pub struct FakePane {
     /// [`typed_line`](Self::typed_line), as an ask of it gives it, of a
     /// line of this machine: nothing by default.
     pub completions: Vec<host::Completion>,
+    /// What its own shell completes that word with, which an ask that asks
+    /// the shell too gives in their place: nothing by default, of a shell
+    /// that tells none.
+    pub shell_completions: Vec<host::Completion>,
     /// Its view, as a read of it gives it; of none, its screen, the last
     /// of its rows held, as many as its grid's, of no scrollback above
     /// them.
@@ -355,6 +359,7 @@ impl Default for FakePane {
             typed_line: None,
             past_commands: Vec::new(),
             completions: Vec::new(),
+            shell_completions: Vec::new(),
             viewport: None,
             cursor: (0, 0),
             held_cursor: None,
@@ -5401,15 +5406,23 @@ impl Calling<'_> {
                 });
                 Response::Reading(id)
             }
-            Request::Completions { pane, limit } => {
+            Request::Completions { pane, limit, shell } => {
                 let held = host.held(*pane)?;
+                let told = match shell {
+                    host::AskShell::Now | host::AskShell::Again
+                        if !held.shell_completions.is_empty() =>
+                    {
+                        &held.shell_completions
+                    }
+                    _ => &held.completions,
+                };
                 let line = held
                     .typed_line
                     .as_ref()
                     .filter(|line| line.host.is_none() && !line.below);
-                let complete = line.is_none() || held.completions.len() <= *limit;
+                let complete = line.is_none() || told.len() <= *limit;
                 let completions = line.map_or_default(|_| {
-                    let given = held.completions.iter().take(*limit);
+                    let given = told.iter().take(*limit);
                     given.take(host::MOST_COMPLETIONS).cloned().collect()
                 });
                 // The cursor's cell, as the pane has it, goes back to where
@@ -5440,6 +5453,7 @@ impl Calling<'_> {
                     line,
                     completions,
                     complete,
+                    pending: false,
                 });
                 Response::Reading(id)
             }

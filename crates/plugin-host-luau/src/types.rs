@@ -818,6 +818,10 @@ export type TestHost = {
     -- Gives the word before the cursor of the line that `set_typed_line`
     -- gives the completions `completions`, as `completions` gives them.
     set_completions: (completions: { Completion }) -> (),
+    -- Gives that word the completions `completions` of the pane's own
+    -- shell, which an ask that asks the shell too gives in place of those
+    -- of `set_completions`; none of a shell that tells none.
+    set_shell_completions: (completions: { Completion }) -> (),
     -- The line that the plugin suggests at the pane's prompt, if it
     -- suggested one: none once the line that `set_typed_line` gives ended
     -- or was emptied.

@@ -2,7 +2,9 @@
 //! line: the files and folders that its path starts the name of, folders
 //! alone after `cd`, and the programs of the shell's `PATH` and its own
 //! commands for a command's name; each with what is typed to complete the
-//! word, quoted as the shell reads it.
+//! word, quoted as the shell reads it. Where the shell is asked too, what
+//! it completes the word with itself comes in their place, as [`Shell`]
+//! asks for it.
 //!
 //! [`Completions`] looks at the disks on a thread of its own, which starts
 //! at the first ask and waits for the next at rest, within a time and a
@@ -21,11 +23,14 @@ use lokyr_vt_core::unicode::Widths;
 
 use crate::asked::{Answer, asked};
 
+mod shell;
 mod word;
 
 #[cfg(test)]
 mod tests;
 
+pub use shell::{KEY, Shell};
+use shell::{Tells, Told};
 use word::{End, Typed, Word};
 
 /// The most entries of a folder that a look reads.
@@ -60,6 +65,9 @@ pub struct Place {
     pub shell: Option<String>,
     /// The line's cursor in its terminal.
     pub cursor: Option<Cursor>,
+    /// Whether its shell tells what completes the word, as a [`Shell`] asks
+    /// it, and is at its prompt now.
+    pub completes: bool,
 }
 
 /// A line's cursor in its terminal's cells.
@@ -100,10 +108,13 @@ pub struct Found {
     pub start: usize,
     /// The cell where that name starts.
     pub cell: Option<(u16, i64)>,
-    /// The completions, in their names' order.
+    /// The completions: in their names' order, or in the shell's of its own.
     pub completions: Vec<Completion>,
     /// Whether they are all there are.
     pub complete: bool,
+    /// Whether the shell has still to tell its own, which come in their
+    /// place.
+    pub pending: bool,
 }
 
 /// What an ask waits for: dropped, the ask is taken back.
@@ -112,10 +123,21 @@ pub type Asked = crate::asked::Asked<Found>;
 /// What wakes the main thread, once an answer waits for it.
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
-/// A look to take.
-struct Job {
+/// What the thread takes.
+enum Job {
+    /// An ask.
+    Ask(Ask),
+    /// What a shell told.
+    #[cfg_attr(not(unix), expect(dead_code))]
+    Told(Told),
+}
+
+/// An ask, and what answers it.
+struct Ask {
     place: Option<Place>,
     limit: usize,
+    /// The shell to ask too, if one is.
+    shell: Option<Shell>,
     answer: Answer<Found>,
 }
 
@@ -126,6 +148,9 @@ pub struct Completions {
     wake: Option<Wake>,
     /// What sends the thread its jobs, once it started.
     jobs: Mutex<Option<mpsc::Sender<Job>>>,
+    /// The socket that the shells tell theirs by, if they have one.
+    #[cfg(unix)]
+    socket: Mutex<Option<shell::Socket>>,
 }
 
 impl std::fmt::Debug for Completions {
@@ -141,10 +166,42 @@ impl Completions {
         self.wake = Some(Arc::new(wake));
     }
 
+    /// Has the shells tell what they complete a word with by a socket in
+    /// `folder`, which is there from the first ask of one, and gives its
+    /// path, for their environment: none of a system that has none, or of a
+    /// path too long for one.
+    pub fn set_shells(&mut self, folder: PathBuf) -> Option<PathBuf> {
+        #[cfg(unix)]
+        {
+            let socket = shell::Socket::of(folder)?;
+            let path = socket.path().to_owned();
+            self.socket = Mutex::new(Some(socket));
+            Some(path)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = folder;
+            None
+        }
+    }
+
+    /// Takes the shells' socket away, as the app quits: none is asked from
+    /// then on.
+    pub fn end_shells(&self) {
+        #[cfg(unix)]
+        self.socket
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+    }
+
     /// Looks for what may complete the last word of the line of `place`,
     /// `limit` at most, [`MOST_COMPLETIONS`] at most, and wakes the main
-    /// thread once it is found: nothing of no place.
-    pub fn ask(&self, place: Option<Place>, limit: usize) -> Asked {
+    /// thread once it is found: nothing of no place. With `shell`, the pane's
+    /// own shell is asked too, and what it tells is given in place of what
+    /// the look finds: that comes first where the shell takes longer than a
+    /// moment, as [`Found::pending`] tells, and alone where it tells nothing.
+    pub fn ask(&self, place: Option<Place>, limit: usize, shell: Option<Shell>) -> Asked {
         let (asked, answer) = asked();
         let mut jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
         let sender = jobs.get_or_insert_with(|| {
@@ -152,52 +209,300 @@ impl Completions {
             let wake = self.wake.clone();
             let _ = std::thread::Builder::new()
                 .name("lokyr-completions".to_owned())
-                .spawn(move || serve(&receiver, wake.as_ref()));
+                .spawn(move || Server::new(wake).serve(&receiver));
             sender
         });
+        let shell = shell.filter(|_| place.is_some() && self.listens(sender));
         // A thread that did not start, or that broke, drops the answer, of
         // which the ask finds nothing.
-        let _ = sender.send(Job {
+        let _ = sender.send(Job::Ask(Ask {
             place,
             limit: limit.min(MOST_COMPLETIONS),
+            shell,
             answer,
-        });
+        }));
         asked
+    }
+
+    /// Whether the shells' socket listens, for `jobs` to take what they
+    /// tell.
+    fn listens(&self, jobs: &mpsc::Sender<Job>) -> bool {
+        #[cfg(unix)]
+        {
+            let jobs = jobs.clone();
+            self.socket
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_mut()
+                .is_some_and(|socket| {
+                    socket.listen(move |told| {
+                        let _ = jobs.send(Job::Told(told));
+                    })
+                })
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = jobs;
+            false
+        }
     }
 }
 
-/// Takes the looks that come through `jobs`, in their order, until the
-/// completions go.
-fn serve(jobs: &mpsc::Receiver<Job>, wake: Option<&Wake>) {
-    let mut programs = Programs::default();
-    let home = std::env::home_dir();
-    while let Ok(Job {
-        place,
-        limit,
-        answer,
-    }) = jobs.recv()
-    {
-        if answer.is_cancelled() {
-            continue;
+/// How long a shell may take before what the look found shows in the place
+/// of what it will tell.
+const PATIENCE: Duration = Duration::from_millis(300);
+
+/// How long a shell is waited for: past the time that its copy gives itself.
+const LATEST: Duration = Duration::from_millis(5500);
+
+/// How many times a shell is asked for an answer: again where what it told
+/// is of another line, as of one typed on since.
+const MOST_ASKS: usize = 2;
+
+/// An ask that waits for its shell.
+struct Waiting {
+    place: Place,
+    command: bool,
+    limit: usize,
+    shell: Shell,
+    /// How many times the shell was asked for it.
+    asks: usize,
+    /// What the look found.
+    own: Found,
+    /// Whether that was given.
+    given: bool,
+    answer: Answer<Found>,
+}
+
+/// A shell that was asked, and has not told yet.
+struct Under {
+    token: String,
+    /// The line that it was asked for.
+    line: String,
+    since: Instant,
+}
+
+/// The thread's state between its jobs.
+struct Server {
+    wake: Option<Wake>,
+    home: Option<PathBuf>,
+    programs: Programs,
+    waiting: Vec<Waiting>,
+    under: Vec<Under>,
+    /// What a shell told last, for the words typed on.
+    told: Option<Told>,
+}
+
+impl Server {
+    fn new(wake: Option<Wake>) -> Self {
+        Self {
+            wake,
+            home: std::env::home_dir(),
+            programs: Programs::default(),
+            waiting: Vec::new(),
+            under: Vec::new(),
+            told: None,
         }
+    }
+
+    /// Takes the jobs that come through `jobs`, in their order, until the
+    /// completions go: at rest, it waits for the next, and while a shell was
+    /// asked, for its answer no longer than it may take.
+    fn serve(mut self, jobs: &mpsc::Receiver<Job>) {
+        loop {
+            let job = match self.settle(Instant::now()) {
+                None => jobs
+                    .recv()
+                    .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+                Some(at) => jobs.recv_timeout(at.saturating_duration_since(Instant::now())),
+            };
+            match job {
+                Ok(Job::Ask(ask)) => self.ask(ask),
+                Ok(Job::Told(told)) => self.tell(told),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    /// Answers `ask`, or has it wait for the shell that it asks.
+    fn ask(&mut self, ask: Ask) {
+        let Ask {
+            place,
+            limit,
+            shell,
+            answer,
+        } = ask;
+        if answer.is_cancelled() {
+            return;
+        }
+        let Some(place) = place else {
+            let nothing = Found {
+                complete: true,
+                ..Found::default()
+            };
+            self.give(&answer, nothing);
+            return;
+        };
+        // Every command there is completes a line of nothing.
+        let Some(shell) = shell.filter(|_| !place.line.trim().is_empty()) else {
+            let found = self.look(place, limit, &answer);
+            self.give(&answer, found);
+            return;
+        };
+        let home = self.home.as_deref().and_then(Path::to_str);
+        let command = word::at_end(&place.line, home).command;
+        let mut asks = 0;
+        if shell.anew {
+            self.send(&shell, &place.line);
+            asks += 1;
+        } else {
+            let told = self.told.as_ref().filter(|told| told.token == shell.token);
+            match told.map(|told| told.found(&place, command, limit)) {
+                Some(Tells::Names(found)) => {
+                    self.give(&answer, found);
+                    return;
+                }
+                // It may be told still, of a line that this one goes on from.
+                Some(Tells::Nothing | Tells::Another) | None => {
+                    let waits = self.under.iter().any(|under| {
+                        under.token == shell.token && place.line.starts_with(&under.line)
+                    });
+                    if !waits {
+                        self.send(&shell, &place.line);
+                        asks += 1;
+                    }
+                }
+            }
+        }
+        // While the shell looks.
+        let own = self.look(place.clone(), limit, &answer);
+        self.waiting.push(Waiting {
+            place,
+            command,
+            limit,
+            shell,
+            asks,
+            own,
+            given: false,
+            answer,
+        });
+    }
+
+    /// Asks `shell` for what completes the last word of `line`.
+    fn send(&mut self, shell: &Shell, line: &str) {
+        self.under.retain(|under| under.token != shell.token);
+        self.under.push(Under {
+            token: shell.token.clone(),
+            line: line.to_owned(),
+            since: Instant::now(),
+        });
+        (shell.ask)();
+    }
+
+    /// Takes what a shell told, of one that was asked alone, for those that
+    /// wait for it.
+    fn tell(&mut self, told: Told) {
+        let Some(at) = self
+            .under
+            .iter()
+            .position(|under| under.token == told.token)
+        else {
+            return;
+        };
+        let under = self.under.remove(at);
+        let mut ahead = false;
+        for mut waiting in std::mem::take(&mut self.waiting) {
+            if waiting.answer.is_cancelled() {
+                continue;
+            }
+            if waiting.shell.token != told.token {
+                self.waiting.push(waiting);
+                continue;
+            }
+            let found = match told.found(&waiting.place, waiting.command, waiting.limit) {
+                Tells::Names(found) => found,
+                Tells::Nothing => waiting.own,
+                // The keys that the shell took are on their way to the
+                // terminal, whose line is asked for then.
+                Tells::Another if told.is_ahead_of(&waiting.place.line) => {
+                    ahead = true;
+                    self.waiting.push(waiting);
+                    continue;
+                }
+                Tells::Another if waiting.asks < MOST_ASKS => {
+                    self.send(&waiting.shell, &waiting.place.line);
+                    waiting.asks += 1;
+                    self.waiting.push(waiting);
+                    continue;
+                }
+                Tells::Another => waiting.own,
+            };
+            self.give(&waiting.answer, found);
+        }
+        if ahead {
+            self.under.push(under);
+        }
+        self.told = Some(told);
+    }
+
+    /// Gives those that wait for a shell that takes its time what the look
+    /// found, and lets go of those that nobody waits for, or whose shell
+    /// tells nothing any more; when it is to look again, if it is.
+    fn settle(&mut self, now: Instant) -> Option<Instant> {
+        self.under
+            .retain(|under| now.saturating_duration_since(under.since) < LATEST);
+        let mut next: Option<Instant> = None;
+        for mut waiting in std::mem::take(&mut self.waiting) {
+            if waiting.answer.is_cancelled() {
+                continue;
+            }
+            let under = self
+                .under
+                .iter()
+                .find(|under| under.token == waiting.shell.token);
+            let Some(since) = under.map(|under| under.since) else {
+                self.give(&waiting.answer, waiting.own);
+                continue;
+            };
+            let mut at = since + LATEST;
+            if !waiting.given && !waiting.own.completions.is_empty() {
+                if since + PATIENCE <= now {
+                    waiting.given = true;
+                    let own = Found {
+                        pending: true,
+                        ..waiting.own.clone()
+                    };
+                    self.give(&waiting.answer, own);
+                } else {
+                    at = since + PATIENCE;
+                }
+            }
+            next = Some(next.map_or(at, |next| next.min(at)));
+            self.waiting.push(waiting);
+        }
+        next
+    }
+
+    /// Looks for what may complete the last word of the line of `place`, for
+    /// `answer`.
+    fn look(&mut self, place: Place, limit: usize, answer: &Answer<Found>) -> Found {
         let mut look = Look {
             volumes: Volumes::now(),
-            home: home.as_deref(),
+            home: self.home.as_deref(),
             limit,
             entries: MOST_ENTRIES,
             until: Instant::now() + LONGEST,
             cancelled: &|| answer.is_cancelled(),
             complete: true,
         };
-        let found = match place {
-            Some(place) => look.at(place, &mut programs),
-            None => Found {
-                complete: true,
-                ..Found::default()
-            },
-        };
+        look.at(place, &mut self.programs)
+    }
+
+    /// Gives `answer` what was `found`, and wakes the main thread for it.
+    fn give(&self, answer: &Answer<Found>, found: Found) {
         if answer.give(found)
-            && let Some(wake) = wake
+            && let Some(wake) = &self.wake
         {
             wake();
         }
@@ -271,6 +576,7 @@ impl Look<'_> {
             line: place.line,
             completions,
             complete: self.complete,
+            pending: false,
         }
     }
 
@@ -325,6 +631,8 @@ impl Look<'_> {
                 name: shown(name),
                 erase,
                 insert,
+                goes_on: kind == CompletionKind::Folder,
+                description: None,
             });
         }
         found

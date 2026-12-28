@@ -249,7 +249,9 @@ At each prompt and around each command, your shell prints escape codes that Loky
 
 - **OSC 133**, [semantic prompts](https://gitlab.freedesktop.org/Per_Bothner/specifications/blob/master/proposals/semantic-prompts.md): `A` where the prompt starts, `B` where your input starts, `C` where the command's output starts, and `D` with the exit status where it ends. zsh and fish 4 add the command line as you typed it to `C`, so that the header and the notification show it without a right prompt's text.
 - **OSC 7**: the shell's folder, as a `file` URL of this Mac, or of the host's name for a shell on a host.
-- **A note of the shell itself**, `OSC 133 ; E`, on your Mac alone: which shell it is, the file of its history (`HISTFILE`), and the folders where it looks for commands (`PATH`, and zsh's `FPATH`), sent again only when one of them changes. Lokyr takes it from the pane's own shell alone, by a token that no other program's output holds. · not released yet
+- **A note of the shell itself**, `OSC 133 ; E`, on your Mac alone: which shell it is, the file of its history (`HISTFILE`), and the folders where it looks for commands (`PATH`), sent again only when one of them changes. Lokyr takes it from the pane's own shell alone, by a token that no other program's output holds. · not released yet
+
+In zsh, the integration also binds a key that no keyboard has, `CSI 133 ~`, by which Lokyr asks for [what completes the word that you type](completions.md#how-it-works). A copy of the shell answers through a socket that only your account can reach, so nothing shows in the pane. · not released yet
 
 In bash 4.4 and later, the output's mark comes from `PS0`, so the integration sets no trap: your own DEBUG trap, `$_` and the commands that your keys run through `bind -x`, such as fzf's, stay as they are. An older bash marks the output from a DEBUG trap, unless you have one of your own.
 

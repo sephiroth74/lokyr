@@ -3,7 +3,7 @@
 name = "lokyr/completions"
 kind = "builtin"
 license = "MIT"
-description = "A popup at the prompt of what completes the word that you type: files, folders, commands, and the commands that you ran before"
+description = "A popup at the prompt of what completes the word that you type: files, folders, commands, what a command takes, and the commands that you ran before"
 
 [capabilities]
 terminal-read = true

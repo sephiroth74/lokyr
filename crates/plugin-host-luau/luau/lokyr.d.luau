@@ -121,7 +121,7 @@ export type Cx = {
     edited_line: (pane: PaneId) -> (string?, string?, number?),
     typed_line: (pane: PaneId) -> (TypedLine?, string?, number?),
     past_commands: (pane: PaneId, start: string, limit: number) -> (number?, string?, number?),
-    completions: (pane: PaneId, limit: number) -> (number?, string?, number?),
+    completions: (pane: PaneId, limit: number, shell: AskShell?) -> (number?, string?, number?),
     complete_line: (pane: PaneId, line: string, erase: number, insert: string) -> (true?, string?, number?),
     suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (true?, string?, number?),
     replace_shell_suggestions: (on: boolean) -> (true?, string?, number?),
@@ -239,7 +239,7 @@ export type Event =
     | { kind: "viewport-changed", pane: PaneId, viewport: Viewport }
     | { kind: "line-changed", pane: PaneId, line: TypedLine? }
     | { kind: "past-commands", id: number, pane: PaneId, commands: { PastCommand } }
-    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, start: number, cell: { number }?, completions: { Completion }, complete: boolean }
+    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, start: number, cell: { number }?, completions: { Completion }, complete: boolean, pending: boolean? }
     | { kind: "command-started", pane: PaneId, command: number }
     | { kind: "command-ended", pane: PaneId, command: number, status: number? }
     | { kind: "tab-bar-resized", width: number }
@@ -419,6 +419,10 @@ export type TestHost = {
     -- Gives the word before the cursor of the line that `set_typed_line`
     -- gives the completions `completions`, as `completions` gives them.
     set_completions: (completions: { Completion }) -> (),
+    -- Gives that word the completions `completions` of the pane's own
+    -- shell, which an ask that asks the shell too gives in place of those
+    -- of `set_completions`; none of a shell that tells none.
+    set_shell_completions: (completions: { Completion }) -> (),
     -- The line that the plugin suggests at the pane's prompt, if it
     -- suggested one: none once the line that `set_typed_line` gives ended
     -- or was emptied.
@@ -531,6 +535,11 @@ export type AppliesWhen = {
     key: string,
     values: { Data },
 }
+
+export type AskShell =
+    | "never"
+    | "now"
+    | "again"
 
 export type AutomationAnswer =
     | "done"
@@ -702,12 +711,16 @@ export type Completion = {
     name: string,
     erase: number?,
     insert: string,
+    goes_on: boolean?,
+    description: string?,
 }
 
 export type CompletionKind =
     | "command"
     | "folder"
     | "file"
+    | "option"
+    | "argument"
 
 export type ConfigProblem = {
     message: string,

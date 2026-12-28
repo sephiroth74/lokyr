@@ -614,6 +614,8 @@ fn an_ask_of_completions_gives_those_of_the_line_typed_here_and_takes_the_earlie
         name: name.to_owned(),
         erase: 0,
         insert: name[1..].to_owned(),
+        goes_on: false,
+        description: None,
     };
     let mut host = FakeHost::new("acme/probe");
     let line = |before: &str| host::TypedLine {
@@ -635,9 +637,9 @@ fn an_ask_of_completions_gives_those_of_the_line_typed_here_and_takes_the_earlie
         pane.typed_line = line;
     }
     let mut probe = Probe::new(|cx, _| {
-        cx.completions(PaneId(2), 1)?;
+        cx.completions(PaneId(2), 1, host::AskShell::Never)?;
         for (pane, limit) in [(1, 10), (2, 10), (3, 10), (4, 1)] {
-            cx.completions(PaneId(pane), limit)?;
+            cx.completions(PaneId(pane), limit, host::AskShell::Never)?;
         }
         Ok(())
     });
@@ -675,6 +677,64 @@ fn an_ask_of_completions_gives_those_of_the_line_typed_here_and_takes_the_earlie
 }
 
 #[test]
+fn an_ask_of_the_shell_too_gives_its_own_completions_where_it_tells_some() {
+    let of = |name: &str, description: Option<&str>| host::Completion {
+        kind: host::CompletionKind::Argument,
+        name: name.to_owned(),
+        erase: 0,
+        insert: name.to_owned(),
+        goes_on: false,
+        description: description.map(str::to_owned),
+    };
+    let mut host = FakeHost::new("acme/probe");
+    for id in [1, 2] {
+        let pane = host.pane(PaneId(id));
+        pane.completions = vec![of("notes", None)];
+        pane.typed_line = Some(host::TypedLine {
+            before: "git ".to_owned(),
+            ..host::TypedLine::default()
+        });
+    }
+    let own = of("commit", Some("record changes"));
+    host.pane(PaneId(1)).shell_completions = vec![own.clone()];
+    let mut probe = Probe::new(|cx, _| {
+        for (pane, shell) in [
+            (1, host::AskShell::Never),
+            (2, host::AskShell::Now),
+            (1, host::AskShell::Now),
+        ] {
+            cx.completions(PaneId(pane), 10, shell)?;
+        }
+        Ok(())
+    });
+    let asked = |host: &mut FakeHost, probe: &mut Probe| {
+        host.command(probe, "probe.go", Args::new()).unwrap();
+        std::mem::take(&mut host.owed)
+            .into_iter()
+            .map(|event| match event {
+                Event::Completions {
+                    completions,
+                    pending,
+                    ..
+                } => (completions, pending),
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let notes = || (vec![of("notes", None)], false);
+    // The first ask of the pane 1 is taken back by its second.
+    assert_eq!(
+        asked(&mut host, &mut probe),
+        [notes(), (vec![own.clone()], false)]
+    );
+    let mut again = Probe::new(|cx, _| {
+        cx.completions(PaneId(1), 10, host::AskShell::Again)
+            .map(drop)
+    });
+    assert_eq!(asked(&mut host, &mut again), [(vec![own], false)]);
+}
+
+#[test]
 fn completions_tell_where_their_name_starts_and_one_completes_its_line_alone() {
     let mut host = FakeHost::new("acme/probe");
     let pane = host.pane(PaneId(1));
@@ -688,8 +748,8 @@ fn completions_tell_where_their_name_starts_and_one_completes_its_line_alone() {
     let mut probe = Probe::new({
         let codes = Rc::clone(&codes);
         move |cx, _| {
-            cx.completions(PaneId(1), 10)?;
-            cx.completions(PaneId(2), 10)?;
+            cx.completions(PaneId(1), 10, host::AskShell::Never)?;
+            cx.completions(PaneId(2), 10, host::AskShell::Never)?;
             for (pane, line, erase, insert) in [
                 (1, "cat src/no", 0, "tes"),
                 (1, "cat src/no", 2, "NOTES"),

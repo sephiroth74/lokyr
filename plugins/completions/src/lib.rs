@@ -1,7 +1,8 @@
 //! Built-in plugin of the command line's completions: a popup under the
 //! word at the prompt's cursor, of what completes it: the files, folders
-//! and commands that the host finds, then the commands run before that go
-//! on from the typed line. A key opens it, or typing, as the config says;
+//! and commands that the host finds, or, as a key asks for them, what the
+//! pane's zsh completes it with, then the commands run before that go on
+//! from the typed line. A key opens it, or typing, as the config says;
 //! ↑ and ↓ move in it, Return and Tab insert, and Escape closes it, while
 //! the keyboard stays the pane's, so that the text typed still goes to the
 //! shell and narrows it down. Like every built-in plugin, it depends only
@@ -14,7 +15,7 @@ use std::time::Duration;
 
 use lokyr_plugin_sdk::command::{Args, Category, Code, Command, Error, Kind, Param, Value};
 use lokyr_plugin_sdk::event::WorkspaceEvent;
-use lokyr_plugin_sdk::host::{Completion, CompletionKind, PaneId, PastCommand, TypedLine};
+use lokyr_plugin_sdk::host::{AskShell, Completion, PaneId, PastCommand, TypedLine};
 use lokyr_plugin_sdk::message::{Data, Event};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
 use lokyr_plugin_sdk::ui::{Anchor, PanelId, PanelOptions, Role, UiEvent, ViewId};
@@ -136,8 +137,9 @@ struct Awaited {
     /// The one that comes of it.
     target: String,
     /// Whether the popup goes on with that line, as into the folder
-    /// inserted.
+    /// inserted, and whether it asks the shell then.
     goes_on: bool,
+    shell: bool,
 }
 
 /// A look at what completes a line: what the host finds, and the commands
@@ -145,13 +147,27 @@ struct Awaited {
 #[derive(Debug)]
 struct Look {
     pane: PaneId,
+    /// The line's text before the cursor that it is for.
+    line: String,
+    by: By,
+    names: Asked<Names>,
+    /// The ask of the names, while the shell has still to tell its own
+    /// after those that came.
+    more: Option<u64>,
+    past: Asked<Vec<PastCommand>>,
+}
+
+/// What asks for a look.
+#[derive(Clone, Copy, Debug, Default)]
+struct By {
     /// Whether the popup is one that the user's key opened, or opens.
-    by_key: bool,
-    /// Whether the user asked now, to whom a look that finds nothing tells
+    key: bool,
+    /// Whether the user asks now, to whom a look that finds nothing tells
     /// so.
     asked: bool,
-    names: Asked<Names>,
-    past: Asked<Vec<PastCommand>>,
+    /// Whether the pane's shell is asked too: at a key alone, as it may run
+    /// programs, and as the popup that a key opened goes on.
+    shell: AskShell,
 }
 
 /// An ask of the host's.
@@ -234,17 +250,28 @@ impl Completions {
             // One that typing opened is the key's from here on.
             popup.by_key = true;
             popup.selected = popup.first();
-            if let Some(look) = &mut self.look {
-                look.by_key = true;
+            self.render(cx)?;
+            if let Some(line) = cx.typed_line(pane)? {
+                let by = By {
+                    key: true,
+                    asked: false,
+                    shell: AskShell::Now,
+                };
+                self.look_at(cx, pane, &line, by);
             }
-            return self.render(cx);
+            return Ok(());
         }
         self.follow(cx)?;
         self.dismissed = None;
         self.awaited = None;
         match cx.typed_line(pane)? {
             Some(line) => {
-                self.look_at(cx, pane, &line, (true, true));
+                let by = By {
+                    key: true,
+                    asked: true,
+                    shell: AskShell::Now,
+                };
+                self.look_at(cx, pane, &line, by);
                 self.finish(cx)
             }
             None => self.found_nothing(cx, pane),
@@ -252,37 +279,33 @@ impl Completions {
     }
 
     /// Asks for what completes `line` at `pane`'s prompt, in place of the
-    /// look under way, for a popup of the user's key or not, and whether
-    /// they press it now.
-    fn look_at(
-        &mut self,
-        cx: &mut Cx<'_>,
-        pane: PaneId,
-        line: &TypedLine,
-        (by_key, asked): (bool, bool),
-    ) {
-        let names = cx.completions(pane, MOST_NAMES);
+    /// look under way, as `by` asks.
+    fn look_at(&mut self, cx: &mut Cx<'_>, pane: PaneId, line: &TypedLine, by: By) {
+        let names = cx.completions(pane, MOST_NAMES, by.shell);
         // A command run before goes on from the whole line, so at its end
         // alone; one typed after a space is kept out of the history.
         let past = (line.after.is_empty() && !line.below && !line.before.starts_with(' '))
             .then(|| cx.past_commands(pane, &line.before, MOST_PAST));
         self.look = Some(Look {
             pane,
-            by_key,
-            asked,
+            line: line.before.clone(),
+            by,
             names: Asked::of(names, Names::default()),
+            more: None,
             past: past.map_or(Asked::Came(Vec::new()), |past| Asked::of(past, Vec::new())),
         });
     }
 
     /// Shows what the look found, once both of its answers came: in the
-    /// popup that shows, or in a new one; none of nothing found.
+    /// popup that shows, or in a new one; none of nothing found. The look
+    /// goes on while the shell has still to tell its own.
     fn finish(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
         let Some(Look {
             pane,
-            by_key,
-            asked,
+            line,
+            by,
             names: Asked::Came(names),
+            more,
             past: Asked::Came(past),
         }) = self
             .look
@@ -290,12 +313,24 @@ impl Completions {
         else {
             return Ok(());
         };
+        if let Some(id) = more {
+            let none = names.completions.is_empty() && past.is_empty();
+            let asked = by.asked && none;
+            self.look = Some(Look {
+                pane,
+                line,
+                by: By { asked, ..by },
+                names: Asked::Waits(id),
+                more: None,
+                past: Asked::Came(past.clone()),
+            });
+        }
         let shown = self.popup.as_ref().filter(|popup| popup.pane == pane);
         // One that no key opened is of names, and opens for the words that
         // the config says.
         let other_word =
             || shown.is_none() && self.as_you_type == AsYouType::Parameters && names.command;
-        let wanted = by_key || !(names.completions.is_empty() || other_word());
+        let wanted = by.key || !(names.completions.is_empty() || other_word());
         let history = message(cx, "completions-history");
         let items = popup::items(&names, &past, &history);
         // The cell of a prompt that its shell draws again at that moment is
@@ -310,13 +345,15 @@ impl Completions {
         });
         let Some(cell) = cell.filter(|_| wanted && !items.is_empty()) else {
             self.close(cx);
-            return if asked {
+            return if by.asked && more.is_none() {
                 self.found_nothing(cx, pane)
             } else {
                 Ok(())
             };
         };
-        let mut popup = Popup::new(pane, by_key, &names, items);
+        let mut popup = Popup::new(pane, by.key, &names, items);
+        popup.shell = by.shell != AskShell::Never;
+        popup.pending = more.is_some();
         if let Some(shown) = shown {
             popup.goes_on_from(shown);
         }
@@ -405,15 +442,16 @@ impl Completions {
             return;
         }
         if let Some(look) = self.look.take_if(|look| look.pane == pane)
-            && look.by_key
+            && look.by.key
         {
             // The key's popup, typed on before it came.
-            self.look_at(cx, pane, line, (true, look.asked));
+            let shell = AskShell::Again;
+            self.look_at(cx, pane, line, By { shell, ..look.by });
             return;
         }
         let last = last.map_or_default(|last| last.before);
         if self.opens_as_typed(cx, pane, &last, line) {
-            self.look_at(cx, pane, line, (false, false));
+            self.look_at(cx, pane, line, By::default());
         }
     }
 
@@ -427,7 +465,15 @@ impl Completions {
             if awaited.goes_on {
                 // Of no item selected, so that Return runs the line of the
                 // folder.
-                self.look_at(cx, pane, line, (false, false));
+                let by = By {
+                    shell: if awaited.shell {
+                        AskShell::Now
+                    } else {
+                        AskShell::Never
+                    },
+                    ..By::default()
+                };
+                self.look_at(cx, pane, line, by);
             }
             return true;
         }
@@ -448,8 +494,23 @@ impl Completions {
             return;
         };
         let (pane, by_key) = (popup.pane, popup.by_key);
+        let by = By {
+            key: by_key,
+            asked: false,
+            shell: if popup.shell {
+                AskShell::Again
+            } else {
+                AskShell::Never
+            },
+        };
         if line.before == popup.line && !line.below {
-            self.look = None;
+            // What the shell has still to tell of it goes on.
+            let of_another = |look: &Look| look.line != line.before;
+            if !popup.pending {
+                self.look = None;
+            } else if self.look.as_ref().is_none_or(of_another) {
+                self.look_at(cx, pane, line, by);
+            }
             return;
         }
         let word = popup.word();
@@ -467,7 +528,7 @@ impl Completions {
             self.close(cx);
             return;
         }
-        self.look_at(cx, pane, line, (by_key, false));
+        self.look_at(cx, pane, line, by);
     }
 
     /// Whether the popup opens for `line` at `pane`'s prompt as the user
@@ -509,7 +570,8 @@ impl Completions {
 
     /// Inserts the popup's item `item`, else the selected one, else, as Tab
     /// asks of a popup of none selected, the first: `goes_on` types a space
-    /// after a name, and goes on into a folder.
+    /// after a word that ends, and goes on with one that does not, as into
+    /// a folder.
     fn insert(&mut self, cx: &mut Cx<'_>, item: Option<usize>, goes_on: bool) -> Result<(), Error> {
         let Some(popup) = &self.popup else {
             return Ok(());
@@ -527,7 +589,7 @@ impl Completions {
             .get(&pane)
             .is_none_or(|line| line.after.is_empty());
         let mut insert = item.insert.clone();
-        let into = goes_on && item.what == What::Name(CompletionKind::Folder);
+        let into = goes_on && item.goes_on;
         if goes_on && ends && matches!(item.what, What::Name(_)) && !into {
             insert.push(' ');
         }
@@ -545,6 +607,7 @@ impl Completions {
             from: popup.line.clone(),
             target,
             goes_on: into,
+            shell: popup.shell,
         });
         if into {
             // Until the folder's items come.
@@ -740,9 +803,11 @@ impl Plugin for Completions {
                     start,
                     cell,
                     completions,
+                    pending,
                     ..
                 } => {
                     let took = self.look.as_mut().is_some_and(|look| {
+                        look.more = pending.then_some(*id);
                         look.names.take(*id, || Names {
                             line: line.clone(),
                             command: *command,

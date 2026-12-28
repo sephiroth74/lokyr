@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use lokyr_plugin_sdk::fake::{FakeHost, snapshot};
+use lokyr_plugin_sdk::host::CompletionKind;
 use lokyr_plugin_sdk::message::Request;
 
 use super::*;
@@ -51,6 +52,8 @@ fn name(kind: CompletionKind, name: &str, insert: &str) -> Completion {
         name: name.to_owned(),
         erase: 0,
         insert: insert.to_owned(),
+        goes_on: kind == CompletionKind::Folder,
+        description: None,
     }
 }
 
@@ -69,7 +72,70 @@ fn folder(text: &str, insert: &str) -> Completion {
     name(CompletionKind::Folder, text, insert)
 }
 
+/// An option's or an argument's, of what the shell tells of it.
+fn told_of(text: &str, insert: &str, description: Option<&str>) -> Completion {
+    let kind = if text.starts_with('-') {
+        CompletionKind::Option
+    } else {
+        CompletionKind::Argument
+    };
+    Completion {
+        goes_on: insert.ends_with('='),
+        description: description.map(str::to_owned),
+        ..name(kind, text, insert)
+    }
+}
+
 impl At {
+    /// What the pane's shell itself completes the next line with.
+    fn shell_tells(&mut self, completions: &[Completion]) -> &mut Self {
+        self.host.pane(PANE).shell_completions = completions.to_vec();
+        self
+    }
+
+    /// How the shell was asked since the last look, of each ask of the
+    /// host's.
+    fn asks(&mut self) -> Vec<AskShell> {
+        self.host
+            .take_reads()
+            .into_iter()
+            .filter_map(|read| match read {
+                Request::Completions { shell, .. } => Some(shell),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Gives the look under way what the host found for `line`, by hand,
+    /// and whether the shell has still to tell its own; no command run
+    /// before.
+    fn comes(&mut self, line: &str, completions: &[Completion], pending: bool) -> &mut Self {
+        let look = self.plugin.look.as_ref().unwrap();
+        let Asked::Waits(id) = look.names else {
+            panic!("{look:?}");
+        };
+        let mut events = vec![Event::Completions {
+            id,
+            pane: PANE,
+            line: line.to_owned(),
+            command: false,
+            start: line.rfind(' ').unwrap() + 1,
+            cell: Some((5, ROW)),
+            completions: completions.to_vec(),
+            complete: true,
+            pending,
+        }];
+        if let Asked::Waits(id) = look.past {
+            events.push(Event::PastCommands {
+                id,
+                pane: PANE,
+                commands: Vec::new(),
+            });
+        }
+        self.host.events(&mut self.plugin, &events).unwrap();
+        self
+    }
+
     /// What the host finds that completes the next line.
     fn finds(&mut self, completions: &[Completion]) -> &mut Self {
         self.host.pane(PANE).completions = completions.to_vec();
@@ -174,7 +240,9 @@ impl At {
                 .iter()
                 .enumerate()
                 .map(|(at, item)| {
-                    let text = item.texts.last().unwrap();
+                    // Past its icon, its description after it.
+                    let text = item.texts[usize::from(!item.heading)..].join(" ");
+                    let text = text.trim_end();
                     if item.heading {
                         format!("# {text}")
                     } else if selected == Some(at) {
@@ -808,6 +876,7 @@ fn a_prompt_drawn_again_as_the_host_looks_keeps_the_popup() {
                 cell: None,
                 completions: at.host.pane(PANE).completions.clone(),
                 complete: true,
+                pending: false,
             },
             Event::PastCommands {
                 id: *past,
@@ -827,6 +896,164 @@ fn a_prompt_drawn_again_as_the_host_looks_keeps_the_popup() {
     untold(&mut at, "ls ab");
     assert_eq!(at.shown(), items(["> abc"]));
     assert_eq!(at.cell(), (6, ROW));
+}
+
+#[test]
+fn a_key_asks_the_shell_and_typing_alone_never_does() {
+    let mut at = at("always");
+    at.finds(&[file("add", "dd")])
+        .shell_tells(&[
+            told_of("add", "dd", Some("a file")),
+            told_of("am", "m", None),
+        ])
+        .typed("git ")
+        .typed("git a");
+    assert_eq!(at.shown(), items(["  add"]));
+    at.typed("git ad");
+    let asks = at.asks();
+    assert!(!asks.is_empty() && asks.iter().all(|ask| *ask == AskShell::Never));
+    // The key asks it for the popup that typing opened, at once of what
+    // shows.
+    at.run(SHOW, None);
+    assert_eq!(at.asks(), [AskShell::Now]);
+    assert_eq!(at.shown(), items(["> add"]));
+    at.answered();
+    assert_eq!(at.shown(), items(["> add a file", "  am"]));
+    // Then typing goes on from what it told.
+    at.typed("git add").typed("git ad");
+    assert_eq!(at.asks(), [AskShell::Again, AskShell::Again]);
+    // The next popup of typing asks it nothing.
+    at.run(CLOSE, None).typed("git add ").typed("git add n");
+    let asks = at.asks();
+    assert!(!asks.is_empty() && asks.iter().all(|ask| *ask == AskShell::Never));
+    // A key's asks it from the start.
+    at.run(CLOSE, None).key();
+    assert_eq!(at.asks(), [AskShell::Now]);
+}
+
+#[test]
+fn tab_ends_an_option_with_a_space_and_goes_on_into_one_of_a_value() {
+    let mut at = at("never");
+    at.shell_tells(&[
+        told_of("--amend", "amend", Some("amend the last commit")),
+        told_of("--author", "author=", Some("override the author")),
+    ])
+    .typed("git commit --")
+    .key()
+    .tab();
+    assert_eq!(at.inserted(), after("git commit --", "amend "));
+    assert_eq!(at.shown(), None);
+    at.typed("git commit --").key().arrow(1).tab();
+    assert_eq!(at.inserted(), after("git commit --", "author="));
+    at.asks();
+    // Its values are another word's, of which the shell is asked anew.
+    at.shell_tells(&[told_of("Ada", "Ada", None)])
+        .typed("git commit --author=");
+    assert_eq!(at.asks(), [AskShell::Now]);
+    assert_eq!(at.shown(), items(["  Ada"]));
+    // One that typing alone opened goes on without it.
+    let mut at = self::at("always");
+    at.finds(&[folder("src", "rc/")]).typed("ls ").typed("ls s");
+    at.asks();
+    at.tab().typed("ls src/");
+    assert_eq!(at.asks(), [AskShell::Never]);
+}
+
+#[test]
+fn the_shell_s_names_take_the_place_of_those_that_showed_while_it_looked() {
+    let mut at = at("never");
+    let own = [file("ab", "b"), file("ac", "c")];
+    let told = [
+        told_of("ab", "b", None),
+        told_of("ad", "d", Some("another")),
+        file("ac", "c"),
+    ];
+    at.typed("x a").run(SHOW, None);
+    at.comes("x a", &own, true);
+    assert_eq!(at.shown(), items(["> ab", "  ac"]));
+    // The item that the user chose meanwhile stays chosen.
+    at.arrow(1).comes("x a", &told, false);
+    assert_eq!(at.shown(), items(["  ab", "  ad another", "> ac"]));
+    assert!(at.plugin.look.is_none());
+    // Typed on before the shell told: what comes is of the new line alone.
+    at.run(CLOSE, None).run(SHOW, None);
+    at.comes("x a", &own, true).told("x ab", "");
+    at.comes("x ab", &[told_of("abc", "c", None)], false);
+    assert_eq!(at.shown(), items(["> abc"]));
+    // Typed on and back, the shell is waited for still.
+    at.typed("x a").run(CLOSE, None).run(SHOW, None);
+    at.comes("x a", &own, true).told("x ab", "").told("x a", "");
+    assert!(at.plugin.look.is_some());
+    at.comes("x a", &told[..1], false);
+    assert_eq!(at.shown(), items(["> ab"]));
+    // Found nothing yet, then nothing at all, which is told then alone.
+    at.run(CLOSE, None).run(SHOW, None);
+    at.comes("x a", &[], true);
+    let nothing = |at: &At| at.host.panels().contains_key(&PanelId::from(NOTHING));
+    assert!(at.shown().is_none() && !nothing(&at));
+    at.comes("x a", &[], false);
+    assert!(at.shown().is_none() && nothing(&at));
+    // An inserted item leaves the shell's answer.
+    at.typed("x a").run(CLOSE, None).run(SHOW, None);
+    at.comes("x a", &own, true).enter();
+    assert!(at.plugin.look.is_none() && at.shown().is_none());
+}
+
+#[test]
+fn descriptions_come_after_the_names_in_a_column_of_their_own() {
+    use lokyr_plugin_sdk::view::{Kind, Length};
+    let view = ViewId::Panel(PanelId::from(POPUP));
+    let mut at = at("never");
+    // The names' column's width, the popup's, and each item's texts.
+    let look = |at: &mut At| {
+        let tree = at.host.render(&mut at.plugin, &view).unwrap();
+        let Kind::List(list) = &tree.children[0].kind else {
+            panic!("{}", snapshot(&tree));
+        };
+        let row = &list.row;
+        let texts: Vec<Vec<String>> = list.items.iter().map(|item| item.texts.clone()).collect();
+        (row.children[1].layout.min_width, tree.layout.width, texts)
+    };
+    at.shell_tells(&[
+        told_of("commit", "commit", Some("record changes")),
+        told_of("-C", "-C", None),
+    ])
+    .ran(&["git log --oneline"])
+    .typed("git ")
+    .key();
+    let (names, width, texts) = look(&mut at);
+    assert_eq!(
+        (names, width),
+        (Length::Points(48.0), Length::Points(220.0))
+    );
+    let of = |texts: &[&str]| {
+        texts
+            .iter()
+            .map(|&text| text.to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        texts,
+        [
+            of(&["symbol-constant", "commit", "record changes"]),
+            of(&["settings", "-C", ""]),
+            of(&["History"]),
+            of(&["history", "git log --oneline", ""]),
+        ]
+    );
+    // Wide ones, up to the most of the popup.
+    at.run(CLOSE, None)
+        .shell_tells(&[told_of(
+            &"n".repeat(60),
+            "n",
+            Some("what it does, at length, and then some, past what a popup shows of it"),
+        )])
+        .key();
+    let (names, width, _) = look(&mut at);
+    assert_eq!(
+        (names, width),
+        (Length::Points(280.0), Length::Points(640.0))
+    );
 }
 
 #[test]

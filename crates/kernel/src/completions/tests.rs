@@ -615,19 +615,19 @@ fn an_ask_is_answered_off_the_thread_that_asks_and_one_taken_back_is_not() {
         woken.recv_timeout(Duration::from_secs(20)).unwrap();
         asked.take().unwrap()
     };
-    let asked = completions.ask(Some(place(&root, "cat no")), 10);
+    let asked = completions.ask(Some(place(&root, "cat no")), 10, None);
     let found = answer(&asked);
     assert_eq!((found.line.as_str(), found.command), ("cat no", false));
     assert_eq!(found.completions[0].insert, "tes.txt");
     // One taken back before the thread comes to it wakes nobody: the next
     // answer is the next ask's.
-    drop(completions.ask(Some(place(&root, "cat no")), 10));
-    let asked = completions.ask(Some(place(&root, "cat note")), 10);
+    drop(completions.ask(Some(place(&root, "cat no")), 10, None));
+    let asked = completions.ask(Some(place(&root, "cat note")), 10, None);
     held.wait();
     assert_eq!(answer(&asked).line, "cat note");
     held.wait();
     // Of no place, nothing.
-    let none = answer(&completions.ask(None, 10));
+    let none = answer(&completions.ask(None, 10, None));
     assert!(none.completions.is_empty() && none.complete);
     held.wait();
     fs::remove_dir_all(root).unwrap();

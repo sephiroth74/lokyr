@@ -55,8 +55,9 @@ impl<T> Answer<T> {
         self.cancelled.load(Ordering::Relaxed)
     }
 
-    /// Answers with `answer`; whether the ask waits for it still.
-    pub fn give(self, answer: T) -> bool {
+    /// Answers with `answer`, or with what comes in the place of the one
+    /// before; whether the ask waits for it still.
+    pub fn give(&self, answer: T) -> bool {
         self.sender.send(answer).is_ok()
     }
 }

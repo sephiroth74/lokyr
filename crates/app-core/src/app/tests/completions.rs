@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use lokyr_kernel::commands::{Category, Command};
-use lokyr_kernel::plugins::host::{BroadcastTo, Completion, CompletionKind};
+use lokyr_kernel::plugins::host::{AskShell, BroadcastTo, Completion, CompletionKind};
 use lokyr_kernel::plugins::ui::{PanelId, ViewId};
 use lokyr_kernel::plugins::view::Key as NodeKey;
 use lokyr_kernel::plugins::view::Kind as Node;
@@ -36,7 +36,7 @@ impl Plugin for Completes {
 
     fn on_command(&mut self, cx: &mut Cx<'_>, _: &str, _: Args) -> Result<(), Error> {
         let pane = cx.focused_pane().unwrap();
-        cx.completions(pane, 10).map(drop)
+        cx.completions(pane, 10, AskShell::Never).map(drop)
     }
 
     fn on_event(&mut self, _: &mut Cx<'_>, events: &[plugins::Event]) -> Result<(), Error> {
@@ -92,6 +92,8 @@ fn what_completes_a_word_is_found_in_the_folder_of_the_pane_s_shell() {
         name: name.to_owned(),
         erase: 0,
         insert: insert.to_owned(),
+        goes_on: kind == CompletionKind::Folder,
+        description: None,
     };
     assert_eq!(
         *completions,
@@ -152,7 +154,8 @@ fn items(app: &App, window: WindowId) -> Option<Vec<String>> {
     Some(
         list.items
             .iter()
-            .map(|item| item.texts.last().unwrap())
+            // Past its icon, its description after it.
+            .map(|item| &item.texts[usize::from(!item.heading)])
             .enumerate()
             .map(marked)
             .collect(),
@@ -304,6 +307,84 @@ fn a_popup_of_typing_selects_nothing_and_leaves_return_to_the_shell() {
     tap(&mut fake, &mut app, window, RETURN);
     until_typed(&mut fake, &mut app, window, "cat films/old");
     assert_eq!(read(&mut fake, &mut app, window), "ilms/old");
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+/// The zsh that the machine has, if it has one.
+fn zsh() -> Option<PathBuf> {
+    ["/bin/zsh", "/usr/bin/zsh", "/opt/homebrew/bin/zsh"]
+        .iter()
+        .map(PathBuf::from)
+        .find(|path| path.is_file())
+}
+
+#[test]
+fn the_key_shows_what_zsh_itself_completes_the_word_with() {
+    let Some(zsh) = zsh() else {
+        return;
+    };
+    let base = shelf("completions-zsh");
+    // A command of the shell's own, of a completion of its own.
+    std::fs::write(
+        base.join(".zshrc"),
+        "PS1='> '\nbindkey -e\nautoload -Uz compinit && compinit -i -d \"$HOME/dump\"\n\
+         greet() { : }\n\
+         _greet() { _arguments '--loud[raise the voice]' '--name=[whom to greet]:name:(Ada)' }\n\
+         compdef _greet greet\n",
+    )
+    .unwrap();
+    let mut app = completes("", shell("read line")).with_state(Some(base.join("state")));
+    app.environment.shell_integration =
+        Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../pty/shell-integration"));
+    let socket = app.environment.shell_completions.clone().unwrap();
+    let mut fake = Fake::default();
+    fake.start(&mut app);
+    // The shell of a second window, of the test's files alone.
+    let first = fake.windows().next().unwrap();
+    let of_home = ["HOME", "ZDOTDIR"].map(|name| {
+        let home = base.to_str().unwrap().to_owned();
+        (name.to_owned(), home)
+    });
+    app.open_window_running_with(
+        &mut fake,
+        &Program::command(zsh, [""; 0]),
+        None,
+        Some(base.clone()),
+        of_home.into(),
+    );
+    let window = fake.windows().find(|&window| window != first).unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    until_typed(&mut fake, &mut app, window, "");
+    // The key's names of a line that a look at the disk finds nothing for:
+    // asked again on a machine so busy that the shell's time was too short.
+    app.pane(window).text("greet --");
+    until_typed(&mut fake, &mut app, window, "greet --");
+    let options = ["> --loud", "--name"];
+    let start = Instant::now();
+    while items(&app, window).is_none() {
+        assert!(start.elapsed() < Duration::from_secs(60), "the options");
+        let there = |app: &App, id| panel(app, window, id).is_some_and(|it| it.frame.is_some());
+        run_until(&mut fake, &mut app, |_, app| !there(app, "nothing"));
+        tap(&mut fake, &mut app, window, CTRL_SPACE);
+        run_until(&mut fake, &mut app, |_, app| {
+            there(app, "popup") || there(app, "nothing")
+        });
+    }
+    until_items(&mut fake, &mut app, window, Some(&options));
+    // The word typed on narrows them, and Tab goes on from an option of a
+    // value to its values.
+    app.pane(window).text("n");
+    until_items(&mut fake, &mut app, window, Some(&["> --name"]));
+    tap(&mut fake, &mut app, window, TAB);
+    until_items(&mut fake, &mut app, window, Some(&["Ada"]));
+    tap(&mut fake, &mut app, window, TAB);
+    until_typed(&mut fake, &mut app, window, "greet --name=Ada ");
+    // The socket goes as the app quits, with its folder.
+    assert!(socket.exists());
+    app.leave(&mut fake);
+    assert!(!socket.exists() && !socket.parent().unwrap().exists());
     drop(app);
     std::fs::remove_dir_all(base).unwrap();
 }

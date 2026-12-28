@@ -21,9 +21,19 @@ const MOST_ROWS: usize = 8;
 /// The popup's least width and its most, in points: a longer text is cut.
 const WIDTHS: (f32, f32) = (220.0, 480.0);
 
+/// Its most where descriptions come after the names, and the most of the
+/// names' column then.
+const MOST_DESCRIBED: f32 = 640.0;
+const MOST_NAMES: f32 = 280.0;
+
 /// The points of a character of an item's text, about, and those of a row
 /// besides its text: its icon, its gap and its room at both sides.
 const CHARACTER: f32 = 8.0;
+
+/// The points of a character of a description, about, and those between it
+/// and the names.
+const DESCRIBING: f32 = 7.0;
+const GAP: f32 = 16.0;
 const AROUND: f32 = 56.0;
 
 /// What an item is.
@@ -47,6 +57,10 @@ pub(crate) struct Item {
     pub(crate) erase: usize,
     /// What it types.
     pub(crate) insert: String,
+    /// Whether its word goes on after it, as a [`Completion`].
+    pub(crate) goes_on: bool,
+    /// What the shell tells of it.
+    pub(crate) description: Option<String>,
 }
 
 impl Item {
@@ -54,13 +68,15 @@ impl Item {
     fn of(completion: &Completion) -> Self {
         let slash = match completion.kind {
             CompletionKind::Folder => "/",
-            CompletionKind::Command | CompletionKind::File => "",
+            _ => "",
         };
         Self {
             what: What::Name(completion.kind),
             text: format!("{}{slash}", completion.name),
             erase: completion.erase,
             insert: completion.insert.clone(),
+            goes_on: completion.goes_on,
+            description: completion.description.clone(),
         }
     }
 
@@ -70,6 +86,8 @@ impl Item {
             What::Name(CompletionKind::Command) => "terminal",
             What::Name(CompletionKind::Folder) => "folder",
             What::Name(CompletionKind::File) => "file",
+            What::Name(CompletionKind::Option) => "settings",
+            What::Name(CompletionKind::Argument) => "symbol-constant",
             What::Past => "history",
             What::Heading => "",
         }
@@ -95,6 +113,8 @@ pub(crate) fn items(names: &Names, past: &[PastCommand], history: &str) -> Vec<I
                 text: command.line.clone(),
                 erase: 0,
                 insert: insert.to_owned(),
+                goes_on: false,
+                description: None,
             })
         })
         .collect();
@@ -104,6 +124,8 @@ pub(crate) fn items(names: &Names, past: &[PastCommand], history: &str) -> Vec<I
             text: history.to_owned(),
             erase: 0,
             insert: String::new(),
+            goes_on: false,
+            description: None,
         });
     }
     items.extend(past);
@@ -131,26 +153,55 @@ pub(crate) struct Popup {
     pub(crate) moved: bool,
     /// The cell that it shows under.
     pub(crate) cell: (u16, i64),
-    /// Its width, in points.
+    /// Whether the pane's shell was asked for its names too.
+    pub(crate) shell: bool,
+    /// Whether the shell has still to tell its own, in their place.
+    pub(crate) pending: bool,
+    /// Its width, in points, and that of its names' column, of one that has
+    /// descriptions after it.
     width: f32,
+    names: Option<f32>,
 }
 
 impl Popup {
-    /// The popup of `items`, of `names` and the history, at `pane`'s
+    /// The popup of `items`, of what was `found` and the history, at `pane`'s
     /// prompt, opened by the user's key or not, whose cell is still to tell.
-    pub(crate) fn new(pane: PaneId, by_key: bool, names: &Names, items: Vec<Item>) -> Self {
-        let longest = items.iter().map(|item| columns(&item.text)).max();
-        let width = longest.unwrap_or_default() as f32 * CHARACTER + AROUND;
+    pub(crate) fn new(pane: PaneId, by_key: bool, found: &Names, items: Vec<Item>) -> Self {
+        let longest = |text: fn(&Item) -> &str| {
+            let columns = items.iter().map(|item| columns(text(item))).max();
+            columns.unwrap_or_default() as f32
+        };
+        let texts = longest(|item| &item.text) * CHARACTER;
+        let descriptions = longest(|item| item.description.as_deref().unwrap_or_default());
+        let (width, names) = if descriptions > 0.0 {
+            // As wide as the names, the headings and the commands run before
+            // going over both columns.
+            let of_names = |item: &&Item| matches!(item.what, What::Name(_));
+            let longest = items
+                .iter()
+                .filter(of_names)
+                .map(|item| columns(&item.text));
+            let names = longest.max().unwrap_or_default() as f32 * CHARACTER;
+            let names = names.min(MOST_NAMES);
+            let described = names + GAP + descriptions * DESCRIBING;
+            let width = described.max(texts) + AROUND;
+            (width.clamp(WIDTHS.0, MOST_DESCRIBED), Some(names))
+        } else {
+            ((texts + AROUND).clamp(WIDTHS.0, WIDTHS.1), None)
+        };
         let mut popup = Self {
             pane,
             by_key,
-            line: names.line.clone(),
-            start: names.start,
+            line: found.line.clone(),
+            start: found.start,
             items,
             selected: None,
             moved: false,
             cell: (0, 0),
-            width: width.clamp(WIDTHS.0, WIDTHS.1),
+            shell: false,
+            pending: false,
+            width,
+            names,
         };
         popup.selected = popup.first().filter(|_| by_key);
         popup
@@ -233,19 +284,28 @@ impl Popup {
     }
 
     /// Its view: a menu's list, each item of an icon of what it is and its
-    /// text, in the terminal's font.
+    /// text, in the terminal's font, then, where the shell tells what its
+    /// names do, that, in a column of its own.
     pub(crate) fn view(&self, texts: &Texts) -> Node {
-        let row = Node::container(vec![
-            Node::icon("").style(Style {
-                color: Some(Token::from("text.secondary")),
-                ..Style::default()
-            }),
+        let secondary = Style {
+            color: Some(Token::from("text.secondary")),
+            ..Style::default()
+        };
+        let mut parts = vec![
+            Node::icon("").style(secondary.clone()),
             Node::text("").style(Style {
                 font_family: Some(FontFamily::Terminal),
                 ..Style::default()
             }),
-        ])
-        .layout(Layout {
+        ];
+        if let Some(names) = self.names {
+            // A command run before, of no description, goes on past it.
+            parts[1].layout.min_width = Length::Points(names);
+            let mut description = Node::text("").style(secondary);
+            description.layout.padding.left = GAP - 8.0;
+            parts.push(description);
+        }
+        let row = Node::container(parts).layout(Layout {
             gap: 8.0,
             align: Align::Center,
             padding: Edges {
@@ -261,12 +321,15 @@ impl Popup {
             .iter()
             .map(|item| {
                 let heading = item.what == What::Heading;
+                let mut texts = vec![item.text.clone()];
+                if !heading {
+                    texts.insert(0, item.icon().to_owned());
+                    if self.names.is_some() {
+                        texts.push(item.description.clone().unwrap_or_default());
+                    }
+                }
                 ListItem {
-                    texts: if heading {
-                        vec![item.text.clone()]
-                    } else {
-                        vec![item.icon().to_owned(), item.text.clone()]
-                    },
+                    texts,
                     heading,
                     ..ListItem::default()
                 }
