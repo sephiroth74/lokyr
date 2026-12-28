@@ -664,6 +664,22 @@ fn a_word_typed_on_asks_the_shell_again_only_for_what_it_did_not_tell() {
 }
 
 #[test]
+fn a_key_leaves_nothing_of_what_the_shell_told_before() {
+    let mut at = Serving::new();
+    drop(at.key("ls "));
+    at.tells("t", "ls ", "", &[word("apple")]);
+    // The same line, in another folder perhaps, and a letter typed before
+    // the shell tells: what it tells now, narrowed.
+    let again = at.key("ls ");
+    let on = at.goes_on("ls a");
+    drop(again);
+    assert_eq!(came(&on), None);
+    assert_eq!(at.asked(), ["t", "t"]);
+    at.tells("t", "ls ", "", &[word("avocado"), word("banana")]);
+    assert_eq!(came(&on), Some((of([("avocado", "vocado")]), false)));
+}
+
+#[test]
 fn an_answer_of_another_line_has_the_shell_asked_once_more() {
     let mut at = Serving::new();
     // The shell took the key before the last ones, which it now holds.
