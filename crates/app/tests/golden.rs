@@ -2529,6 +2529,46 @@ fn the_find_bar_draws_as_its_golden_images() {
 }
 
 #[test]
+fn the_completions_popup_draws_as_its_golden_images() {
+    use lokyr_plugin_sdk::host::{Completion, CompletionKind, PastCommand};
+    let of = |kind, name: &str| Completion {
+        kind,
+        name: name.to_owned(),
+        erase: 0,
+        insert: name[1..].to_owned(),
+    };
+    let completions = [
+        of(CompletionKind::Folder, "make"),
+        of(CompletionKind::Command, "makewhatis"),
+        of(CompletionKind::File, "my file.txt"),
+    ];
+    let past = [PastCommand {
+        line: "make test --all".to_owned(),
+        here: true,
+        time: None,
+    }];
+    // Its first item selected, as its key opens it, and none, as typing
+    // does.
+    let popup = |selected| {
+        let texts = ("Completions", "History");
+        let popup = lokyr_completions::popup_view("m", &completions, &past, selected, texts);
+        Node::container(vec![popup]).layout(Box {
+            padding: Edges::all(16.0),
+            ..Box::default()
+        })
+    };
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            for (name, selected) in [("completions", Some(0)), ("completions-typed", None)] {
+                check_tree(name, &popup(selected), (dark, scale), |_| {
+                    (None, None, None, None)
+                });
+            }
+        }
+    }
+}
+
+#[test]
 fn a_selection_draws_as_its_golden_image() {
     for scale in [1, 2] {
         check(&selection(), scale);

@@ -493,6 +493,7 @@ type Node = {
     row: Node?, -- for list nodes: the template of a row, of containers, texts, icons, spacers and separators
     row_height: number?, -- for list nodes, of rows of one height, a point at least; without it, each row takes its own, a point at least
     menu: boolean?, -- for list nodes, a menu's look: the row under the pointer hovered, the selection a rounded band inset from its edges, of the accent's whether the list has the keyboard or not, the first item selected as it shows, as a palette's, and a row activated of a click, the selected one's too, as a menu's item, where another list's takes a double click
+    unselected: boolean?, -- for list nodes, whether no item is selected as it shows, a menu's first one neither, until the plugin selects one of a render without it, as a popup that waits for the first arrow · not released yet
     tabs: { { label: string, icon: string?, disabled: boolean? } }?, -- for tabs nodes, in their order: a control of them over the box of its page, its child
     chosen: number?, -- for tabs nodes, the tab chosen, whose page is its child; a click or the arrows choose another, as "select" tells
     distribution: ("fit" | "fill" | "fill-equally" | "fill-proportionally")?, -- for tabs nodes, as macOS's segmented controls: each tab of its content's width, the control in the middle, by default; or the control of the view's width, each tab of its content's and an equal share of the room left, of equal widths, or of its content's share
@@ -709,9 +710,11 @@ type Event =
     | { kind: "past-commands", id: number, pane: PaneId, commands: { PastCommand } }
     -- What completes the word before the cursor, as the plugin asked for with `completions`, to it alone, whether it
     -- subscribed or not: the line's text before the cursor as the host looked, `line`, of which they are no more once
-    -- it is another; whether the word stands for a command's name, `command`; and whether they are all there are,
+    -- it is another; whether the word stands for a command's name, `command`; how many of the line's characters come
+    -- before the name that they complete, `start`; the cell where that name starts, its column and its row's number,
+    -- under which a popup of them goes, `cell`, none where Lokyr completes nothing; and whether they are all there are,
     -- `complete`, not past the ask's limit nor of a folder too large to be looked through · not released yet.
-    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, completions: { Completion }, complete: boolean }
+    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, start: number, cell: { number }?, completions: { Completion }, complete: boolean }
     -- A command that the shell marked started, as its output's mark came, and ended, as its end's came, of the status
     -- that the shell told; or of none, as its pane let go of it before its end, as a reset or a screen cleared under it
     -- does. A shell that marks no end tells none. To a plugin of `history-read`, which a subscription needs.
@@ -890,7 +893,9 @@ type MenuBarItem = {
 -- `namespace.focused` while one has the keyboard, and its selection of a block `namespace.selected` while the pane
 -- that has the keyboard shows it · Since 1.4; each panel alone gives `namespace.panel.open` and
 -- `namespace.panel.focused` too, of its id, as "search.find-all.focused" · Since 1.6; and `suggestion` holds while a
--- line suggested at the prompt shows in the pane that has the keyboard · not released yet. A key taken from every
+-- line suggested at the prompt shows in the pane that has the keyboard · not released yet; `namespace.panel.selected`
+-- while a list of the panel has an item selected, `pane.prompt` while the shell of that pane edits a line at its
+-- prompt, and `pane.fish` while that shell is fish · not released yet. A key taken from every
 -- app, with `global-hotkey`, starts with "global:", as "global:ctrl+`", without `when`: one key, by its place on the US
 -- layout, with Command, Control or Alt, or a function key; the config's global keys come first.
 type Binding = { keys: string, command: string, args: Args?, when: string? }
@@ -1384,6 +1389,12 @@ type Cx = {
     -- `past_commands`. A new ask of the same pane takes the place of the plugin's last one, which has no answer then
     -- · not released yet.
     completions: (pane: PaneId, limit: number) -> (number?, Error?),
+    -- Requires `pty-write`: types at the pane's prompt what completes the line before the cursor, `line`, as the user
+    -- types it, into every pane that takes their keys, as a broadcast has them: `erase` characters erased, then
+    -- `insert`, as a completion of that line has them. Where the user typed on meanwhile toward the completed line, only
+    -- what it still lacks; refused, `unavailable`, where the line is another by then or the shell edits none. It runs
+    -- nothing: `insert` holds no control character · not released yet.
+    complete_line: (pane: PaneId, line: string, erase: number, insert: string) -> (boolean, Error?),
     -- Suggests a whole command line for the one being typed at the pane's prompt, or none, in place of the plugin's last
     -- one there: the host draws what the typed text lacks of it after the cursor, faint, over blank cells, never in the
     -- terminal's text, in the frames whose line still starts it; the user takes it with → or, a word at a time, with
@@ -1748,6 +1759,7 @@ installed ──▶ resolved ──▶ consent ──▶ loaded ──▶ active
 | `command-header` | The command whose output the view shows, at the pane's top, a pill of its line on a hairline across the pane, in an overlay of the pane's top, over OSC 133's marks, as iTerm2's | F3 |
 | `copy-mode` | The keyboard's selection over the screen and the scrollback, as tmux's and vim's | F3 |
 | `suggestions` | The line suggested at the prompt, of the commands run before that start as the typed text does, those of the pane's folder first, `past_commands`' best, given with `suggest_line` | F5b |
+| `completions` | The popup of what completes the word at the prompt's cursor, `completions`' names, then `past_commands`' lines, in an overlay under the word's cell; the keyboard stays the pane's, its keys bound to the panel's contexts, and an item goes in with `complete_line` | F5b |
 | `tmux-cc`, `profiles` | iTerm2 power features; the broadcast, since 1.5, and the triggers, of 1.7, are Lokyr's own, of no plugin | F5b |
 | `images` | Inline images | F5c |
 

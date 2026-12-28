@@ -304,6 +304,8 @@ pub struct Pane {
     /// showed it, and as `line-changed` told it.
     line_seen: Option<terminal::TypedLine>,
     line_told: Option<TypedLine>,
+    /// Whether the shell that shows that line suggests lines of its own.
+    line_suggested: bool,
     /// Whether its terminal pins the prompt rows of the block at the view's
     /// top, as the app asked last.
     sticky_prompts: bool,
@@ -630,6 +632,7 @@ impl Pane {
             tells_entered: false,
             line_seen: None,
             line_told: None,
+            line_suggested: false,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
@@ -1054,14 +1057,21 @@ impl Pane {
     /// line and the folder as [`Pane::history_place`] takes them, and the
     /// folder that the system tells, of its shell or of its program.
     pub fn completion_place(&self) -> Option<crate::completions::Place> {
-        let (line, told, note) = {
+        let (line, told, note, cursor) = {
             let terminal = self.session.as_ref()?.lock();
             (
                 terminal.typed_line(),
                 terminal.working_directory().cloned(),
                 terminal.shell_note(),
+                crate::completions::Cursor {
+                    cell: terminal.cursor_cell(),
+                    columns: self.grid.columns,
+                    widths: terminal.widths(),
+                },
             )
         };
+        // The cursor of a prompt that its shell draws again is anywhere.
+        let cursor = line.is_some().then_some(cursor);
         let line = match line {
             Some(line) => self.of_line(line)?,
             None => self.line_told.clone()?,
@@ -1087,6 +1097,7 @@ impl Pane {
                 .and_then(|note| note.path.clone())
                 .or_else(|| std::env::var("PATH").ok()),
             shell,
+            cursor,
         })
     }
 
@@ -1692,6 +1703,7 @@ impl Pane {
             return None;
         }
         self.line_told.clone_from(&line);
+        self.line_suggested = line.is_some() && self.shell_suggests();
         Some(line)
     }
 
@@ -1699,6 +1711,13 @@ impl Pane {
     /// which the last frame shows.
     pub fn shown_line(&self) -> Option<&TypedLine> {
         self.line_told.as_ref()
+    }
+
+    /// Whether the shell of that line suggests lines of its own, as
+    /// [`Pane::shell_suggests`] had it as the line came: of no lock of the
+    /// terminal's, for each frame.
+    pub fn shown_line_suggested(&self) -> bool {
+        self.line_told.is_some() && self.line_suggested
     }
 
     /// Whether the shell at the pane's prompt suggests lines of its own as

@@ -891,7 +891,8 @@ impl<B: Backend> App<B> {
         let tells_viewports = self.plugins.subscribes(plugins::VIEWPORT_CHANGED);
         let mut viewports = Vec::new();
         // The lines typed at their prompts that changed, likewise.
-        let tells_lines = self.plugins.subscribes(plugins::LINE_CHANGED);
+        let tells_lines =
+            self.plugins.subscribes(plugins::LINE_CHANGED) || self.keymap.mentions(super::PROMPT);
         let mut lines = Vec::new();
         // The half of a pane that a tab's drag lights up.
         let lit = self.lit_half(window);
@@ -1369,6 +1370,7 @@ impl<B: Backend> App<B> {
             Some(_) => self.workspace.pane(active).map(|pane| {
                 let mut context = menu_context(pane.snapshot(), pane.read_only());
                 super::input::hold_selected_blocks(&self.plugins, pane, &mut context);
+                super::hold_prompt(pane, &mut context);
                 if state.suggestion.is_some() {
                     context.hold(suggestions::CONTEXT);
                 }

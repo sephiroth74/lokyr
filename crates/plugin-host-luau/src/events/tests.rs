@@ -240,6 +240,8 @@ fn every() -> Vec<Event> {
             pane,
             line: "cat my".to_owned(),
             command: false,
+            start: 4,
+            cell: Some((8, 12)),
             completions: vec![
                 Completion {
                     kind: CompletionKind::Folder,

@@ -119,6 +119,7 @@ section-plugin-blocks = Blocchi
 section-plugin-quick-tips = Suggerimenti rapidi
 section-plugin-links = Etichette e selezione intelligente
 section-plugin-suggestions = Suggerimenti dei comandi
+section-plugin-completions = Completamenti
 
 # La sezione di un plugin sostituito, del plugin che lo sostituisce.
 settings-replaced = { $plugin } sostituisce questo plugin mentre è attivo: queste impostazioni valgono mentre è spento.

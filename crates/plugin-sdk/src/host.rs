@@ -1221,6 +1221,95 @@ pub struct Completion {
     pub insert: String,
 }
 
+/// What completes a line typed at a prompt, as
+/// [`Request::CompleteLine`](crate::message::Request::CompleteLine) asks
+/// for it: the text before the cursor that it was found for, and, as a
+/// [`Completion`] has them, the characters erased of it and the text typed
+/// after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineCompletion<'a> {
+    /// The text before the cursor.
+    pub line: &'a str,
+    /// How many of its last characters go.
+    pub erase: usize,
+    /// What is typed after.
+    pub insert: &'a str,
+}
+
+impl LineCompletion<'_> {
+    /// Whether the host takes it; why not otherwise, as both hosts tell it:
+    /// what is typed for the user holds nothing that runs the line or that
+    /// the pane does not show.
+    pub fn check(&self) -> Result<(), String> {
+        if self.insert.len() > MOST_SUGGESTION || self.line.len() > MOST_SUGGESTION {
+            return Err(format!(
+                "a completed line, and what completes it, are of {MOST_SUGGESTION} bytes at most"
+            ));
+        }
+        if self.erase > self.line.chars().count() {
+            return Err(format!(
+                "a line of {} characters loses no {}",
+                self.line.chars().count(),
+                self.erase
+            ));
+        }
+        if self
+            .insert
+            .chars()
+            .any(|c| c.is_control() || crate::text::is_hidden(c))
+        {
+            return Err(
+                "what completes a line holds no control character, nor one that hides".to_owned(),
+            );
+        }
+        Ok(())
+    }
+
+    /// What is typed where the text before the cursor is `typed` now: the
+    /// characters to erase, and the text after; of a line that the user
+    /// typed on, or erased of, toward the completed one, what it lacks of
+    /// it. None of any other, nor of one that lacks nothing.
+    pub fn left(&self, typed: &str) -> Option<(usize, String)> {
+        let kept = match self.erase {
+            0 => self.line,
+            erase => {
+                let (at, _) = self.line.char_indices().rev().nth(erase - 1)?;
+                &self.line[..at]
+            }
+        };
+        if typed == self.line {
+            let types = self.erase > 0 || !self.insert.is_empty();
+            return types.then(|| (self.erase, self.insert.to_owned()));
+        }
+        let rest = typed.strip_prefix(kept)?;
+        let lacks = self.insert.strip_prefix(rest)?;
+        (!lacks.is_empty()).then(|| (0, lacks.to_owned()))
+    }
+}
+
+/// Whether `pane`, whose prompt holds `typed`, as a read of the typed line
+/// tells it, takes `completion`; why not otherwise, as both hosts tell it.
+pub fn check_completion(
+    pane: PaneId,
+    typed: Option<&TypedLine>,
+    completion: &LineCompletion<'_>,
+) -> Result<(), String> {
+    let Some(typed) = typed else {
+        return Err(format!(
+            "the shell of the pane {} is not at its prompt",
+            pane.0
+        ));
+    };
+    // What was typed may not show yet, as over a slow connection.
+    if completion.left(&typed.before).is_none() && !completion.line.starts_with(&typed.before) {
+        return Err(format!(
+            "the command line of the pane {} is another now",
+            pane.0
+        ));
+    }
+    Ok(())
+}
+
 /// What a completion is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -3904,6 +3993,95 @@ mod tests {
                 left: TEMPORARY_BUDGET as f64,
                 ..files.clone()
             }
+        );
+    }
+
+    #[test]
+    fn a_completion_types_what_the_line_lacks_of_it() {
+        let left = |line, erase, insert, typed: &str| {
+            LineCompletion {
+                line,
+                erase,
+                insert,
+            }
+            .left(typed)
+        };
+        let some = |erase, insert: &str| Some((erase, insert.to_owned()));
+        // The line as it was looked at.
+        assert_eq!(left("ls ab", 0, "c/", "ls ab"), some(0, "c/"));
+        assert_eq!(left("ls ab", 2, "ABC/", "ls ab"), some(2, "ABC/"));
+        assert_eq!(left("ls ab", 1, "", "ls ab"), some(1, ""));
+        // Typed on toward the completed one, or erased of it.
+        assert_eq!(left("ls ab", 0, "c/", "ls abc"), some(0, "/"));
+        assert_eq!(left("ls ab", 2, "ABC/", "ls "), some(0, "ABC/"));
+        assert_eq!(left("ls ab", 2, "ABC/", "ls AB"), some(0, "C/"));
+        // The completed one lacks nothing.
+        assert_eq!(left("ls ab", 0, "c/", "ls abc/"), None);
+        assert_eq!(left("ls ab", 0, "", "ls ab"), None);
+        // Another, or one cut before what stays of it.
+        assert_eq!(left("ls ab", 0, "c/", "ls abx"), None);
+        assert_eq!(left("ls ab", 0, "c/", "ls abc/d"), None);
+        assert_eq!(left("ls ab", 0, "c/", "ls a"), None);
+        assert_eq!(left("ls ab", 2, "ABC/", "ls"), None);
+        assert_eq!(left("ls ab", 0, "c/", "make"), None);
+        // Characters, not bytes; and more of them than the line has.
+        assert_eq!(
+            left("ls \u{e9}\u{e8}", 1, "e", "ls \u{e9}\u{e8}"),
+            some(1, "e")
+        );
+        assert_eq!(left("ls \u{e9}\u{e8}", 1, "e!", "ls \u{e9}e"), some(0, "!"));
+        assert_eq!(left("ab", 3, "x", "ab x"), None);
+    }
+
+    #[test]
+    fn a_completion_that_would_run_or_hide_something_is_refused() {
+        let check = |line, erase, insert| {
+            LineCompletion {
+                line,
+                erase,
+                insert,
+            }
+            .check()
+            .is_ok()
+        };
+        assert!(check("ls ab", 0, "c/"));
+        assert!(check("ls ab", 5, "\u{e9} \u{6f22}"));
+        assert!(!check("ls ab", 6, "c"));
+        for insert in ["\n", "a\rb", "\u{1b}[A", "\u{7f}", "a\u{202e}b", "\t"] {
+            assert!(!check("ls", 0, insert), "{insert:?}");
+        }
+        let long = "a".repeat(MOST_SUGGESTION);
+        let longer = "a".repeat(MOST_SUGGESTION + 1);
+        assert!(check(&long, 0, &long));
+        assert!(!check("", 0, &longer));
+        assert!(!check(&longer, 0, ""));
+    }
+
+    #[test]
+    fn a_prompt_takes_the_completion_of_its_own_line_alone() {
+        let completion = LineCompletion {
+            line: "ls ab",
+            erase: 0,
+            insert: "c/",
+        };
+        let takes = |before: Option<&str>| {
+            let typed = before.map(|before| TypedLine {
+                before: before.to_owned(),
+                ..TypedLine::default()
+            });
+            check_completion(PaneId(4), typed.as_ref(), &completion)
+        };
+        assert_eq!(takes(Some("ls ab")), Ok(()));
+        assert_eq!(takes(Some("ls abc")), Ok(()));
+        // One whose last keys do not show yet.
+        assert_eq!(takes(Some("ls a")), Ok(()));
+        assert_eq!(
+            takes(Some("make")),
+            Err("the command line of the pane 4 is another now".to_owned())
+        );
+        assert_eq!(
+            takes(None),
+            Err("the shell of the pane 4 is not at its prompt".to_owned())
         );
     }
 }

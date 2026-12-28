@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "lokyr/completions",
+  "type": "object",
+  "description": "What completes the word that you type at the prompt, in a popup.",
+  "properties": {
+    "as-you-type": {
+      "description": "Whether the popup also opens by itself as you type.",
+      "enum": ["never", "always", "parameters"],
+      "default": "never",
+      "x-platforms": ["macos"],
+      "x-since": "next",
+      "x-guide": "Whether the popup of the completions also opens by itself as you type.\n\n| Values | Default |\n|---|---|\n| `\"never\"`, `\"always\"`, `\"parameters\"` | `\"never\"` |\n\n- With `\"never\"`, the popup opens when you press ⌃Space or ⌥Escape.\n- With `\"always\"`, it opens as you type the name of a command, of a file or of a folder.\n- With `\"parameters\"`, it opens as you type what follows a command, such as a file, and not as you type the command itself.\n- A popup that opens by itself selects nothing, so that Return still runs your command: ↓ moves into it, and Tab inserts its first item.",
+      "x-example": "\"never\"",
+      "x-example-comment": "\"never\" | \"always\" | \"parameters\": the popup by itself"
+    }
+  },
+  "x-guide": "<sub>Platforms: macOS</sub>\n\nThe completions of the built-in plugin `lokyr/completions` · not released yet: ⌃Space or ⌥Escape at the prompt opens a popup of what completes the word at the cursor, such as the files and folders of the path, the commands of your `PATH` and the commands that you ran before. ↑ and ↓ move through it, Return or Tab inserts the selected item, and Escape closes it. [Completions](completions.md) tells what it lists.\n\nTo turn the completions off, set `enabled = false` in this section."
+}

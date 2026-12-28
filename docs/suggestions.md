@@ -57,7 +57,7 @@ Click the key cap and choose **Turn Off Suggestions**, turn the plugin off on th
 enabled = false
 ```
 
-Lokyr then keeps no more commands, unless another plugin follows them. The ones that it kept stay for when you turn the suggestions on again: choose Clear Command History… in the command palette to remove them.
+The [completions](completions.md) list the commands that you ran too, so Lokyr goes on keeping them until you turn both off. The ones that it kept stay: choose Clear Command History… in the command palette to remove them.
 
 ## Use Lokyr's suggestions in place of zsh-autosuggestions
 
@@ -126,6 +126,7 @@ The suggestion takes as many rows as it needs below the cursor's, where they are
 
 ## See also
 
+- [Completions](completions.md)
 - [Shell integration](shell-integration.md)
 - [Your command history](shell-integration.md#your-command-history)
 - [`[plugins.suggestions]` in the configuration guide](CONFIGURATION.md#pluginssuggestions)

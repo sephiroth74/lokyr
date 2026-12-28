@@ -686,3 +686,40 @@ fn the_completions_of_a_folder_of_10k_files_and_of_the_path_are_found() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn the_name_starts_where_its_cells_do_before_the_cursor() {
+    let cursor = |column: u16, row: i64| Cursor {
+        cell: (column, row),
+        columns: 10,
+        widths: Widths::default(),
+    };
+    assert_eq!(cursor(5, 3).start_of(""), (5, 3));
+    assert_eq!(cursor(5, 3).start_of("abc"), (2, 3));
+    // Two cells of a character as wide as Chinese's, none of a mark.
+    assert_eq!(cursor(5, 3).start_of("\u{6f22}a"), (2, 3));
+    assert_eq!(cursor(5, 3).start_of("e\u{301}"), (4, 3));
+    // In a row above, of a line that goes on to the next.
+    assert_eq!(cursor(1, 3).start_of("abc"), (8, 2));
+    assert_eq!(cursor(0, 3).start_of(&"a".repeat(25)), (5, 0));
+    // Of the name alone, after its folders and its quote.
+    let folder = folder("starts");
+    fill(&folder, &["My Files/", "My Files/note"]);
+    for (line, start, name) in [
+        ("cat My", 4, "My Files"),
+        ("cat \"My Files/no", 14, "note"),
+        ("cat My\\ Files/", 14, "note"),
+    ] {
+        let place = Place {
+            cursor: Some(Cursor {
+                columns: 80,
+                ..cursor(2 + u16::try_from(line.len()).unwrap(), 7)
+            }),
+            ..place(&folder, line)
+        };
+        let found = look().at(place, &mut Programs::default());
+        assert_eq!(found.completions[0].name, name, "{line}");
+        let column = u16::try_from(2 + start).unwrap();
+        assert_eq!((found.start, found.cell), (start, Some((column, 7))));
+    }
+}

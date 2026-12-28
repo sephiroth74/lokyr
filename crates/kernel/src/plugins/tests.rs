@@ -2214,6 +2214,7 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
                     seen.push(code(cx.press_key(pane, "x")));
                     pressed.borrow_mut().push(code(cx.press_key(pane, "cmd+c")));
                     seen.push(code(cx.run_line(pane, "ls")));
+                    seen.push(code(cx.complete_line(pane, "l", 0, "s")));
                     seen.push(code(cx.send_mouse(
                         pane,
                         MouseInput {
@@ -2239,7 +2240,7 @@ fn a_read_only_pane_takes_no_plugin_s_input_until_it_takes_input_again() {
     plugins
         .run("typist.type", Args::new(), &mut app.context())
         .unwrap();
-    assert_eq!(*log.borrow(), [Some(Code::Failed); 10]);
+    assert_eq!(*log.borrow(), [Some(Code::Failed); 11]);
     assert_eq!(*marks.borrow(), [vec![host::PaneId::from(pane)]]);
     // Nothing of it went to the app but the key of a binding.
     assert_eq!(*presses.borrow(), [None]);
@@ -3736,10 +3737,17 @@ fn a_plugin_finds_what_completes_a_word_of_its_last_ask_of_a_pane() {
                 pane: of,
                 line,
                 command,
+                start,
+                cell,
                 completions,
                 complete,
             } => {
                 found += 1;
+                // Its name starts after its folder, whose cell a popup goes
+                // under: the prompt's two columns, and the line's four.
+                let row = cell.map(|(_, row)| row);
+                assert_eq!((*start, *cell), (4, row.map(|row| (6, row))));
+                assert!(row.is_some());
                 assert_eq!((*id, *of), (asked[2], pane.into()));
                 assert_eq!(
                     (line.as_str(), *command, *complete),
@@ -3752,6 +3760,96 @@ fn a_plugin_finds_what_completes_a_word_of_its_last_ask_of_a_pane() {
         }
     }
     assert_eq!((heard.len(), found), (2, 1));
+}
+
+#[test]
+fn a_plugin_completes_the_line_that_the_shell_edits_and_no_other() {
+    let mut app = App::default();
+    let window = window(
+        &mut app,
+        concat!(
+            "stty -icanon -echo; read line; ",
+            r"printf '\033]133;A\007$ \033]133;B\007ls /us'; read line",
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&log);
+    plugins
+        .add(
+            "typist",
+            scripted(
+                |cx| cx.register_command(command("typist.type")),
+                move |cx, _, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    let mut seen = seen.borrow_mut();
+                    for (line, erase, insert) in [
+                        ("ls /us", 0, "r/"),
+                        // What completes it already typed in part, or its
+                        // name typed anew.
+                        ("ls /u", 0, "sr/"),
+                        ("ls /us", 2, "USR/"),
+                        // Another line, one that lacks nothing, and what no
+                        // completion holds.
+                        ("ls /et", 0, "c/"),
+                        ("ls /u", 0, "s"),
+                        ("ls /us", 0, "r\n"),
+                        ("ls /us", 7, "r"),
+                    ] {
+                        let done = cx.complete_line(pane, line, erase, insert);
+                        seen.push(done.err().map(|error| error.code));
+                    }
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let mut run = |app: &mut App| {
+        log.borrow_mut().clear();
+        plugins
+            .run("typist.type", Args::new(), &mut app.context())
+            .unwrap();
+        (log.borrow().clone(), plugins.take_requests())
+    };
+    // Of a shell that shows no prompt, none.
+    let (codes, requests) = run(&mut app);
+    let (away, failed) = (Some(Code::Unavailable), Some(Code::Failed));
+    assert_eq!(codes, [away, away, away, away, away, failed, failed]);
+    assert_eq!(requests, []);
+    let start = Instant::now();
+    app.workspace.pane(pane).unwrap().text("\n");
+    let typed = |app: &App| {
+        let line = app.workspace.pane(pane).unwrap().typed_line();
+        line.is_some_and(|line| line.before == "ls /us")
+    };
+    while !typed(&app) {
+        assert!(start.elapsed() < Duration::from_secs(10), "no prompt");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (codes, requests) = run(&mut app);
+    assert_eq!(codes, [None, None, None, away, away, failed, failed]);
+    let lines: Vec<(PaneId, &str, usize, &str)> = requests
+        .iter()
+        .map(|request| match request {
+            Request::CompleteLine {
+                pane,
+                line,
+                erase,
+                insert,
+            } => (*pane, line.as_str(), *erase, insert.as_str()),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (pane, "ls /us", 0, "r/"),
+            (pane, "ls /u", 0, "sr/"),
+            (pane, "ls /us", 2, "USR/"),
+        ]
+    );
 }
 
 #[test]

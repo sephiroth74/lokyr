@@ -51,6 +51,7 @@ The plugins below come with the app. They are built into its binary, run on the 
 | [`blocks`](../blocks.md) | Off by default: each command and its output a block, its prompt rows pinned at the pane's top, which takes you to the block's start, and its parts copied, its details shown or its command run again from the context menu · Since 1.4 |
 | [`copy-mode`](copy-mode.md) | The copy mode: a cursor that vi's keys move through the scrollback, to select and copy without the mouse |
 | [`suggestions`](../suggestions.md) | The rest of a command that you ran before, in faint text after what you type at the prompt, which → accepts · not released yet |
+| [`completions`](../completions.md) | A popup of what completes the word at the prompt: files, folders, commands and the commands that you ran before, with ⌃Space · not released yet |
 | [`quick-tips`](quick-tips.md) | A tip at the start, once a week at most, in a card at the window's bottom right |
 | [`settings`](settings.md) | The settings window's Settings page: every key of the config and of the plugins, by section, of its value in force |
 | [`plugin-manager`](plugin-manager.md) | The settings window's Plugins page: every plugin, its state and its capabilities, to disable, enable or remove |

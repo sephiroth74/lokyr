@@ -23,6 +23,8 @@ blocks = { path = "../plugins/blocks" }
 copy-mode = { path = "../plugins/copy-mode" }
 # The rest of a command run before, after what one types at the prompt.
 suggestions = { path = "../plugins/suggestions" }
+# The popup of what completes the word at the prompt's cursor.
+completions = { path = "../plugins/completions" }
 quick-tips = { path = "../plugins/quick-tips" }
 settings = { path = "../plugins/settings" }
 plugin-manager = { path = "../plugins/plugin-manager" }

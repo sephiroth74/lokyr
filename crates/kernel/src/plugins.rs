@@ -121,6 +121,20 @@ pub enum Request {
         /// The plugin that asked it, by its name.
         plugin: String,
     },
+    /// Type at the prompt of `pane` what completes the line before the
+    /// cursor, `line`, as the user types it: `erase` characters erased and
+    /// `insert` typed, or what the line lacks of it now, as
+    /// [`host::LineCompletion::left`] tells; nothing of another line.
+    CompleteLine {
+        /// The pane.
+        pane: PaneId,
+        /// The text before the cursor.
+        line: String,
+        /// How many of its last characters go.
+        erase: usize,
+        /// What is typed after.
+        insert: String,
+    },
     /// Open a window, its pane in `directory`, a path absolute or from `~`,
     /// or in the folder of a file there, if given, its program taking
     /// `environment` over the terminal's variables.
@@ -1500,6 +1514,8 @@ impl Read {
                 pane,
                 line: found.line,
                 command: found.command,
+                start: found.start,
+                cell: found.cell,
                 completions: found.completions,
                 complete: found.complete,
             }),
@@ -8741,6 +8757,31 @@ impl Host<'_, '_> {
                     combo,
                     chain: Chain::default(),
                     plugin: self.state.name.clone(),
+                }
+            }
+            Asked::CompleteLine {
+                pane,
+                line,
+                erase,
+                insert,
+            } => {
+                let completion = host::LineCompletion {
+                    line: &line,
+                    erase,
+                    insert: &insert,
+                };
+                completion
+                    .check()
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                self.writable_pane(pane)?;
+                let typed = self.pane(pane)?.typed_line();
+                host::check_completion(pane, typed.as_ref(), &completion)
+                    .map_err(|why| Error::new(Code::Unavailable, why))?;
+                Request::CompleteLine {
+                    pane: PaneId::of(pane.0),
+                    line,
+                    erase,
+                    insert,
                 }
             }
             Asked::SetText {

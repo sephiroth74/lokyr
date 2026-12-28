@@ -334,6 +334,8 @@ impl Symbols {
                 pane,
                 line,
                 command,
+                start,
+                cell,
                 completions,
                 complete,
                 ..
@@ -342,6 +344,8 @@ impl Symbols {
                 pane: self.pane(pane),
                 line,
                 command,
+                start,
+                cell,
                 completions,
                 complete,
             },
@@ -1329,11 +1333,12 @@ fn kind(request: &Request) -> usize {
         Request::SuggestLine { .. } => 183,
         Request::ReplaceShellSuggestions(_) => 184,
         Request::Completions { .. } => 185,
+        Request::CompleteLine { .. } => 186,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 186;
+const KINDS: usize = 187;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

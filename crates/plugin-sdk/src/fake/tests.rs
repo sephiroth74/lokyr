@@ -675,6 +675,60 @@ fn an_ask_of_completions_gives_those_of_the_line_typed_here_and_takes_the_earlie
 }
 
 #[test]
+fn completions_tell_where_their_name_starts_and_one_completes_its_line_alone() {
+    let mut host = FakeHost::new("acme/probe");
+    let pane = host.pane(PaneId(1));
+    pane.cursor = (20, 7);
+    pane.typed_line = Some(host::TypedLine {
+        before: "cat src/no".to_owned(),
+        ..host::TypedLine::default()
+    });
+    host.pane(PaneId(2));
+    let codes = Rc::new(RefCell::new(Vec::new()));
+    let mut probe = Probe::new({
+        let codes = Rc::clone(&codes);
+        move |cx, _| {
+            cx.completions(PaneId(1), 10)?;
+            cx.completions(PaneId(2), 10)?;
+            for (pane, line, erase, insert) in [
+                (1, "cat src/no", 0, "tes"),
+                (1, "cat src/no", 2, "NOTES"),
+                (1, "cat src/n", 0, "otes"),
+                (1, "cat", 0, "x"),
+                (1, "cat src/no", 11, "x"),
+                (1, "cat src/no", 0, "x\ny"),
+                (2, "", 0, "ls"),
+            ] {
+                let done = cx.complete_line(PaneId(pane), line, erase, insert);
+                codes.borrow_mut().push(done.err().map(|error| error.code));
+            }
+            Ok(())
+        }
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let starts: Vec<(usize, Option<(u16, i64)>)> = host
+        .owed
+        .iter()
+        .map(|event| match event {
+            Event::Completions { start, cell, .. } => (*start, *cell),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(starts, [(8, Some((18, 7))), (0, None)]);
+    let (another, refused) = (Some(Code::Unavailable), Some(Code::Failed));
+    assert_eq!(
+        *codes.borrow(),
+        [None, None, None, another, refused, refused, another]
+    );
+    let done = host.take_done();
+    let typed = done
+        .iter()
+        .filter(|done| matches!(done, Request::CompleteLine { .. }))
+        .count();
+    assert_eq!(typed, 3, "{done:?}");
+}
+
+#[test]
 fn a_read_of_commands_gives_those_that_meet_its_rows_and_the_view_its_screen() {
     let mut host = FakeHost::new("acme/probe");
     let pane = host.pane(PaneId(1));

@@ -901,7 +901,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
         .filter(|row| !row.starts_with("# "))
         .map(String::as_str)
         .collect();
-    assert_eq!(titles.len(), 28, "{titles:?}");
+    assert_eq!(titles.len(), 29, "{titles:?}");
     assert_eq!(rows[0], "# Lokyr");
     assert_eq!(&titles[..3], ["Agents", "App", "Bell"]);
     assert_eq!(rows[21], "# Built-In Plugins", "{rows:?}");
@@ -911,6 +911,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
             "Blocks",
             "Command Header",
             "Command Suggestions",
+            "Completions",
             "Find",
             "Quick Terminal",
             "Quick Tips",
@@ -972,7 +973,7 @@ fn the_settings_page_shows_every_section_of_the_config_and_of_the_plugins_of_its
     );
     assert_eq!(page_sidebar(&app, own).1, Some(20));
     assert_eq!(
-        tap_times(&mut fake, &mut app, KeyCode::ArrowDown, 8),
+        tap_times(&mut fake, &mut app, KeyCode::ArrowDown, 9),
         "Tabs"
     );
     assert_eq!(page_button(&app, own, "choose:style"), "unified");

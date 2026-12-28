@@ -568,7 +568,7 @@ fn the_app_s_catalogs_match_their_source() {
         .iter()
         .map(|registration| (registration.make)())
         .collect();
-    assert_eq!(builtins.len(), 17);
+    assert_eq!(builtins.len(), 18);
     for plugin in &builtins {
         let catalogs = plugin.catalogs();
         // A plugin of no commands, as the keymap's, has no titles.
@@ -2401,10 +2401,10 @@ fn unpadded() -> Config {
     config
 }
 
-/// [`unpadded`], of the command line's suggestions off, whose plugin
-/// follows the line typed and the commands run.
+/// [`unpadded`], of the command line's suggestions and completions off,
+/// whose plugins follow the line typed and the commands run.
 fn without_suggestions() -> Config {
-    let text = "[plugins.suggestions]\nenabled = false\n";
+    let text = "[plugins]\nsuggestions.enabled = false\ncompletions.enabled = false\n";
     let mut config = Config::parse(text, std::path::Path::new("config.toml")).unwrap();
     config.window = unpadded().window;
     config

@@ -299,6 +299,9 @@ const FORGET_COMMAND: &str = "history.forget";
 /// The command that forgets every command that the history keeps, once the
 /// user confirms it.
 const CLEAR_HISTORY: &str = "history.clear";
+/// The keys' context while the shell of the pane with the keyboard edits a
+/// line at its prompt.
+const PROMPT: &str = "pane.prompt";
 /// The command that types what the line suggested at the prompt adds to
 /// the one typed there.
 const TAKE_SUGGESTION: &str = "pane.take-suggestion";
@@ -347,6 +350,14 @@ const SEARCH_WEB: &str = "pane.search-web";
 /// The commands that the context menu alone shows, as they name the
 /// selection.
 const CONTEXT_ONLY: [&str; 4] = [LOOK_UP, MAN_PAGE, MAN_SEARCH, SEARCH_WEB];
+
+/// The command that shows the completions of the prompt's word, which no
+/// context menu has, as it is of the cursor, not of the cell clicked.
+const SHOW_COMPLETIONS: &str = "completions.show";
+
+/// The commands of the completions' popup, whose keys act while it shows:
+/// no menu has them.
+const OF_COMPLETIONS: [&str; 2] = ["completions.insert", "completions.close"];
 
 /// The commands that give the app an appearance, as the View menu's
 /// Appearance chooses it, each with its own and its title's message.
@@ -4588,6 +4599,19 @@ impl<B: Backend> App<B> {
                         app.press_key(platform, pane, combo, chain);
                     });
                 }
+                Request::CompleteLine {
+                    pane,
+                    line,
+                    erase,
+                    insert,
+                } => {
+                    let completion = host::LineCompletion {
+                        line: &line,
+                        erase,
+                        insert: &insert,
+                    };
+                    self.complete_line(platform, pane, &completion);
+                }
                 Request::FontSize(size) => self.set_font_size(platform, size),
                 Request::PreviewTheme(name) => self.preview_theme(platform, name),
                 Request::SetTheme { variant, name } => self.set_theme(platform, variant, &name),
@@ -7051,14 +7075,29 @@ fn host_modifier(modifier: lokyr_platform_core::Modifier) -> host::Modifier {
 
 /// The context of the keys in a window of `pane`: its pane has the
 /// keyboard, and holds the pane's contexts, the alternate screen and the
-/// selection; of none, as of a window that shows the settings tab, none.
+/// selection, and its shell's prompt while it edits a line there, and
+/// whether that is fish's; of none, as of a window that shows the settings
+/// tab, none.
 fn context(pane: Option<&Pane>) -> Context {
     let Some(pane) = pane else {
         return Context::new(Vec::<&str>::new());
     };
     let mut names = vec!["pane.focused"];
     names.extend(pane.contexts());
-    Context::new(names)
+    let mut context = Context::new(names);
+    hold_prompt(pane, &mut context);
+    context
+}
+
+/// Holds in `context` the prompt of `pane`, whose shell edits a line there,
+/// as its last frame shows it, and whether it is fish's.
+fn hold_prompt(pane: &Pane, context: &mut Context) {
+    if pane.shown_line().is_some() {
+        context.hold(PROMPT);
+        if pane.shown_line_suggested() {
+            context.hold("pane.fish");
+        }
+    }
 }
 
 /// The clipboard of the platform, for the plugins' host.

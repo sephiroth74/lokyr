@@ -1461,6 +1461,27 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Types at `pane`'s prompt, as this call returns, what completes the
+    /// line `line` before the cursor, as the user types it: `erase`
+    /// characters erased and `insert` typed, as a completion of that line
+    /// has them, or what the line lacks of it still, as the user typed on;
+    /// `unavailable` of another line. It runs nothing. Requires
+    /// `pty-write`.
+    pub fn complete_line(
+        &mut self,
+        pane: PaneId,
+        line: &str,
+        erase: usize,
+        insert: &str,
+    ) -> Result<(), Error> {
+        self.done(Request::CompleteLine {
+            pane,
+            line: line.to_owned(),
+            erase,
+            insert: insert.to_owned(),
+        })
+    }
+
     /// Suggests a whole command line for the one being typed at `pane`'s
     /// prompt, or none, as this call returns, in place of the plugin's last
     /// one of the pane: the host draws what the typed text lacks after the

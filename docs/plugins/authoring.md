@@ -253,7 +253,7 @@ A new version is a new `version` in the manifest, a new tag, and `sleip publish`
 | The commands | `run_command`, `commands` |
 | The panes' text | `selection_text`, `line_text`, `link_at`, `read_lines`, `styles`, `selection_cells`, `screen_cells`, `row_cells` · Since 1.4, `working_directory`, `git_branch` · Since 1.4, `shell_commands`, `command_line`, `shell_command`, `command_at`, `edited_line` · Since 1.4, `typed_line`, `past_commands`, `completions` · not released yet, `viewport` |
 | Search | `search`, `end_search`, `search_matches`, `current_match`, `show_matches` |
-| Writing to a pane | `paste`, `send_text`, `run_line` · Since 1.4, `clear`, `clear_scrollback`, `scroll`, `select_all`, `select_cells`, `deselect`, `show_cursor`, `cursor_cell` |
+| Writing to a pane | `paste`, `send_text`, `run_line` · Since 1.4, `complete_line` · not released yet, `clear`, `clear_scrollback`, `scroll`, `select_all`, `select_cells`, `deselect`, `show_cursor`, `cursor_cell` |
 | Drawing over a pane | `decorate`, `undecorate`, `mark_gutter`, `unmark_gutter`, `set_block_looks`, `select_block`, `selected_block` · Since 1.4, `suggest_line` and `replace_shell_suggestions` · not released yet |
 | Windows, tabs and panes | `windows`, `tabs`, `agents`, `layout`, `pane_grid`, `pane_title`, `open_window`, `close_window`, `new_tab`, `close_tab`, `split`, `close_pane`, `activate_tab`, `focus_pane`, `move_tab`, `swap_panes`, `zoom`, `resize_pane`, `set_ratio`, `equalize`, `set_tab_title`, `set_tab_color`, and the rest of their family |
 | Views and panels | `open_panel`, `close_panel`, `request_render`, `set_text`, `select`, `reveal`, `focus_node`, `set_status_bar_side` · Since 1.4 |

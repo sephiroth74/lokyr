@@ -108,6 +108,8 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "-",
             "Copy Mode shift+cmd+c",
             "-",
+            "Show Completions",
+            "-",
             "Find… cmd+f",
             "Find Next cmd+g",
             "Find Previous shift+cmd+g",
@@ -247,6 +249,8 @@ fn the_menus_follow_the_keys_of_the_config() {
             "-",
             "Copy Mode shift+cmd+c",
             "-",
+            "Show Completions",
+            "-",
             "Find… cmd+f",
             "Find Next cmd+g",
             "Find Previous shift+cmd+g",
@@ -342,7 +346,7 @@ fn the_built_in_plugins_bind_the_commands_that_are_there_alone() {
         .filter(|command| app.commands.get(command).is_none())
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    assert_eq!(app.keymap.bindings().len(), 154);
+    assert_eq!(app.keymap.bindings().len(), 161);
 }
 
 #[test]
@@ -673,6 +677,8 @@ fn the_menus_take_the_config_s_language_and_change_with_it() {
             "Annota…",
             "-",
             "Modalità copia shift+cmd+c",
+            "-",
+            "Mostra completamenti",
             "-",
             "Trova… cmd+f",
             "Trova successivo cmd+g",

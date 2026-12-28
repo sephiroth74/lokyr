@@ -1,14 +1,21 @@
 //! What completes the word at a prompt: found off the main thread, which
-//! wakes for it, in the folder of the pane's shell.
+//! wakes for it, in the folder of the pane's shell; shown in the popup of
+//! the plugin of the completions, whose keys go to the program elsewhere;
+//! and typed at the prompt, after what the line already has of it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use lokyr_kernel::commands::{Category, Command};
-use lokyr_kernel::plugins::host::{Completion, CompletionKind};
+use lokyr_kernel::plugins::host::{BroadcastTo, Completion, CompletionKind};
+use lokyr_kernel::plugins::ui::{PanelId, ViewId};
+use lokyr_kernel::plugins::view::Key as NodeKey;
+use lokyr_kernel::plugins::view::Kind as Node;
 use lokyr_kernel::plugins::{Cx, Plugin};
+use lokyr_kernel::workspace::{Direction, Environment, Side};
 
 use super::floating::command;
+use super::suggestions::{PROMPT, drawn, echoing, echoing_script, read, tap, until_typed};
 use super::*;
 
 /// A plugin whose command asks for what completes the word at the focused
@@ -95,4 +102,308 @@ fn what_completes_a_word_is_found_in_the_folder_of_the_pane_s_shell() {
     );
     drop(app);
     std::fs::remove_dir_all(base).unwrap();
+}
+
+/// The keys of the popup: their code and their text.
+const ESCAPE: (KeyCode, &str, Modifiers) = (KeyCode::Escape, "\u{1b}", Modifiers::NONE);
+const RETURN: (KeyCode, &str, Modifiers) = (KeyCode::Enter, "\r", Modifiers::NONE);
+const DOWN: (KeyCode, &str, Modifiers) = (KeyCode::ArrowDown, "\u{f701}", Modifiers::NONE);
+const TAB: (KeyCode, &str, Modifiers) = (KeyCode::Tab, "\t", Modifiers::NONE);
+const CTRL_SPACE: (KeyCode, &str, Modifiers) = (KeyCode::Space, " ", CTRL);
+
+/// The app of the built-in plugins, but the suggestions, of the
+/// completions' keys `config`, whose shell is `program`, drawn, once its
+/// prompt shows.
+fn completing(config: &str, program: Program) -> (Fake, App, WindowId) {
+    drawn(completes(config, program))
+}
+
+/// The app of [`completing`], not started yet.
+fn completes(config: &str, program: Program) -> App {
+    let text = format!("[plugins.suggestions]\nenabled = false\n[plugins.completions]\n{config}");
+    let mut config = Config::parse(&text, std::path::Path::new("config.toml")).unwrap();
+    config.window = unpadded().window;
+    let drawing = Drawing::new(FontConfig::default()).unwrap();
+    App::new(Some(drawing), config, None).with_program(program)
+}
+
+/// The panel `id` of the completions' plugin in `window`, if it shows.
+fn panel<'a>(app: &'a App, window: WindowId, id: &str) -> Option<&'a crate::app::chrome::SlotView> {
+    app.windows[&window].chrome.iter().find(|view| {
+        view.plugin == "lokyr/completions" && view.view == ViewId::Panel(PanelId::from(id))
+    })
+}
+
+/// The items of `window`'s popup, a `>` before the selected one; none of a
+/// popup that does not show.
+fn items(app: &App, window: WindowId) -> Option<Vec<String>> {
+    let popup = panel(app, window, "popup")?;
+    popup.frame?;
+    let key = NodeKey::from("list");
+    let tree = &popup.surface.tree;
+    let Some(Node::List(list)) = tree.by_key(&key).and_then(|node| tree.kind(node)) else {
+        return None;
+    };
+    let selected = popup.surface.lists.state(&key)?.selected();
+    let marked = |(at, text): (usize, &String)| {
+        let mark = if selected == Some(at) { "> " } else { "" };
+        format!("{mark}{text}")
+    };
+    Some(
+        list.items
+            .iter()
+            .map(|item| item.texts.last().unwrap())
+            .enumerate()
+            .map(marked)
+            .collect(),
+    )
+}
+
+/// Waits until `window`'s popup shows `expected`.
+fn until_items(fake: &mut Fake, app: &mut App, window: WindowId, expected: Option<&[&str]>) {
+    run_until(fake, app, |_, app| {
+        items(app, window).as_deref()
+            == expected
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(|&item| item.to_owned())
+                        .collect::<Vec<_>>()
+                })
+                .as_deref()
+    });
+}
+
+/// A folder of `test`, which holds the folder `films` of the file `old`,
+/// and the files `final draft` and `first`.
+fn shelf(test: &str) -> PathBuf {
+    let base = real_directory(test);
+    std::fs::create_dir_all(base.join("films")).unwrap();
+    for file in ["films/old", "final draft", "first"] {
+        std::fs::write(base.join(file), "").unwrap();
+    }
+    base
+}
+
+#[test]
+fn the_keys_open_the_popup_at_the_prompt_and_go_to_the_program_elsewhere() {
+    let base = shelf("completions-keys");
+    // A shell of the prompt `cat fi`, whose command shows the bytes of the
+    // keys that it reads.
+    let program = shell(&format!(
+        "cd '{}'; stty -icanon echo; {PROMPT} p 'cat fi'; read -r line; m C; stty -echo; \
+         printf '\\ngot:%s.\\n' \"$line\"; dd bs=1 count=5 2>/dev/null | od -An -tx1 | tr -s ' '; read line",
+        base.display()
+    ));
+    let (mut fake, mut app, window) = completing("", program);
+    until_typed(&mut fake, &mut app, window, "cat fi");
+    // Nothing opens it but its key, or its item of the Edit menu, which is
+    // enabled at the prompt alone.
+    assert_eq!(items(&app, window), None);
+    assert!(fake.command_enabled("completions.show"));
+    let all = ["> films/", "final draft", "first"];
+    tap(&mut fake, &mut app, window, CTRL_SPACE);
+    until_items(&mut fake, &mut app, window, Some(&all));
+    // Under the word, on the row after the prompt's; the keyboard stays the
+    // pane's.
+    let view = app.windows[&window].views[0];
+    let frame = panel(&app, window, "popup").unwrap().frame.unwrap();
+    assert_eq!(
+        (frame.x, frame.y),
+        (
+            view.rect.x as f32 + 6.0 * f32::from(view.grid.cell_width),
+            view.rect.y as f32 + f32::from(view.grid.cell_height),
+        )
+    );
+    // Escape closes it, and either of its keys opens it again.
+    tap(&mut fake, &mut app, window, ESCAPE);
+    until_items(&mut fake, &mut app, window, None);
+    let alt = Modifiers {
+        left_alt: true,
+        ..Modifiers::NONE
+    };
+    tap(&mut fake, &mut app, window, (ESCAPE.0, ESCAPE.1, alt));
+    until_items(&mut fake, &mut app, window, Some(&all));
+    // The arrow goes to the next item, and Return types it, the keys that
+    // come right after one another each of the selection before it.
+    tap(&mut fake, &mut app, window, DOWN);
+    tap(&mut fake, &mut app, window, RETURN);
+    until_typed(&mut fake, &mut app, window, "cat final\\ draft");
+    until_items(&mut fake, &mut app, window, None);
+    // With no popup, Return is the shell's, which reads what was typed, and
+    // the program has the keys.
+    assert_eq!(read(&mut fake, &mut app, window), "nal\\ draft");
+    run_until(&mut fake, &mut app, |fake, app| {
+        app.pane(window).shown_line().is_none() && !fake.command_enabled("completions.show")
+    });
+    for key in [CTRL_SPACE, DOWN, TAB] {
+        tap(&mut fake, &mut app, window, key);
+    }
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "00 1b 5b 42 09")
+    });
+    assert_eq!(items(&app, window), None);
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn the_keys_are_the_shells_at_a_prompt_of_one_that_completes_itself() {
+    // A shell that notes itself as fish, whose prompt shows the bytes of the
+    // keys that it reads.
+    let program = shell(&format!(
+        "stty -icanon -echo; {PROMPT} p; read -r line; m 'E;pid=1;shell=fish'; p 'ma'; \
+         dd bs=1 count=2 2>/dev/null | od -An -tx1 | tr -s ' '; read -r line"
+    ));
+    let (mut fake, mut app, window) = completing("as-you-type = \"always\"\n", program);
+    app.pane(window).text("\n");
+    until_typed(&mut fake, &mut app, window, "ma");
+    assert!(!fake.command_enabled("completions.show"));
+    tap(&mut fake, &mut app, window, CTRL_SPACE);
+    let alt = Modifiers {
+        left_alt: true,
+        ..Modifiers::NONE
+    };
+    tap(&mut fake, &mut app, window, (ESCAPE.0, ESCAPE.1, alt));
+    run_until_or(
+        &mut fake,
+        &mut app,
+        |_, app| shows(app, window, "ma 00 1b"),
+        |app| screen(app, window)[..4].join("\n"),
+    );
+    assert_eq!(panel(&app, window, "popup").map(|_| ()), None);
+    assert_eq!(panel(&app, window, "nothing").map(|_| ()), None);
+}
+
+#[test]
+fn a_popup_of_typing_selects_nothing_and_leaves_return_to_the_shell() {
+    let base = shelf("completions-typing");
+    let program = || {
+        let script = format!("cd '{}'; ", base.display());
+        shell(&(script + &echoing_script("cat f")))
+    };
+    let typing = "as-you-type = \"always\"\n";
+    let (mut fake, mut app, window) = completing(typing, program());
+    until_typed(&mut fake, &mut app, window, "cat f");
+    let i = (KeyCode::KeyI, "i", Modifiers::NONE);
+    tap(&mut fake, &mut app, window, i);
+    let all = ["films/", "final draft", "first"];
+    until_items(&mut fake, &mut app, window, Some(&all));
+    assert_eq!(read(&mut fake, &mut app, window), "i");
+    until_items(&mut fake, &mut app, window, None);
+    // Tab goes on into its first item, a folder, whose files it lists; the
+    // arrow then selects one, which Return types.
+    let (mut fake, mut app, window) = completing(typing, program());
+    until_typed(&mut fake, &mut app, window, "cat f");
+    tap(&mut fake, &mut app, window, i);
+    until_items(&mut fake, &mut app, window, Some(&all));
+    tap(&mut fake, &mut app, window, TAB);
+    until_items(&mut fake, &mut app, window, Some(&["old"]));
+    tap(&mut fake, &mut app, window, DOWN);
+    until_items(&mut fake, &mut app, window, Some(&["> old"]));
+    tap(&mut fake, &mut app, window, RETURN);
+    until_typed(&mut fake, &mut app, window, "cat films/old");
+    assert_eq!(read(&mut fake, &mut app, window), "ilms/old");
+    drop(app);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+/// A plugin whose command types `insert` at the focused pane's prompt of
+/// the line `line`, `erase` characters of it gone.
+struct Types {
+    line: &'static str,
+    erase: usize,
+    insert: &'static str,
+}
+
+impl Plugin for Types {
+    fn activate(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        cx.register_command(Command {
+            name: "types.it".to_owned(),
+            title: "Type".to_owned(),
+            category: Category::Edit,
+            capabilities: Vec::new(),
+            params: Vec::new(),
+            when: None,
+        })
+    }
+
+    fn on_command(&mut self, cx: &mut Cx<'_>, _: &str, _: Args) -> Result<(), Error> {
+        let pane = cx.focused_pane().unwrap();
+        cx.complete_line(pane, self.line, self.erase, self.insert)
+    }
+}
+
+/// The app of a prompt of the text `ma`, of `program`, and of the plugin
+/// that types `insert` there in place of its last `erase` characters.
+fn typing((erase, insert): (usize, &'static str), program: Program) -> (Fake, App, WindowId) {
+    let types = Types {
+        line: "ma",
+        erase,
+        insert,
+    };
+    drawn(completes("", program).with_plugin("lokyr/types", Box::new(types)))
+}
+
+#[test]
+fn a_completion_erases_and_types_in_every_pane_of_the_broadcast() {
+    let (mut fake, mut app, window) = typing((1, "AKE"), echoing("ma"));
+    until_typed(&mut fake, &mut app, window, "ma");
+    let first = app.focused(window).unwrap();
+    let grid = app.pane(window).grid();
+    let pane = app.spawn_pane(
+        &fake,
+        &shell("stty -icanon -echo; printf 'here '; read -r line; printf '%s.' \"$line\" | cat -v; read line"),
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    let other = app
+        .workspace
+        .split(first, Direction::Horizontal, pane, Side::Second)
+        .unwrap();
+    let text = |app: &App| {
+        let pane = app.workspace.pane(other).unwrap();
+        let drawn = pane.snapshot().rows() > 0;
+        if drawn {
+            row_of(pane, 0)
+        } else {
+            String::new()
+        }
+    };
+    run_until(&mut fake, &mut app, |_, app| text(app) == "here");
+    let shown = app.windows[&window].window;
+    assert!(app.workspace.set_broadcast(shown, BroadcastTo::Tab));
+    command(&mut fake, &mut app, "types.it");
+    assert_eq!(read(&mut fake, &mut app, window), "^?AKE");
+    run_until(&mut fake, &mut app, |_, app| text(app) == "here ^?AKE.");
+}
+
+#[test]
+fn a_completion_types_after_the_keys_that_do_not_show_yet() {
+    // A shell that shows none of what is typed, as one whose echo is late.
+    let late = || {
+        shell(&format!(
+            "stty -icanon -echo; {PROMPT} p ma; read -r line; m C; \
+             printf '\\ngot:%s.\\n' \"$line\" | cat -v; read -r line"
+        ))
+    };
+    let k = (KeyCode::KeyK, "k", Modifiers::NONE);
+    let x = (KeyCode::KeyX, "x", Modifiers::NONE);
+    let left = (KeyCode::ArrowLeft, "\u{f702}", Modifiers::NONE);
+    for (keys, reads) in [
+        // One that goes on toward it, which it does not type again.
+        (vec![k], "ke"),
+        // Another word, or a key whose effect is not known yet: nothing.
+        (vec![x], "x"),
+        (vec![left], "^[[D"),
+    ] {
+        let (mut fake, mut app, window) = typing((0, "ke"), late());
+        until_typed(&mut fake, &mut app, window, "ma");
+        for key in keys {
+            tap(&mut fake, &mut app, window, key);
+        }
+        command(&mut fake, &mut app, "types.it");
+        assert_eq!(read(&mut fake, &mut app, window), reads);
+    }
 }

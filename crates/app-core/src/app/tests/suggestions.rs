@@ -51,16 +51,21 @@ impl Plugin for Suggests {
 
 /// The start of a script of a shell of the token `t`: `p` prints a prompt
 /// of the text typed at it, which a new size keeps, `m` a mark.
-const PROMPT: &str = "m() { printf \"\\033]133;$1;lokyr_token=t\\007\"; }; \
+pub(super) const PROMPT: &str = "m() { printf \"\\033]133;$1;lokyr_token=t\\007\"; }; \
      p() { m 'A;redraw=0'; printf '$ '; m B; printf \"$1\"; }; ";
 
 /// A shell whose prompt, of `before` typed, echoes what is typed, then
 /// tells the line that it read, its control characters readable.
-fn echoing(before: &str) -> Program {
-    shell(&format!(
+pub(super) fn echoing(before: &str) -> Program {
+    shell(&echoing_script(before))
+}
+
+/// The script of the shell of [`echoing`].
+pub(super) fn echoing_script(before: &str) -> String {
+    format!(
         "stty -icanon echo; {PROMPT} p '{before}'; read -r line; m C; stty -echo; \
          printf '\\ngot:%s.\\n' \"$line\" | cat -v; read -r line"
-    ))
+    )
 }
 
 /// The app of `text`, its config, and `program`, which draws its frames,
@@ -86,7 +91,7 @@ fn suggesting(
 
 /// `app` started, its window drawn and of the focus, its first pane's shell
 /// of the token `t`, once its prompt shows.
-fn drawn(mut app: App) -> (Fake, App, WindowId) {
+pub(super) fn drawn(mut app: App) -> (Fake, App, WindowId) {
     let mut fake = Fake::default();
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
@@ -114,7 +119,7 @@ fn suggested(app: &App, window: WindowId) -> Option<&str> {
 /// Waits until `window` shows the line `before` typed at its prompt, with
 /// nothing after the cursor, as a line that ends holds for a moment, and
 /// the suggestion that the plugins tell for it.
-fn until_typed(fake: &mut Fake, app: &mut App, window: WindowId, before: &str) {
+pub(super) fn until_typed(fake: &mut Fake, app: &mut App, window: WindowId, before: &str) {
     run_until(fake, app, |_, app| {
         let line = app.pane(window).shown_line();
         line.is_some_and(|line| line.before == before && line.after.is_empty())
@@ -137,7 +142,7 @@ fn settled(fake: &mut Fake, app: &mut App, window: WindowId) {
 }
 
 /// Presses and releases the key at `code`, of `plain` and `mods`.
-fn tap(
+pub(super) fn tap(
     fake: &mut Fake,
     app: &mut App,
     window: WindowId,
@@ -184,7 +189,7 @@ fn caps_middle(fake: &Fake, app: &App, window: WindowId) -> Point {
 }
 
 /// What the program of [`echoing`] read, once the user sends the line.
-fn read(fake: &mut Fake, app: &mut App, window: WindowId) -> String {
+pub(super) fn read(fake: &mut Fake, app: &mut App, window: WindowId) -> String {
     fake.send(app, window, typed(KeyCode::Enter, "\r", false));
     run_until(fake, app, |_, app| shows(app, window, "got:"));
     screen(app, window)

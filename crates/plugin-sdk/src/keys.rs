@@ -540,9 +540,11 @@ pub enum When {
 
 /// The names of the host's contexts that a `when` can use, beside those of
 /// the plugins' panels, which [`is_panel_context`] tells.
-pub const CONTEXTS: [&str; 5] = [
+pub const CONTEXTS: [&str; 7] = [
     "pane.focused",
     "pane.read-only",
+    "pane.prompt",
+    "pane.fish",
     "selection",
     "alternate-screen",
     "suggestion",
@@ -554,14 +556,16 @@ pub const CONTEXTS: [&str; 5] = [
 /// the pane that has the keyboard, of the plugin's namespace, as
 /// `search.open`; or `namespace.panel.open` and `namespace.panel.focused`
 /// of one of its panels alone, by the panel's id, as
-/// `search.find-all.focused`; not of the first part of a host's context, as
-/// `pane` or `selection`, whose names are those of [`CONTEXTS`] alone.
+/// `search.find-all.focused`, and `namespace.panel.selected`, while an item
+/// of a list of that panel, which shows, is selected; not of the first part
+/// of a host's context, as `pane` or `selection`, whose names are those of
+/// [`CONTEXTS`] alone.
 pub fn is_panel_context(name: &str) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
     let (namespace, states): (&str, &[&str]) = match parts[..] {
         [namespace, _] => (namespace, &["open", "focused", "selected"]),
         [namespace, panel, _] if crate::command::is_part(panel) => {
-            (namespace, &["open", "focused"])
+            (namespace, &["open", "focused", "selected"])
         }
         _ => return false,
     };
@@ -668,6 +672,15 @@ impl When {
     /// as `a && !b`.
     pub fn needs(&self, names: &impl Fn(&str) -> bool) -> bool {
         self.needs_as(names, true)
+    }
+
+    /// Whether the expression looks at the context `name`.
+    pub fn mentions(&self, name: &str) -> bool {
+        match self {
+            Self::Name(own) => own == name,
+            Self::Not(when) => when.mentions(name),
+            Self::And(a, b) | Self::Or(a, b) => a.mentions(name) || b.mentions(name),
+        }
     }
 
     /// Whether the expression is `value` only where one of the names that

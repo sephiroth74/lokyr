@@ -930,6 +930,24 @@ pub enum Request {
         /// most.
         limit: usize,
     },
+    /// Types at a pane's prompt what completes the line before the cursor,
+    /// as the user types it, into the panes that take their keys: `erase`
+    /// characters erased, one at a time, then `insert`, as a
+    /// [`Completion`](crate::host::Completion) of `line` has them. Where the
+    /// user typed on meanwhile toward the completed line, what it lacks of
+    /// it alone; where the line is another, nothing, and it is refused,
+    /// `unavailable`, as while the shell edits no line. It runs nothing:
+    /// `insert` holds no control character.
+    CompleteLine {
+        /// The pane.
+        pane: PaneId,
+        /// The text before the cursor that it completes.
+        line: String,
+        /// How many of its last characters go.
+        erase: usize,
+        /// What is typed after.
+        insert: String,
+    },
     /// Suggests a whole command line for the one being typed at a pane's
     /// prompt, or none, in place of the plugin's last one of the pane: the
     /// host draws what the typed text lacks after the cursor, faint, never
@@ -1800,6 +1818,7 @@ impl Request {
             | Self::SendKey { .. }
             | Self::SendMouse { .. }
             | Self::PressKey { .. }
+            | Self::CompleteLine { .. }
             | Self::RunLine { .. } => Some(Capability::PtyWrite),
             // The windows, the tabs and the panes, and where the keys go.
             Self::OpenWindow { .. }
@@ -2100,6 +2119,7 @@ impl Request {
             | Self::ChooseFile { .. }
             | Self::Notify { .. }
             | Self::PressKey { .. }
+            | Self::CompleteLine { .. }
             | Self::AnswerAutomation { .. }
             | Self::Packages(_)
             | Self::CancelPackages(_)
@@ -2477,6 +2497,15 @@ pub enum Event {
         /// Whether the word stands for a command's name, rather than one of
         /// its parameters.
         command: bool,
+        /// How many characters of the line come before the name that they
+        /// complete, which starts there: after its folders and the quote
+        /// that is open.
+        start: usize,
+        /// The cell where that name starts, by its column and its row's
+        /// number, which a popup of them goes below; none of a pane that
+        /// shows no prompt that they complete.
+        #[serde(default)]
+        cell: Option<(u16, i64)>,
         /// The completions.
         completions: Vec<Completion>,
         /// Whether they are all there are: not past the ask's limit, nor
@@ -2857,6 +2886,7 @@ impl Request {
             | Self::SendKey { .. }
             | Self::SendMouse { .. }
             | Self::PressKey { .. }
+            | Self::CompleteLine { .. }
             | Self::RunLine { .. }
             | Self::Scroll { .. }
             | Self::SetFontSize { .. }

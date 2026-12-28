@@ -35,6 +35,8 @@ pub(crate) fn plugins() -> Vec<Registration> {
         lokyr_copy_mode::registration(),
         #[cfg(feature = "plugin-suggestions")]
         lokyr_suggestions::registration(),
+        #[cfg(feature = "plugin-completions")]
+        lokyr_completions::registration(),
         #[cfg(feature = "plugin-quick-tips")]
         lokyr_quick_tips::registration(),
         #[cfg(feature = "plugin-settings")]

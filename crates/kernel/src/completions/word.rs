@@ -127,6 +127,12 @@ impl Typed<'_> {
         self.text.characters(self.name..self.text.characters.len())
     }
 
+    /// Where its name starts, in the bytes of the line; none of none typed
+    /// yet, which starts at the line's end.
+    pub fn starts_at(&self) -> Option<usize> {
+        Some(self.text.characters.get(self.name)?.at)
+    }
+
     /// Whether it starts with a `-`, as an option does.
     pub fn is_option(&self) -> bool {
         self.path == 0

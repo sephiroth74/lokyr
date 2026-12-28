@@ -142,6 +142,7 @@ lokyr-blocks = { path = "plugins/blocks" }
 lokyr-command-header = { path = "plugins/command-header" }
 lokyr-command-palette = { path = "plugins/command-palette" }
 lokyr-copy-mode = { path = "plugins/copy-mode" }
+lokyr-completions = { path = "plugins/completions" }
 lokyr-core-actions = { path = "plugins/core-actions" }
 lokyr-font-coretext = { path = "crates/font-coretext" }
 lokyr-kernel = { path = "crates/kernel" }

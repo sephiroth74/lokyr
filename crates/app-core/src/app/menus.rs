@@ -26,9 +26,10 @@ use super::{
     DOCK_PANE, EDIT_NOTE, FLOAT_ON_TOP, FLOAT_PANE, IMPORT_THEMES, INSTALL_CLAUDE_CODE,
     INSTALL_HOST, INSTALL_TOOLS, JOIN_BROADCAST, LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE,
     MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME, MAN_SEARCH, MAN_SECTION, NEW_THEME, NEXT_AGENT,
-    NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS, PREVIOUS_WINDOW, READ_ONLY, REMOVE_HOST,
-    REMOVE_NOTE, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS, SETTINGS, SETTINGS_TAB,
-    SHOW_TIP, SHOW_TMUX_GATEWAY, context, show_selection, shown_number,
+    NEXT_WINDOW, OF_COMPLETIONS, OPEN_THEMES, PERFORMANCE, PLUGINS, PREVIOUS_WINDOW, READ_ONLY,
+    REMOVE_HOST, REMOVE_NOTE, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS, SETTINGS,
+    SETTINGS_TAB, SHOW_COMPLETIONS, SHOW_TIP, SHOW_TMUX_GATEWAY, context, show_selection,
+    shown_number,
 };
 use crate::drawing::Backend;
 use crate::mouse;
@@ -120,6 +121,8 @@ impl<B: Backend> App<B> {
                         && command.name != ANNOTATE
                         && command.name != CLEAR_HISTORY
                         && !super::suggestions::takes(&command.name)
+                        && command.name != SHOW_COMPLETIONS
+                        && !OF_COMPLETIONS.contains(&command.name.as_str())
                         && !taken.contains(&command.name.as_str())
                 })
                 .map(of)
@@ -869,6 +872,7 @@ pub(super) fn main_menu(
                     && command.name != REMOVE_HOST
                     && command.name != CLEAR_HISTORY
                     && !super::suggestions::takes(&command.name)
+                    && !OF_COMPLETIONS.contains(&command.name.as_str())
                     && !CONTEXT_ONLY.contains(&command.name.as_str())
                     && !taken.contains(&command.name.as_str())
             })

@@ -282,8 +282,9 @@ impl<B: Backend> App<B> {
             let Some(placed) = state.chrome[at].placed.clone() else {
                 continue;
             };
-            // A panel at a pane's corner or across its top shows while its
-            // pane does, and hides behind another tab or a zoomed pane.
+            // A panel at a cell of a pane, its corner or across its top
+            // shows while its pane does, and hides behind another tab or a
+            // zoomed pane.
             if !anchor_shows(state, &placed.options.anchor) {
                 state.panels.hide(id);
                 state.chrome[at].frame = None;
@@ -775,16 +776,15 @@ fn anchor_pane(anchor: &PanelAnchor) -> Option<host::PaneId> {
 }
 
 /// Whether a panel of `anchor` shows in `state`'s window: one at a pane's
-/// corner or across its top while the window shows its pane, behind no
-/// other tab nor a zoomed pane; any other always.
+/// cell, its corner or across its top while the window shows its pane,
+/// behind no other tab nor a zoomed pane; any other always.
 pub(super) fn anchor_shows<B: Backend>(state: &Window<B>, anchor: &PanelAnchor) -> bool {
-    match anchor {
-        PanelAnchor::PaneCorner { pane, .. } | PanelAnchor::PaneTop(pane) => state
+    anchor_pane(anchor).is_none_or(|pane| {
+        state
             .views
             .iter()
-            .any(|view| view.pane == PaneId::of(pane.0)),
-        _ => true,
-    }
+            .any(|view| view.pane == PaneId::of(pane.0))
+    })
 }
 
 /// The point of `anchor`, in pixels, where a menu that the platform places

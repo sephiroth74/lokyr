@@ -5412,7 +5412,16 @@ impl Calling<'_> {
                     let given = held.completions.iter().take(*limit);
                     given.take(host::MOST_COMPLETIONS).cloned().collect()
                 });
+                // The cursor's cell, as the pane has it, goes back to where
+                // the name starts, a cell a character.
+                let cursor = line.map(|_| held.cursor);
                 let line = line.map_or_default(|line| line.before.clone());
+                let start = line
+                    .chars()
+                    .rev()
+                    .position(|c| matches!(c, ' ' | '/' | '\'' | '"'));
+                let name = start.unwrap_or(line.chars().count());
+                let start = line.chars().count() - name;
                 let (asked, id) = (*pane, self.host.next_id());
                 // The ask of the same pane before it has no answer.
                 self.host.owed.retain(
@@ -5423,6 +5432,11 @@ impl Calling<'_> {
                     pane: asked,
                     // A first word, as of no space typed after it.
                     command: !line.is_empty() && !line.trim_start().contains(' '),
+                    start,
+                    cell: cursor.map(|(column, row)| {
+                        let name = u16::try_from(name).unwrap_or(u16::MAX);
+                        (column.saturating_sub(name), row)
+                    }),
                     line,
                     completions,
                     complete,
@@ -5878,6 +5892,26 @@ impl Calling<'_> {
                         .check()
                         .map_err(|message| Error::new(Code::Failed, message))?;
                 }
+                Response::Done
+            }
+            Request::CompleteLine {
+                pane,
+                line,
+                erase,
+                insert,
+            } => {
+                let completion = host::LineCompletion {
+                    line,
+                    erase: *erase,
+                    insert,
+                };
+                completion
+                    .check()
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                self.writable_pane(*pane)?;
+                let typed = self.host.held(*pane)?.typed_line.as_ref();
+                host::check_completion(*pane, typed, &completion)
+                    .map_err(|why| Error::new(Code::Unavailable, why))?;
                 Response::Done
             }
             Request::RunLine { pane, line } => {

@@ -36,6 +36,7 @@ fn it_binds_its_keys_in_their_order_and_registers_no_command() {
     let (blocks, rest) = rest.split_at(BLOCKS.len());
     let (selected, rest) = rest.split_at(BLOCK_SELECTED.len());
     let (suggestion, rest) = rest.split_at(SUGGESTION.len());
+    let (completions, rest) = rest.split_at(COMPLETIONS.len());
     let (in_panels, rest) = rest.split_at(IN_PANELS.len());
     let (copy_mode, counts) = rest.split_at(COPY_MODE.len());
     let bound: Vec<(&str, &str)> = plain
@@ -85,6 +86,21 @@ fn it_binds_its_keys_in_their_order_and_registers_no_command() {
     assert_eq!(unargued(selected, Some(IN_BLOCK)), BLOCK_SELECTED);
     // And those of the line suggested at the prompt.
     assert_eq!(unargued(suggestion, Some(IN_SUGGESTION)), SUGGESTION);
+    // And those of the completions' popup, of an argument or none.
+    let popup: Vec<_> = completions
+        .iter()
+        .map(|binding| {
+            let argument = binding.args.iter().next();
+            assert!(binding.args.len() <= 1);
+            (
+                binding.keys.as_str(),
+                binding.command.as_str(),
+                argument.map(|(name, value)| (name.as_str(), value.clone())),
+                binding.when.as_deref().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(popup, COMPLETIONS);
     let jumps: Vec<&str> = BINDINGS
         .iter()
         .filter(|(keys, _)| BLOCKS.iter().any(|(blocks, _)| blocks == keys))
@@ -215,6 +231,11 @@ fn the_guide_s_table_of_the_defaults_is_the_plugin_s_keys() {
                 .chain(&BLOCK_SELECTED)
                 .chain(&SUGGESTION)
                 .map(|&(keys, command)| (keys.to_owned(), command.to_owned())),
+        )
+        .chain(
+            COMPLETIONS
+                .iter()
+                .map(|(keys, command, ..)| ((*keys).to_owned(), (*command).to_owned())),
         )
         .chain(
             IN_PANELS

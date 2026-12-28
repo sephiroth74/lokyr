@@ -122,6 +122,7 @@ export type Cx = {
     typed_line: (pane: PaneId) -> (TypedLine?, string?, number?),
     past_commands: (pane: PaneId, start: string, limit: number) -> (number?, string?, number?),
     completions: (pane: PaneId, limit: number) -> (number?, string?, number?),
+    complete_line: (pane: PaneId, line: string, erase: number, insert: string) -> (true?, string?, number?),
     suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (true?, string?, number?),
     replace_shell_suggestions: (on: boolean) -> (true?, string?, number?),
     run_line: (pane: PaneId, line: string) -> (true?, string?, number?),
@@ -238,7 +239,7 @@ export type Event =
     | { kind: "viewport-changed", pane: PaneId, viewport: Viewport }
     | { kind: "line-changed", pane: PaneId, line: TypedLine? }
     | { kind: "past-commands", id: number, pane: PaneId, commands: { PastCommand } }
-    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, completions: { Completion }, complete: boolean }
+    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, start: number, cell: { number }?, completions: { Completion }, complete: boolean }
     | { kind: "command-started", pane: PaneId, command: number }
     | { kind: "command-ended", pane: PaneId, command: number, status: number? }
     | { kind: "tab-bar-resized", width: number }
@@ -333,6 +334,7 @@ export type Node = {
     items: { ListItem }?,
     row_height: number?,
     menu: boolean?,
+    unselected: boolean?,
     progress: Progress?,
     tabs: { Tab }?,
     distribution: Distribution?,

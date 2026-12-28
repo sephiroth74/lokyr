@@ -219,7 +219,7 @@ The integration on a host marks the commands of an interactive shell in a termin
 
 ## Your command history
 
-Lokyr keeps the commands that you run in its panes while a plugin that offers them again is on, such as the [command suggestions](suggestions.md), which are on by default. With none on, it keeps nothing. · not released yet
+Lokyr keeps the commands that you run in its panes while a plugin that offers them again is on, such as the [command suggestions](suggestions.md) and the [completions](completions.md), which are on by default. With none on, it keeps nothing. · not released yet
 
 It keeps the last 10,000, each with its folder, its host if it ran over `ssh`, its exit status and the time it started, in `~/Library/Application Support/lokyr/state/command-history.jsonl`, a file that only your account can read. Lokyr sends it nowhere.
 

@@ -9,7 +9,7 @@
 use std::time::{Duration, Instant};
 
 use lokyr_kernel::commands::{Args, Code, Error, Value};
-use lokyr_kernel::keymap::Keymap;
+use lokyr_kernel::keymap::{self, Keymap};
 use lokyr_kernel::l10n::Arg;
 use lokyr_kernel::plugins::{self, Plugins, host};
 use lokyr_kernel::workspace::{Pane, PaneId};
@@ -190,23 +190,35 @@ fn to_take<B: Backend>(state: &Window<B>, pane: &Pane, now: Instant) -> Option<S
     if live.below || !live.after.is_empty() {
         return None;
     }
+    let typed = typed_before(state, pane, &live, now)?;
+    let rest = shown.line.strip_prefix(typed)?;
+    (!rest.is_empty()).then(|| rest.to_owned())
+}
+
+/// The text before the cursor of the prompt of `pane`, whose terminal shows
+/// `live`, with what the user typed in its window, of `state`, that it does
+/// not show yet; none right after a key whose effect did not show yet.
+fn typed_before<'a, B: Backend>(
+    state: &'a Window<B>,
+    pane: &Pane,
+    live: &'a host::TypedLine,
+    now: Instant,
+) -> Option<&'a str> {
     let ahead = state
         .ahead
         .as_ref()
         .filter(|ahead| ahead.pane == pane.id() && now.duration_since(ahead.at) < AWAITED);
-    let typed = match ahead {
+    match ahead {
         Some(ahead) => {
             let line = ahead.line.as_deref()?;
-            if line.starts_with(&live.before) {
+            Some(if line.starts_with(&live.before) {
                 line
             } else {
                 &live.before
-            }
+            })
         }
-        None => &live.before,
-    };
-    let rest = shown.line.strip_prefix(typed)?;
-    (!rest.is_empty()).then(|| rest.to_owned())
+        None => Some(&live.before),
+    }
 }
 
 /// Whether the command `name` takes a suggestion, whose key goes to the
@@ -327,6 +339,52 @@ impl<B: Backend> App<B> {
         self.typed_into(window);
         platform.request_frame(window);
         Ok(())
+    }
+
+    /// Types at the prompt of `pane` what its line lacks of `completion`,
+    /// as a plugin asks for the user, into it and the panes that its input
+    /// goes to: the characters that go, each of a Backspace, then the text;
+    /// nothing of a line that is another by now.
+    pub(super) fn complete_line(
+        &mut self,
+        platform: &mut dyn Platform,
+        pane: PaneId,
+        completion: &host::LineCompletion<'_>,
+    ) {
+        let Some(window) = self.window_of(pane) else {
+            return;
+        };
+        let now = Instant::now();
+        let (Some(state), Some(found)) = (self.windows.get_mut(&window), self.workspace.pane(pane))
+        else {
+            return;
+        };
+        let left = found.typed_line().and_then(|live| {
+            typed_before(state, found, &live, now).and_then(|typed| completion.left(typed))
+        });
+        let Some((erase, insert)) = left.filter(|_| !found.read_only()) else {
+            return;
+        };
+        typed(state, found, (erase == 0).then_some(insert.as_str()));
+        let backspace = keymap::Combo {
+            mods: keymap::Mods::default(),
+            press: keymap::Press::Named(keymap::Named::Backspace),
+        };
+        for pane in self.workspace.broadcast_panes(pane) {
+            if let Some(pane) = self.workspace.pane(pane) {
+                for _ in 0..erase {
+                    lokyr_kernel::typed::send(pane, backspace);
+                }
+                pane.text(&insert);
+            }
+        }
+        state.blink.restart(now);
+        let focused = self.workspace.focused(state.window).map(Pane::id);
+        if focused == Some(pane) {
+            self.close_typing_panels(platform, window);
+            self.typed_into(window);
+        }
+        platform.request_frame(window);
     }
 
     /// Has the shells' own suggestions rest, or come back, from each

@@ -1274,6 +1274,8 @@ fn a_word_is_completed_where_a_shell_of_this_machine_edits_its_line_but_fish_s()
     };
     next(pane, "ls zsh");
     let place = pane.completion_place().unwrap();
+    let (column, row) = pane.terminal().unwrap().cursor_cell();
+    assert_eq!(column, 8);
     assert_eq!(
         place,
         crate::completions::Place {
@@ -1282,6 +1284,11 @@ fn a_word_is_completed_where_a_shell_of_this_machine_edits_its_line_but_fish_s()
             folder: Some(folder),
             path: Some("/zsh/bin".to_owned()),
             shell: Some("zsh".to_owned()),
+            cursor: Some(crate::completions::Cursor {
+                cell: (column, row),
+                columns: grid().columns,
+                widths: pane.terminal().unwrap().widths(),
+            }),
         }
     );
     next(pane, "ls fish");

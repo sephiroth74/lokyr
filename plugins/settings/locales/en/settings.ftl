@@ -120,6 +120,7 @@ section-plugin-blocks = Blocks
 section-plugin-quick-tips = Quick Tips
 section-plugin-links = Hints and Smart Selection
 section-plugin-suggestions = Command Suggestions
+section-plugin-completions = Completions
 
 # A replaced plugin's section, of the plugin that replaces it.
 settings-replaced = { $plugin } replaces this plugin while it runs: these settings apply while it is off.

@@ -13,6 +13,7 @@ The pages of Lokyr's documentation, in their groups and their order: lokyr.dev s
 - [Shell integration](shell-integration.md)
 - [Blocks](blocks.md)
 - [Command suggestions](suggestions.md)
+- [Completions](completions.md)
 - [AI agents](agents.md)
 - [Progress and status](progress-and-status.md)
 - [Notifications](notifications.md)

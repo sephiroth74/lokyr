@@ -197,6 +197,16 @@ impl Keymap {
         &self.bindings
     }
 
+    /// Whether a binding looks at the context `name`.
+    pub fn mentions(&self, name: &str) -> bool {
+        self.bindings.iter().any(|binding| {
+            binding
+                .when
+                .as_ref()
+                .is_some_and(|when| when.mentions(name))
+        })
+    }
+
     /// The keys that a menu's item shows for `command`, run without
     /// arguments: of its bindings of one key, in every context, whose key
     /// no later binding takes, alone or as the first of a sequence, as a

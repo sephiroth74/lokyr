@@ -163,13 +163,21 @@ fn a_when_holds_in_its_contexts() {
         ]))
         .holds_when(&when)
     );
+    // And while it has an item of a list selected.
+    let when = When::parse("search.find-all.selected").unwrap();
+    assert!((context(&["search.find-all.selected"])).holds_when(&when));
+    assert!(!(context(&["search.find-all.open", "search.selected"])).holds_when(&when));
+    // At a prompt, of a shell of its own or not.
+    let when = When::parse("pane.prompt && !pane.fish").unwrap();
+    assert!((context(&["pane.prompt", "pane.focused"])).holds_when(&when));
+    assert!(!(context(&["pane.prompt", "pane.fish"])).holds_when(&when));
     for text in [
         "focus",
         "pane.open",
         "pane.focsued",
         "search.shown",
         "search.open.now",
-        "search.find.selected",
+        "search.find.shown",
         "search.find.open.now",
         "search.Find.open",
         "search..open",
@@ -771,4 +779,19 @@ fn a_global_key_binds_one_key_with_a_modifier_outside_the_windows_keymap() {
     // The windows' keymap has the others alone.
     let keymap = Keymap::with_config(Vec::new(), &config);
     assert_eq!(keymap.bindings(), [binding("cmd+n", "window.new", None)]);
+}
+
+#[test]
+fn a_keymap_tells_the_contexts_that_its_bindings_look_at() {
+    let bound = |when| Keymap::new(vec![binding("ctrl+space", "popup.show", when)]);
+    assert!(!bound(None).mentions("pane.prompt"));
+    assert!(!bound(Some("pane.focused")).mentions("pane.prompt"));
+    for when in [
+        "pane.prompt",
+        "!pane.prompt",
+        "pane.focused && !pane.prompt",
+        "(selection || pane.prompt) && pane.focused",
+    ] {
+        assert!(bound(Some(when)).mentions("pane.prompt"), "{when}");
+    }
 }

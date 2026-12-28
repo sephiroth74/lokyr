@@ -439,6 +439,56 @@
     "when": null
   },
   {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.close",
+    "params": [],
+    "plugin": "lokyr/completions",
+    "title": "Close the Completions",
+    "when": "completions.popup.open"
+  },
+  {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.insert",
+    "params": [
+      {
+        "default": {
+          "boolean": false
+        },
+        "kind": "boolean",
+        "name": "goes-on"
+      }
+    ],
+    "plugin": "lokyr/completions",
+    "title": "Insert the Completion",
+    "when": "completions.popup.open"
+  },
+  {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.move",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "delta"
+      }
+    ],
+    "plugin": "lokyr/completions",
+    "title": "Move in the Completions",
+    "when": "completions.popup.open"
+  },
+  {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.show",
+    "params": [],
+    "plugin": "lokyr/completions",
+    "title": "Show Completions",
+    "when": "pane.prompt && !pane.fish && !pane.read-only"
+  },
+  {
     "capabilities": [
       "terminal-read",
       "pane-view",

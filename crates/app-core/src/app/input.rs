@@ -2617,6 +2617,11 @@ pub(super) fn key_context<B: Backend>(
         if let (Some(panel), true) = (panel, shows) {
             context.hold(format!("{namespace}.open"));
             context.hold(format!("{namespace}.{panel}.open"));
+            // Of an item that the plugin selects as its next tree comes,
+            // too, so that the key right after finds it.
+            if view.select.is_some() || view.surface.lists.any_selected() {
+                context.hold(format!("{namespace}.{panel}.selected"));
+            }
         }
         if focused_view == Some(view.id) {
             context.hold(format!("{namespace}.focused"));

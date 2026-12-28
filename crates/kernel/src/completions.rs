@@ -17,6 +17,7 @@ use std::time::{Duration, Instant, SystemTime};
 use lokyr_plugin_sdk::host::{Completion, CompletionKind, MOST_COMPLETIONS};
 use lokyr_plugin_sdk::text::is_hidden;
 use lokyr_pty::Volumes;
+use lokyr_vt_core::unicode::Widths;
 
 use crate::asked::{Answer, asked};
 
@@ -57,6 +58,34 @@ pub struct Place {
     pub path: Option<String>,
     /// The shell's name, as `zsh`, if it is known.
     pub shell: Option<String>,
+    /// The line's cursor in its terminal.
+    pub cursor: Option<Cursor>,
+}
+
+/// A line's cursor in its terminal's cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cursor {
+    /// Its cell, by its column and its row's number.
+    pub cell: (u16, i64),
+    /// The columns of the terminal, at whose end a line goes on to the row
+    /// below.
+    pub columns: u16,
+    /// How the terminal counts the cells of text.
+    pub widths: Widths,
+}
+
+impl Cursor {
+    /// The cell where `text`, which ends at the cursor, starts.
+    fn start_of(&self, text: &str) -> (u16, i64) {
+        let cells: i64 = text
+            .chars()
+            .map(|c| i64::from(self.widths.char_width(c)))
+            .sum();
+        let columns = i64::from(self.columns.max(1));
+        let at = i64::from(self.cell.0) - cells;
+        let column = u16::try_from(at.rem_euclid(columns)).unwrap_or(0);
+        (column, self.cell.1 + at.div_euclid(columns))
+    }
 }
 
 /// What may complete a word.
@@ -66,6 +95,11 @@ pub struct Found {
     pub line: String,
     /// Whether the word stands for a command's name.
     pub command: bool,
+    /// How many characters of the line come before the name that they
+    /// complete.
+    pub start: usize,
+    /// The cell where that name starts.
+    pub cell: Option<(u16, i64)>,
     /// The completions, in their names' order.
     pub completions: Vec<Completion>,
     /// Whether they are all there are.
@@ -207,8 +241,10 @@ impl Look<'_> {
             text,
         } = word::at_end(&place.line, home);
         let mut completions = Vec::new();
+        let mut start = place.line.len();
         if let Some(text) = &text {
             for typed in text.paths() {
+                start = typed.starts_at().unwrap_or(place.line.len());
                 if typed.is_option() {
                     continue;
                 }
@@ -227,9 +263,12 @@ impl Look<'_> {
                 }
             }
         }
+        let (before, name) = place.line.split_at(start);
         Found {
-            line: place.line,
             command,
+            start: before.chars().count(),
+            cell: place.cursor.map(|cursor| cursor.start_of(name)),
+            line: place.line,
             completions,
             complete: self.complete,
         }

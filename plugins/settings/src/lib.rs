@@ -3001,6 +3001,7 @@ fn icon_of(section: &SettingsSection) -> &'static str {
             "quick-tips" => "lightbulb",
             "links" => "link",
             "suggestions" => "chevron-right",
+            "completions" => "whole-word",
             _ => "extensions",
         };
     }

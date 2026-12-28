@@ -3118,6 +3118,7 @@ fn capabilities(world: &World) -> Scenario {
             // The commands run before, and what has Lokyr keep them.
             (past_commands(world.pane, "git "), lacks("history-read")),
             (completions(world.pane), lacks("terminal-read")),
+            (complete_line(world.pane, "ls", 0, "l"), lacks("pty-write")),
             (
                 Request::Subscribe(vec!["past-commands".to_owned()]),
                 lacks("history-read"),
@@ -4353,6 +4354,16 @@ fn completions(pane: PaneId) -> Request {
     Request::Completions { pane, limit: 10 }
 }
 
+/// What completes `line` at `pane`'s prompt, of `erase` and `insert`.
+fn complete_line(pane: PaneId, line: &str, erase: usize, insert: &str) -> Request {
+    Request::CompleteLine {
+        pane,
+        line: line.to_owned(),
+        erase,
+        insert: insert.to_owned(),
+    }
+}
+
 /// What every plugin meets of its state and of the reads of rows: a state
 /// kept, which a read of the same call does not see, and one refused; a
 /// read of rows, whose rows come as an event; the styles of a row that the
@@ -4452,9 +4463,45 @@ fn state_and_rows(world: &World) -> Scenario {
                     pane: world.pane,
                     line: String::new(),
                     command: false,
+                    start: 0,
+                    cell: None,
                     completions: Vec::new(),
                     complete: true,
                 }],
+            },
+            // A line completed, of a pane whose shell shows no prompt, and of
+            // what no line takes.
+            Step {
+                wait: 0,
+                asks: vec![
+                    (
+                        complete_line(world.pane, "ls", 0, " -l"),
+                        failed(
+                            Code::Unavailable,
+                            &format!(
+                                "the shell of the pane {} is not at its prompt",
+                                world.pane.0
+                            ),
+                        ),
+                    ),
+                    (
+                        complete_line(world.pane, "ls", 3, ""),
+                        failed(Code::Failed, "a line of 2 characters loses no 3"),
+                    ),
+                    (
+                        complete_line(world.pane, "ls", 0, "\r"),
+                        failed(
+                            Code::Failed,
+                            "what completes a line holds no control character, nor one that hides",
+                        ),
+                    ),
+                    (
+                        complete_line(NO_PANE, "ls", 0, " -l"),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                ],
+                posts: Vec::new(),
+                heard: Vec::new(),
             },
             // A search of the pane's terminal, whose one match, of the
             // program's line, comes as an event; and what is refused.
