@@ -26,6 +26,7 @@ mod automation;
 mod awake;
 mod broadcast;
 mod chrome;
+mod completions;
 mod configs;
 mod consent;
 mod copy;

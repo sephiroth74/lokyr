@@ -730,6 +730,9 @@ pub struct App<B: Backend> {
     /// while a plugin follows them, and looked through on a thread of
     /// their own.
     history: lokyr_kernel::history::History,
+    /// What may complete the word at a prompt, looked for on a thread of
+    /// their own.
+    completions: lokyr_kernel::completions::Completions,
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
@@ -1315,6 +1318,7 @@ impl<B: Backend> App<B> {
             ssh_folder: std::env::home_dir().map(|home| home.join(".ssh")),
             ssh_hosts: lokyr_kernel::ssh::config::Cache::default(),
             history: lokyr_kernel::history::History::default(),
+            completions: lokyr_kernel::completions::Completions::default(),
             cursor_guide: config.cursor.guide,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
@@ -4196,6 +4200,8 @@ impl<B: Backend> App<B> {
         self.waker = Some(waker.clone());
         let wakes = waker.clone();
         self.history.set_wake(move || wakes.wake());
+        let wakes = waker.clone();
+        self.completions.set_wake(move || wakes.wake());
         self.plugins.set_wake(move || waker.wake());
         // Their states and their sections of the config, which their
         // activation reads, the installed plugins' too. A bench's plugins
@@ -4424,6 +4430,7 @@ impl<B: Backend> App<B> {
             ssh_folder: self.ssh_folder.as_deref(),
             ssh_hosts: &self.ssh_hosts,
             history: &self.history,
+            completions: &self.completions,
             menu_bar: &menu_bar,
             plugins: &plugin_infos,
             config: &self.config,

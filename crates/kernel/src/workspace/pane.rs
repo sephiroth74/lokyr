@@ -1048,6 +1048,48 @@ impl Pane {
         })
     }
 
+    /// Where the shell at its prompt edits a line, for a look at what may
+    /// complete the word at the cursor: of a shell of this machine alone,
+    /// whose line is one, and not fish's, which completes words itself; the
+    /// line and the folder as [`Pane::history_place`] takes them, and the
+    /// folder that the system tells, of its shell or of its program.
+    pub fn completion_place(&self) -> Option<crate::completions::Place> {
+        let (line, told, note) = {
+            let terminal = self.session.as_ref()?.lock();
+            (
+                terminal.typed_line(),
+                terminal.working_directory().cloned(),
+                terminal.shell_note(),
+            )
+        };
+        let line = match line {
+            Some(line) => self.of_line(line)?,
+            None => self.line_told.clone()?,
+        };
+        if line.host.is_some() || line.below {
+            return None;
+        }
+        let shell = match &note {
+            Some(note) => Some(note.shell.clone()),
+            None => self
+                .foreground_program()
+                .filter(|program| is_shell(program)),
+        };
+        if shell.as_deref() == Some("fish") {
+            return None;
+        }
+        let (host, told) = self.told_place(told.as_ref(), &lokyr_pty::host_name());
+        Some(crate::completions::Place {
+            line: line.before,
+            told: told.filter(|_| host.is_none()).map(PathBuf::from),
+            folder: self.new_pane_directory(),
+            path: note
+                .and_then(|note| note.path.clone())
+                .or_else(|| std::env::var("PATH").ok()),
+            shell,
+        })
+    }
+
     /// Matches each line of its program's output against `triggers` from
     /// now, as [`Session::set_triggers`] does; nothing of a pane whose
     /// program did not start.

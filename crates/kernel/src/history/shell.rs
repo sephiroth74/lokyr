@@ -3,7 +3,7 @@
 //! ASCII it writes its own way, and bash's, of times or of none.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 use super::is_kept;
@@ -14,9 +14,6 @@ pub(super) const MOST_READ: u64 = 4 << 20;
 
 /// The most files whose lines are held.
 const MOST_FILES: usize = 4;
-
-/// The most links from the file that a shell names to the one it is.
-const MOST_LINKS: usize = 8;
 
 /// A shell's own history file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,7 +93,7 @@ impl Shells {
     /// that is not absolute, of anything but a file, or of one on a volume
     /// that may not answer, such as a share of the network.
     pub fn lines(&mut self, file: &ShellFile) -> Option<&Lines> {
-        let place = resolved(&file.path)?;
+        let place = lokyr_pty::Volumes::now().reached(&file.path)?;
         let metadata = fs::metadata(&place).ok().filter(fs::Metadata::is_file)?;
         let stamp = (metadata.len(), metadata.modified().ok());
         let held = self.files.iter().position(|(held, _, _)| held == file);
@@ -113,23 +110,6 @@ impl Shells {
         self.files.push(read);
         self.files.last().map(|(_, _, lines)| lines)
     }
-}
-
-/// The file that `path`, absolute, is or links to, of no look at a volume
-/// that may not answer.
-fn resolved(path: &Path) -> Option<PathBuf> {
-    let mut path = path.to_owned();
-    let volumes = lokyr_pty::Volumes::now();
-    for _ in 0..MOST_LINKS {
-        if !path.is_absolute() || volumes.may_wait(&path) {
-            return None;
-        }
-        match fs::read_link(&path) {
-            Ok(target) => path = path.parent()?.join(target),
-            Err(_) => return Some(path),
-        }
-    }
-    None
 }
 
 /// The command lines of `bytes`, a file of `kind`.

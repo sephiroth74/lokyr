@@ -572,6 +572,18 @@ fn functions(lua: &Lua, hosted: &Arc<Mutex<Hosted>>) -> mlua::Result<Table> {
     )?;
     let hosted = of();
     table.raw_set(
+        "set_completions",
+        lua.create_function(move |_, completions: Value| {
+            let completions: Vec<lokyr_plugin_sdk::host::Completion> =
+                shape::from_lua(completions).map_err(mlua::Error::runtime)?;
+            with(&hosted, |Hosted { host, .. }| {
+                host.pane(PaneId(1)).completions = completions;
+            });
+            Ok(())
+        })?,
+    )?;
+    let hosted = of();
+    table.raw_set(
         "suggestion",
         lua.create_function(move |lua, ()| {
             let suggestion = with(&hosted, |Hosted { host, .. }| {

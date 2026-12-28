@@ -229,6 +229,8 @@ pub(super) struct App {
     pub(super) ssh_hosts: crate::ssh::config::Cache,
     /// The commands run before, in memory alone.
     pub(super) history: crate::history::History,
+    /// What completes the word at a prompt.
+    pub(super) completions: crate::completions::Completions,
 }
 
 /// The themes of an app of the tests: the built-in ones, dark in force.
@@ -282,6 +284,7 @@ impl App {
             ssh_folder: self.ssh_folder.as_deref(),
             ssh_hosts: &self.ssh_hosts,
             history: &self.history,
+            completions: &self.completions,
             menu_bar: &Vec::new,
             plugins: &self.plugin_infos,
             config: &self.config,
@@ -3667,6 +3670,88 @@ fn a_plugin_finds_the_commands_run_before_of_its_last_ask_of_a_pane() {
             commands: vec![past("git fetch", true, 1), past("git push", false, 2)],
         }]
     );
+}
+
+#[test]
+fn a_plugin_finds_what_completes_a_word_of_its_last_ask_of_a_pane() {
+    let mut app = App::default();
+    let window = window(
+        &mut app,
+        concat!(
+            "cd /; stty -icanon -echo; ",
+            r"printf '\033]133;A\007$ \033]133;B\007ls /us'; read line",
+        ),
+    );
+    let pane = app.workspace.active_pane(window).unwrap();
+    let start = Instant::now();
+    let typed = |app: &App| {
+        let line = app.workspace.pane(pane).unwrap().typed_line();
+        line.is_some_and(|line| line.before == "ls /us")
+    };
+    while !typed(&app) {
+        assert!(start.elapsed() < Duration::from_secs(10), "no prompt");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let mut plugins = Plugins::new();
+    let log = Rc::new(RefCell::new((Vec::new(), Vec::new())));
+    let (asked, heard) = (Rc::clone(&log), Rc::clone(&log));
+    plugins
+        .add(
+            "asker",
+            Box::new(Scripted {
+                activate: Box::new(|cx| cx.register_command(command("asker.ask"))),
+                on_command: Box::new(move |cx, _, _| {
+                    let pane = cx.focused_pane().unwrap();
+                    // An ask of another kind takes the place of none.
+                    cx.past_commands(pane, "never", 10)?;
+                    for _ in 0..3 {
+                        let id = cx.completions(pane, 1000)?;
+                        asked.borrow_mut().0.push(id);
+                    }
+                    Ok(())
+                }),
+                on_event: Some(Box::new(move |_, events| {
+                    heard.borrow_mut().1.extend(events.iter().cloned());
+                    Ok(())
+                })),
+            }),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    plugins
+        .run("asker.ask", Args::new(), &mut app.context())
+        .unwrap();
+    while plugins.waiting() || plugins.has_events() {
+        assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let (asked, heard) = &*log.borrow();
+    let mut found = 0;
+    for event in heard {
+        match event {
+            Event::PastCommands { commands, .. } => assert_eq!(*commands, []),
+            Event::Completions {
+                id,
+                pane: of,
+                line,
+                command,
+                completions,
+                complete,
+            } => {
+                found += 1;
+                assert_eq!((*id, *of), (asked[2], pane.into()));
+                assert_eq!(
+                    (line.as_str(), *command, *complete),
+                    ("ls /us", false, true)
+                );
+                let usr = completions.iter().find(|found| found.name == "usr");
+                assert_eq!(usr.map(|usr| usr.insert.as_str()), Some("r/"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!((heard.len(), found), (2, 1));
 }
 
 #[test]

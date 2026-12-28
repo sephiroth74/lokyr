@@ -3117,6 +3117,7 @@ fn capabilities(world: &World) -> Scenario {
             ),
             // The commands run before, and what has Lokyr keep them.
             (past_commands(world.pane, "git "), lacks("history-read")),
+            (completions(world.pane), lacks("terminal-read")),
             (
                 Request::Subscribe(vec!["past-commands".to_owned()]),
                 lacks("history-read"),
@@ -4347,6 +4348,11 @@ fn past_commands(pane: PaneId, start: &str) -> Request {
     }
 }
 
+/// An ask of what completes the word at `pane`'s prompt.
+fn completions(pane: PaneId) -> Request {
+    Request::Completions { pane, limit: 10 }
+}
+
 /// What every plugin meets of its state and of the reads of rows: a state
 /// kept, which a read of the same call does not see, and one refused; a
 /// read of rows, whose rows come as an event; the styles of a row that the
@@ -4426,6 +4432,28 @@ fn state_and_rows(world: &World) -> Scenario {
                     id: 0,
                     pane: world.pane,
                     commands: Vec::new(),
+                }],
+            },
+            // What completes a word, of a pane whose shell shows no prompt:
+            // nothing, and no answer to the ask of the pane before the last.
+            Step {
+                wait: 0,
+                asks: vec![
+                    (completions(world.pane), Response::Reading(0)),
+                    (completions(world.pane), Response::Reading(0)),
+                    (
+                        completions(NO_PANE),
+                        failed(Code::NotFound, "there is no pane 999999"),
+                    ),
+                ],
+                posts: Vec::new(),
+                heard: vec![Event::Completions {
+                    id: 0,
+                    pane: world.pane,
+                    line: String::new(),
+                    command: false,
+                    completions: Vec::new(),
+                    complete: true,
                 }],
             },
             // A search of the pane's terminal, whose one match, of the

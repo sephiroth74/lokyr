@@ -815,6 +815,9 @@ export type TestHost = {
     -- order that `past_commands` gives those that match, each of its line
     -- as a whole.
     set_past_commands: (commands: { PastCommand }) -> (),
+    -- Gives the word before the cursor of the line that `set_typed_line`
+    -- gives the completions `completions`, as `completions` gives them.
+    set_completions: (completions: { Completion }) -> (),
     -- The line that the plugin suggests at the pane's prompt, if it
     -- suggested one: none once the line that `set_typed_line` gives ended
     -- or was emptied.

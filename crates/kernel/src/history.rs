@@ -10,11 +10,12 @@
 //! the app quits, a moment at most, for the last ones to be written.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use lokyr_plugin_sdk::host::{MOST_PAST_COMMANDS, PastCommand};
+
+use crate::asked::{Answer, asked};
 
 mod shell;
 mod store;
@@ -98,8 +99,7 @@ enum Job {
         place: Option<Place>,
         start: String,
         limit: usize,
-        cancelled: Arc<AtomicBool>,
-        answer: mpsc::Sender<Vec<PastCommand>>,
+        answer: Answer<Vec<PastCommand>>,
     },
     Forget(String),
     Clear,
@@ -128,29 +128,7 @@ impl std::fmt::Debug for History {
 }
 
 /// The commands that an ask waits for: dropped, the ask is taken back.
-#[derive(Debug)]
-pub struct Asked {
-    answer: mpsc::Receiver<Vec<PastCommand>>,
-    cancelled: Arc<AtomicBool>,
-}
-
-impl Asked {
-    /// The commands, once they are found; none while they are not. Of a
-    /// thread that broke, no commands.
-    pub fn take(&self) -> Option<Vec<PastCommand>> {
-        match self.answer.try_recv() {
-            Ok(commands) => Some(commands),
-            Err(mpsc::TryRecvError::Empty) => None,
-            Err(mpsc::TryRecvError::Disconnected) => Some(Vec::new()),
-        }
-    }
-}
-
-impl Drop for Asked {
-    fn drop(&mut self) {
-        self.cancelled.store(true, Ordering::Relaxed);
-    }
-}
+pub type Asked = crate::asked::Asked<Vec<PastCommand>>;
 
 impl History {
     /// The commands kept in the state's folder `state`, or in memory alone
@@ -201,16 +179,14 @@ impl History {
     ///
     /// [`Request::PastCommands`]: lokyr_plugin_sdk::message::Request::PastCommands
     pub fn ask(&self, place: Option<Place>, start: &str, limit: usize) -> Asked {
-        let (sender, answer) = mpsc::channel();
-        let cancelled = Arc::new(AtomicBool::new(false));
+        let (asked, answer) = asked();
         self.send(Job::Ask {
             place,
             start: start.to_owned(),
             limit: limit.min(MOST_PAST_COMMANDS),
-            cancelled: Arc::clone(&cancelled),
-            answer: sender,
+            answer,
         });
-        Asked { answer, cancelled }
+        asked
     }
 
     /// Forgets the command of `line`, wherever it ran, and leaves it out of
@@ -300,10 +276,9 @@ fn serve(
                 place,
                 start,
                 limit,
-                cancelled,
                 answer,
             } => {
-                if !cancelled.load(Ordering::Relaxed) {
+                if !answer.is_cancelled() {
                     let found = place.map_or_default(|place| {
                         let shell = place
                             .shell
@@ -312,7 +287,7 @@ fn serve(
                             .and_then(|file| shells.lines(file));
                         store.find(&place, &start, limit, shell)
                     });
-                    if answer.send(found).is_ok() {
+                    if answer.give(found) {
                         wake();
                     }
                 }

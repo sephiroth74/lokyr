@@ -26,10 +26,10 @@ use serde::{Deserialize, Serialize};
 use crate::command::{Args, Capability, Command, Error};
 use crate::event::WorkspaceEvent;
 use crate::host::{
-    BarPlace, Binding, Bytes, Color, CommandInfo, Current, DecorationLook, Direction, Edge, Found,
-    GroupId, GroupInfo, Layout, Line, LineText, PaneId, PastCommand, ScreenPoint, Scroll,
-    SearchMatch, SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side, StyleRun,
-    TabId, TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
+    BarPlace, Binding, Bytes, Color, CommandInfo, Completion, Current, DecorationLook, Direction,
+    Edge, Found, GroupId, GroupInfo, Layout, Line, LineText, PaneId, PastCommand, ScreenPoint,
+    Scroll, SearchMatch, SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side,
+    StyleRun, TabId, TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
 };
 use crate::ui::{PanelId, PanelOptions, ViewId};
 use crate::view::Key;
@@ -909,6 +909,27 @@ pub enum Request {
         /// at most.
         limit: usize,
     },
+    /// Looks for what completes the word before the cursor of a pane's
+    /// prompt, as the shell on this machine edits a line, on a thread of
+    /// the host's: the host answers with the ask's id, and they come as an
+    /// [`Event::Completions`] of that id, to the plugin alone. For a path,
+    /// the files and folders of the one that it names from the shell's,
+    /// folders alone after `cd`, those of a `.` before their names only
+    /// after a `.` typed; for a command's name, once a letter of it is
+    /// typed, the programs of the shell's `PATH` and the shell's own. In
+    /// their names' order, those that go on as typed before those of
+    /// another case. None of a word of a variable, a pattern or an option,
+    /// of a folder of a network's volume, in fish, which has its own, of a
+    /// shell on another machine, nor of a pane that shows no prompt. A new
+    /// ask of the same pane takes the place of the plugin's last one,
+    /// which has no answer then.
+    Completions {
+        /// The pane.
+        pane: PaneId,
+        /// How many, [`MOST_COMPLETIONS`](crate::host::MOST_COMPLETIONS) at
+        /// most.
+        limit: usize,
+    },
     /// Suggests a whole command line for the one being typed at a pane's
     /// prompt, or none, in place of the plugin's last one of the pane: the
     /// host draws what the typed text lacks after the cursor, faint, never
@@ -1657,6 +1678,9 @@ impl Request {
             Self::SetBroadcast { .. } | Self::SetPaneBroadcast { .. } | Self::OpenPopup { .. } => {
                 vec![Capability::WorkspaceWrite, Capability::PtyWrite]
             }
+            // The line typed at the prompt, and what the folder of the
+            // pane's shell holds.
+            Self::Completions { .. } => vec![Capability::TerminalRead, Capability::ProcessRead],
             // A key as the user presses it, whose binding runs a command.
             Self::PressKey { .. } => vec![Capability::UserCommands, Capability::PtyWrite],
             // A new pane of environment variables, which can run a command
@@ -1732,7 +1756,8 @@ impl Request {
             | Self::ScreenCells(_)
             | Self::RowCells { .. }
             | Self::EditedLine(_)
-            | Self::TypedLine(_) => Some(Capability::TerminalRead),
+            | Self::TypedLine(_)
+            | Self::Completions { .. } => Some(Capability::TerminalRead),
             Self::WorkingDirectory(_)
             | Self::Agents
             | Self::SessionFolders
@@ -1926,6 +1951,7 @@ impl Request {
             | Self::EditedLine(_)
             | Self::TypedLine(_)
             | Self::PastCommands { .. }
+            | Self::Completions { .. }
             | Self::SelectedBlock(_)
             | Self::Viewport(_)
             | Self::CursorCell(_)
@@ -2437,6 +2463,26 @@ pub enum Event {
         /// The commands, the first the one to suggest.
         commands: Vec<PastCommand>,
     },
+    /// What completes the word before the cursor that the plugin asked for,
+    /// to it alone, whether it subscribed to them or not, as
+    /// [`Request::Completions`] tells them.
+    Completions {
+        /// The ask's id.
+        id: u64,
+        /// The pane.
+        pane: PaneId,
+        /// The line's text before the cursor as the host looked, which they
+        /// go on from: once the line is another, they are of it no more.
+        line: String,
+        /// Whether the word stands for a command's name, rather than one of
+        /// its parameters.
+        command: bool,
+        /// The completions.
+        completions: Vec<Completion>,
+        /// Whether they are all there are: not past the ask's limit, nor
+        /// of a folder too large to be looked through.
+        complete: bool,
+    },
     /// A command that the shell marked started in a pane, as its output's
     /// mark came, of its id among the pane's commands, as a read of them
     /// gives it, to a plugin of `history-read` or `process-read`.
@@ -2686,6 +2732,7 @@ impl Event {
             Self::ViewportChanged { .. } => VIEWPORT_CHANGED,
             Self::LineChanged { .. } => LINE_CHANGED,
             Self::PastCommands { .. } => PAST_COMMANDS,
+            Self::Completions { .. } => "completions",
             Self::CommandStarted { .. } => COMMAND_STARTED,
             Self::CommandEnded { .. } => COMMAND_ENDED,
             Self::ConfigChanged => "config-changed",
@@ -2896,7 +2943,9 @@ impl Request {
             Self::FocusedWindow { .. } | Self::OpenQuickWindow { .. } => "window",
             Self::FocusedPane { .. } | Self::Split { .. } | Self::OpenPopup { .. } => "pane",
             Self::LineText { .. } => "line",
-            Self::ReadLines { .. } | Self::PastCommands { .. } => "reading",
+            Self::ReadLines { .. } | Self::PastCommands { .. } | Self::Completions { .. } => {
+                "reading"
+            }
             Self::Search { .. } => "searching",
             Self::CursorCell { .. } => "cell",
             Self::SearchMatches { .. } => "matches",

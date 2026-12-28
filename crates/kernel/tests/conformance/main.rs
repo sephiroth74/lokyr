@@ -330,6 +330,21 @@ impl Symbols {
                 pane: self.pane(pane),
                 commands,
             },
+            Event::Completions {
+                pane,
+                line,
+                command,
+                completions,
+                complete,
+                ..
+            } => Event::Completions {
+                id: 0,
+                pane: self.pane(pane),
+                line,
+                command,
+                completions,
+                complete,
+            },
             Event::Searched {
                 pane,
                 matches,
@@ -620,6 +635,7 @@ struct Kernel {
     tailnet: lokyr_kernel::tailnet::Cache,
     ssh_hosts: lokyr_kernel::ssh::config::Cache,
     history: lokyr_kernel::history::History,
+    completions: lokyr_kernel::completions::Completions,
     /// The config in force, the default.
     config: lokyr_kernel::config::Config,
 }
@@ -710,6 +726,7 @@ impl Kernel {
             tailnet: lokyr_kernel::tailnet::Cache::with_reader(Default::default),
             ssh_hosts: lokyr_kernel::ssh::config::Cache::with_reader(|_| Vec::new()),
             history: lokyr_kernel::history::History::default(),
+            completions: lokyr_kernel::completions::Completions::default(),
             config: lokyr_kernel::config::Config::default(),
             world: World {
                 window: host::WindowId(window.get()),
@@ -752,6 +769,7 @@ impl Kernel {
             session_folders: &self.folders,
             tailnet: &self.tailnet,
             history: &self.history,
+            completions: &self.completions,
             ssh_folder: None,
             ssh_hosts: &self.ssh_hosts,
             menu_bar: &scenarios::menu_bar,
@@ -1310,11 +1328,12 @@ fn kind(request: &Request) -> usize {
         Request::PastCommands { .. } => 182,
         Request::SuggestLine { .. } => 183,
         Request::ReplaceShellSuggestions(_) => 184,
+        Request::Completions { .. } => 185,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 185;
+const KINDS: usize = 186;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

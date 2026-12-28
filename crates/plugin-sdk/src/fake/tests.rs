@@ -608,6 +608,73 @@ fn an_ask_of_past_commands_gives_those_that_go_on_and_takes_the_earlier_ones_pla
 }
 
 #[test]
+fn an_ask_of_completions_gives_those_of_the_line_typed_here_and_takes_the_earlier_ones_place() {
+    let of = |name: &str| host::Completion {
+        kind: host::CompletionKind::File,
+        name: name.to_owned(),
+        erase: 0,
+        insert: name[1..].to_owned(),
+    };
+    let mut host = FakeHost::new("acme/probe");
+    let line = |before: &str| host::TypedLine {
+        before: before.to_owned(),
+        ..host::TypedLine::default()
+    };
+    let away = host::TypedLine {
+        host: Some("server".to_owned()),
+        ..line("cat n")
+    };
+    for (id, line) in [
+        (1, None),
+        (2, Some(line("cat n"))),
+        (3, Some(away)),
+        (4, Some(line("n"))),
+    ] {
+        let pane = host.pane(PaneId(id));
+        pane.completions = vec![of("notes"), of("numbers")];
+        pane.typed_line = line;
+    }
+    let mut probe = Probe::new(|cx, _| {
+        cx.completions(PaneId(2), 1)?;
+        for (pane, limit) in [(1, 10), (2, 10), (3, 10), (4, 1)] {
+            cx.completions(PaneId(pane), limit)?;
+        }
+        Ok(())
+    });
+    host.command(&mut probe, "probe.go", Args::new()).unwrap();
+    let owed = std::mem::take(&mut host.owed);
+    let found: Vec<(u64, &str, bool, usize, bool)> = owed
+        .iter()
+        .map(|event| match event {
+            Event::Completions {
+                pane,
+                line,
+                command,
+                completions,
+                complete,
+                ..
+            } => (
+                pane.0,
+                line.as_str(),
+                *command,
+                completions.len(),
+                *complete,
+            ),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (1, "", false, 0, true),
+            (2, "cat n", false, 2, true),
+            (3, "", false, 0, true),
+            (4, "n", true, 1, false),
+        ]
+    );
+}
+
+#[test]
 fn a_read_of_commands_gives_those_that_meet_its_rows_and_the_view_its_screen() {
     let mut host = FakeHost::new("acme/probe");
     let pane = host.pane(PaneId(1));

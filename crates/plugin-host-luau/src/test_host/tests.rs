@@ -842,6 +842,69 @@ fn a_test_gives_the_pane_s_shell_its_past_commands() {
 }
 
 #[test]
+fn a_test_gives_the_word_typed_its_completions() {
+    // A plugin that copies what completes the word of each line typed.
+    const ENTRY: &str = r#"
+    return {
+        activate = function(cx)
+            assert(cx.subscribe({ "line-changed" }))
+        end,
+        on_event = function(cx, events)
+            for _, event in events do
+                if event.kind == "line-changed" and event.line then
+                    assert(cx.completions(event.pane, 10))
+                elseif event.kind == "completions" then
+                    local found = { event.line, tostring(event.command) }
+                    for _, completion in event.completions do
+                        local typed = string.rep("-", completion.erase) .. completion.insert
+                        table.insert(found, `{completion.kind} {completion.name} {typed}`)
+                    end
+                    assert(cx.set_clipboard_text(table.concat(found, "|")))
+                end
+            end
+        end,
+    }
+    "#;
+    const TEST: &str = r#"
+    return {
+        completes_the_word = function(host)
+            host.activate()
+            host.set_completions({
+                { kind = "folder", name = "Documents", erase = 2, insert = "Documents/" },
+                { kind = "file", name = "do it", insert = "\\ it" },
+            })
+            host.set_typed_line({ before = "ls do", after = "", below = false })
+            host.events({})
+            local found = "ls do|false|folder Documents --Documents/|file do it \\ it"
+            assert(host.clipboard() == found, host.clipboard())
+        end,
+    }
+    "#;
+    let package = Package::new([
+        ("src/init.luau".to_owned(), ENTRY.to_owned()),
+        ("tests/completes.luau".to_owned(), TEST.to_owned()),
+    ]);
+    let ran = run_within(
+        &Plugin {
+            name: "acme/completes",
+            capabilities: &[
+                Capability::TerminalRead,
+                Capability::ProcessRead,
+                Capability::ClipboardWrite,
+            ],
+            uses: &[],
+            slots: &[],
+            package: &package,
+            messages: &[],
+            execution: Execution::Native,
+        },
+        DEADLINE,
+    );
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0].failure, None, "{ran:?}");
+}
+
+#[test]
 fn a_test_reads_a_temporary_file_and_gives_a_folder_its_branch() {
     // A plugin that writes the screen's text as a temporary file, and the
     // branch of the pane's folder.

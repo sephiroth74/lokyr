@@ -1,5 +1,6 @@
 use std::fs;
 use std::io::Write as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use super::shell::{Lines, Shells, parse};

@@ -1199,6 +1199,40 @@ pub struct PastCommand {
     pub time: Option<u64>,
 }
 
+/// The most completions that a read of them gives.
+pub const MOST_COMPLETIONS: usize = 256;
+
+/// What completes the word at the cursor of a pane's prompt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Completion {
+    /// What it is.
+    pub kind: CompletionKind,
+    /// Its name, as a person reads it: of a file or a folder, without those
+    /// that hold it; a control character, or one that hides, by its code.
+    pub name: String,
+    /// How many of the characters before the cursor go, erased one at a
+    /// time, as where the name is of another case than what was typed: none
+    /// for most.
+    #[serde(default)]
+    pub erase: usize,
+    /// What is typed after, as the shell reads it, quoted, of the quote
+    /// that was open: a folder's ends with a `/`, its quote open still. It
+    /// holds no control character, nor one that hides.
+    pub insert: String,
+}
+
+/// What a completion is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CompletionKind {
+    /// A command: a program of the shell's `PATH`, or the shell's own.
+    Command,
+    /// A folder.
+    Folder,
+    /// Any other file.
+    File,
+}
+
 /// A command line that a plugin suggests for the one being typed at a
 /// pane's prompt, of which the host draws what the typed text lacks after
 /// the cursor, faint, until the user takes it.

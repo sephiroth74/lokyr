@@ -80,6 +80,7 @@ A plugin subscribes to the events that it hears; those that a capability guards 
 | `viewport-changed` | A pane's view scrolls or resizes, once a frame | — |
 | `command-started`, `command-ended` | A command of the shell starts or ends, of shell integration's marks | `history-read`, or `process-read` of no exit status · Since 1.4 |
 | `past-commands` | The commands run before that the plugin asked for with `past_commands`; Lokyr keeps the commands only while a plugin subscribes to it · not released yet | `history-read` |
+| `completions` | What completes the word at the prompt's cursor, as the plugin asked with `completions` · not released yet | `terminal-read` and `process-read` |
 | `pointer` | The pointer moves over a pane's cells | `pointer-read` |
 | `keys-changed` | The keymap changes | — |
 | `config-changed` | The plugin's section of the config changes | — |

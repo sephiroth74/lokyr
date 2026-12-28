@@ -1446,6 +1446,21 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Looks for what completes the word before the cursor of `pane`'s
+    /// prompt, on a thread of the host's: returns the ask's id, and they
+    /// come to [`on_event`](Plugin::on_event) as an [`Event::Completions`]
+    /// of that id, `limit` of them at most: the files and folders of the
+    /// path being typed, folders alone after `cd`, or the commands of the
+    /// name. A new ask of the same pane takes the place of the one before,
+    /// which has no answer then. Requires `terminal-read` and
+    /// `process-read`.
+    pub fn completions(&mut self, pane: PaneId, limit: usize) -> Result<u64, Error> {
+        match self.request(Request::Completions { pane, limit }) {
+            Response::Reading(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
     /// Suggests a whole command line for the one being typed at `pane`'s
     /// prompt, or none, as this call returns, in place of the plugin's last
     /// one of the pane: the host draws what the typed text lacks after the

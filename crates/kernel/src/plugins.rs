@@ -694,6 +694,9 @@ pub struct Context<'a> {
     /// The commands that the panes' shells ran, as a thread of their own
     /// looks through them.
     pub history: &'a crate::history::History,
+    /// What may complete the word at a prompt, as a thread of their own
+    /// looks for it.
+    pub completions: &'a crate::completions::Completions,
     /// The user's ssh folder, `~/.ssh`, whose config's hosts a read takes
     /// of [`Context::ssh_hosts`]; none of no home.
     pub ssh_folder: Option<&'a std::path::Path>,
@@ -1463,6 +1466,8 @@ enum Reading {
     ),
     /// The commands run before.
     Past(crate::history::Asked),
+    /// What completes the word at a pane's prompt.
+    Completions(crate::completions::Asked),
 }
 
 impl Read {
@@ -1490,15 +1495,27 @@ impl Read {
                     .take()
                     .map(|commands| Event::PastCommands { id, pane, commands })
             }
+            Reading::Completions(asked) => asked.take().map(|found| Event::Completions {
+                id,
+                pane,
+                line: found.line,
+                command: found.command,
+                completions: found.completions,
+                complete: found.complete,
+            }),
         }
     }
 
     /// Whether `later`, a read that its plugin asked for after it, takes its
-    /// place: of the commands run before, as it is, in the same pane.
+    /// place: of the commands run before, or of what completes a word, as
+    /// it is, in the same pane.
     fn gives_way_to(&self, later: &Read) -> bool {
-        matches!((&self.of, &later.of), (Reading::Past(_), Reading::Past(_)))
-            && self.pane == later.pane
-            && self.plugin == later.plugin
+        let alike = matches!(
+            (&self.of, &later.of),
+            (Reading::Past(_), Reading::Past(_))
+                | (Reading::Completions(_), Reading::Completions(_))
+        );
+        alike && self.pane == later.pane && self.plugin == later.plugin
     }
 }
 
@@ -7196,6 +7213,17 @@ impl Host<'_, '_> {
                     plugin,
                     pane,
                     of: Reading::Past(asked),
+                });
+                Response::Reading(id)
+            }
+            Asked::Completions { pane, limit } => {
+                let place = self.pane(pane)?.completion_place();
+                let id = new_id();
+                self.out.reads.push(Read {
+                    id,
+                    plugin: self.state.name.clone(),
+                    pane,
+                    of: Reading::Completions(self.context.completions.ask(place, limit)),
                 });
                 Response::Reading(id)
             }

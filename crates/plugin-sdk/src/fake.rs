@@ -137,6 +137,10 @@ pub struct FakePane {
     /// that an ask of them gives them in, of which the ask takes those that
     /// start as it says: none by default.
     pub past_commands: Vec<host::PastCommand>,
+    /// What completes the word before the cursor of its
+    /// [`typed_line`](Self::typed_line), as an ask of it gives it, of a
+    /// line of this machine: nothing by default.
+    pub completions: Vec<host::Completion>,
     /// Its view, as a read of it gives it; of none, its screen, the last
     /// of its rows held, as many as its grid's, of no scrollback above
     /// them.
@@ -350,6 +354,7 @@ impl Default for FakePane {
             edited_line: None,
             typed_line: None,
             past_commands: Vec::new(),
+            completions: Vec::new(),
             viewport: None,
             cursor: (0, 0),
             held_cursor: None,
@@ -2263,6 +2268,7 @@ impl FakeHost {
                 event,
                 Event::Lines { .. }
                     | Event::PastCommands { .. }
+                    | Event::Completions { .. }
                     | Event::Searched { .. }
                     | Event::PanelClosed(_)
                     | Event::PageShown(_)
@@ -5392,6 +5398,34 @@ impl Calling<'_> {
                     id,
                     pane: asked,
                     commands,
+                });
+                Response::Reading(id)
+            }
+            Request::Completions { pane, limit } => {
+                let held = host.held(*pane)?;
+                let line = held
+                    .typed_line
+                    .as_ref()
+                    .filter(|line| line.host.is_none() && !line.below);
+                let complete = line.is_none() || held.completions.len() <= *limit;
+                let completions = line.map_or_default(|_| {
+                    let given = held.completions.iter().take(*limit);
+                    given.take(host::MOST_COMPLETIONS).cloned().collect()
+                });
+                let line = line.map_or_default(|line| line.before.clone());
+                let (asked, id) = (*pane, self.host.next_id());
+                // The ask of the same pane before it has no answer.
+                self.host.owed.retain(
+                    |event| !matches!(event, Event::Completions { pane, .. } if *pane == asked),
+                );
+                self.host.owed.push(Event::Completions {
+                    id,
+                    pane: asked,
+                    // A first word, as of no space typed after it.
+                    command: !line.is_empty() && !line.trim_start().contains(' '),
+                    line,
+                    completions,
+                    complete,
                 });
                 Response::Reading(id)
             }

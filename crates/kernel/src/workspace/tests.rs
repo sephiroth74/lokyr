@@ -1241,6 +1241,84 @@ fn the_commands_that_start_are_told_of_their_machine_and_none_of_a_program_s_mar
 }
 
 #[test]
+fn a_word_is_completed_where_a_shell_of_this_machine_edits_its_line_but_fish_s() {
+    use crate::ssh::Seen;
+    let folder = std::env::temp_dir().canonicalize().unwrap();
+    // A prompt of each shell that notes itself, then one of a list under it.
+    let prompt = |shell: &str, after: &str| {
+        format!(
+            "printf '\\r\\n\\033]133;E;lokyr_token=t;pid=1;shell={shell};path_url=/{shell}/bin\\007\
+             \\033]133;A;lokyr_token=t\\007$ \\033]133;B\\007ls {shell}{after}'; read line; "
+        )
+    };
+    let script = format!(
+        "cd '{}'; stty -icanon -echo; read line; printf '\\033]7;file:///told\\007'; {}{}{}",
+        folder.display(),
+        prompt("zsh", ""),
+        prompt("fish", ""),
+        prompt("bash", "\\0337\\r\\nbashrc\\0338"),
+    );
+    let mut workspace = Workspace::new();
+    let window = workspace.open_window(pane(&script));
+    let id = workspace.active_pane(window).unwrap();
+    let pane = workspace.pane_mut(id).unwrap();
+    pane.terminal().unwrap().set_shell_token(Some("t"));
+    assert_eq!(pane.completion_place(), None);
+    let next = |pane: &Pane, before: &str| {
+        let start = Instant::now();
+        pane.text("\n");
+        while pane.typed_line().is_none_or(|line| line.before != before) {
+            assert!(start.elapsed() < Duration::from_secs(10), "{before}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    next(pane, "ls zsh");
+    let place = pane.completion_place().unwrap();
+    assert_eq!(
+        place,
+        crate::completions::Place {
+            line: "ls zsh".to_owned(),
+            told: Some("/told".into()),
+            folder: Some(folder),
+            path: Some("/zsh/bin".to_owned()),
+            shell: Some("zsh".to_owned()),
+        }
+    );
+    next(pane, "ls fish");
+    assert_eq!(pane.completion_place(), None);
+    next(pane, "ls bash");
+    let start = Instant::now();
+    while !pane.typed_line().unwrap().below {
+        assert!(start.elapsed() < Duration::from_secs(10), "a list");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(pane.completion_place(), None);
+    // Nor of a shell on another machine, whose prompt tells no token.
+    let window = workspace.open_window(self::pane(
+        "stty -icanon -echo; printf '\\033]133;A\\007$ \\033]133;B\\007ls'; read line",
+    ));
+    let away = workspace.active_pane(window).unwrap();
+    let start = Instant::now();
+    let typed = |workspace: &Workspace| {
+        let line = workspace.pane(away).unwrap().typed_line();
+        line.is_some_and(|line| line.before == "ls")
+    };
+    while !typed(&workspace) {
+        assert!(start.elapsed() < Duration::from_secs(10), "a prompt");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let place = |workspace: &Workspace| workspace.pane(away).unwrap().completion_place();
+    assert_eq!(place(&workspace).unwrap().line, "ls");
+    let ssh = Seen {
+        program: "/usr/bin/ssh".into(),
+        args: vec!["me@box".to_owned()],
+        directory: None,
+    };
+    workspace.set_pane_ssh(away, Some(ssh));
+    assert_eq!(place(&workspace), None);
+}
+
+#[test]
 fn a_typed_line_of_a_source_s_pane_is_its_terminal_s_machine_s() {
     let (mut pane, source) = Pane::of_source(
         PaneId::new(),
