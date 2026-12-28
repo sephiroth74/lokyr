@@ -1990,7 +1990,7 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `escape` | `blocks.deselect` | While a block is selected: selects none, as a key typed or a click in the pane does · Since 1.4 |
 | `right` | `pane.take-suggestion` | While a command is [suggested](suggestions.md) at the prompt: accepts it, typing the rest of it for you · not released yet |
 | `alt+right` | `pane.take-suggestion-word` | While a command is suggested at the prompt: accepts its next word · not released yet |
-| `ctrl+space`, `alt+escape` | `completions.show` | At the prompt of zsh or bash: opens the popup of what [completes](completions.md) the word at the cursor, or closes it; elsewhere the keys go to the program · not released yet |
+| `alt+escape`, `ctrl+space` | `completions.show` | At the prompt of zsh or bash: opens the popup of what [completes](completions.md) the word at the cursor, or closes it; elsewhere the keys go to the program · not released yet |
 | `up`, `down` | `completions.move` | While that popup shows: moves to the item before or after; `up` only once an item is selected · not released yet |
 | `enter` | `completions.insert` | While an item of that popup is selected: inserts it · not released yet |
 | `tab` | `completions.insert` | While that popup shows: inserts the selected item, or the first one, with a space after it, and goes on into a folder · not released yet |
@@ -2968,7 +2968,7 @@ Whether Lokyr's suggestions show in place of those of zsh-autosuggestions, the z
 
 <sub>Platforms: macOS</sub>
 
-The completions of the built-in plugin `lokyr/completions` · not released yet: ⌃Space or ⌥Escape at the prompt opens a popup of what completes the word at the cursor, such as the files and folders of the path, the commands of your `PATH` and the commands that you ran before. ↑ and ↓ move through it, Return or Tab inserts the selected item, and Escape closes it. [Completions](completions.md) tells what it lists.
+The completions of the built-in plugin `lokyr/completions` · not released yet: ⌥Escape or ⌃Space at the prompt opens a popup of what completes the word at the cursor, such as the files and folders of the path, the commands of your `PATH` and the commands that you ran before. ↑ and ↓ move through it, Return or Tab inserts the selected item, and Escape closes it. [Completions](completions.md) tells what it lists.
 
 To turn the completions off, set `enabled = false` in this section.
 
@@ -2982,7 +2982,7 @@ Whether the popup of the completions also opens by itself as you type.
 |---|---|
 | `"never"`, `"always"`, `"parameters"` | `"never"` |
 
-- With `"never"`, the popup opens when you press ⌃Space or ⌥Escape.
+- With `"never"`, the popup opens when you press ⌥Escape or ⌃Space.
 - With `"always"`, it opens as you type the name of a command, of a file or of a folder.
 - With `"parameters"`, it opens as you type what follows a command, such as a file, and not as you type the command itself.
 - A popup that opens by itself selects nothing, so that Return still runs your command: ↓ moves into it, and Tab inserts its first item.

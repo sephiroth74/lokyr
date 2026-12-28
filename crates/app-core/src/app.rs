@@ -4290,12 +4290,19 @@ impl<B: Backend> App<B> {
             waker: platform.waker(),
             wakes: &mut self.pane_wakes,
         };
-        // The keys of a command, of the keymap, as the platform writes them.
+        // The keys of a command, of the keymap, as the platform writes them:
+        // those of every context, or else, of a command of its own context,
+        // those that run it there.
         let writer = platform.shortcut_writer();
-        let keymap = &self.keymap;
+        let (keymap, contexts) = (&self.keymap, &self.menu_contexts);
+        let of_its_context = move |command: &str| {
+            let (_, when) = contexts.iter().find(|(name, _)| name == command)?;
+            keymap.key_where(command, when)
+        };
         let keys = move |command: &str, args: &Args| {
             keymap
                 .shortcut_with(command, args)
+                .or_else(|| of_its_context(command).filter(|_| args.is_empty()))
                 .and_then(menus::shortcut)
                 .map(writer)
         };
@@ -4474,6 +4481,7 @@ impl<B: Backend> App<B> {
             // The menu bar and the global keys once the launch ends, which
             // sets them once.
             if self.launching {
+                self.menu_contexts = menus::menu_contexts(&self.commands, &self.menu_items);
                 self.tell_keys_changed();
             } else {
                 self.set_menu(platform);

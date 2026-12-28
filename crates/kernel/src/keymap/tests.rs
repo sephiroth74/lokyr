@@ -782,6 +782,31 @@ fn a_global_key_binds_one_key_with_a_modifier_outside_the_windows_keymap() {
 }
 
 #[test]
+fn a_command_of_a_context_tells_the_key_that_runs_it_there() {
+    let at = "pane.prompt && !pane.fish && pane.focused";
+    let keymap = Keymap::new(vec![
+        binding("alt+escape", "popup.show", Some(at)),
+        binding("ctrl+space", "popup.show", Some(at)),
+        binding("up", "popup.up", Some("popup.open")),
+        binding("up", "copy.up", Some("copy.open")),
+    ]);
+    let key = |command: &str, when: &str| {
+        let when = When::parse(when).unwrap();
+        keymap.key_where(command, &when).map(|key| key.to_string())
+    };
+    let shown = Some("alt+escape".to_owned());
+    assert_eq!(key("popup.show", "pane.prompt && !pane.fish"), shown);
+    assert_eq!(key("popup.show", "selection || !!pane.prompt"), shown);
+    // Another context, one that must not hold, and another command.
+    assert_eq!(key("popup.show", "selection"), None);
+    assert_eq!(key("popup.show", "pane.prompt && !!pane.fish"), None);
+    assert_eq!(key("popup.show", "!pane.prompt"), None);
+    assert_eq!(key("popup.up", "popup.open"), Some("up".to_owned()));
+    // The key of another command where both contexts hold.
+    assert_eq!(key("popup.up", "popup.open && copy.open"), None);
+}
+
+#[test]
 fn a_keymap_tells_the_contexts_that_its_bindings_look_at() {
     let bound = |when| Keymap::new(vec![binding("ctrl+space", "popup.show", when)]);
     assert!(!bound(None).mentions("pane.prompt"));

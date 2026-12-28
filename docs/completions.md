@@ -2,11 +2,11 @@
 
 <sub>macOS · zsh, bash · on by default · the `lokyr/completions` plugin · [`[plugins.completions]`](CONFIGURATION.md#pluginscompletions) · not released yet</sub>
 
-Press ⌃Space at the prompt, and a popup under the word shows what completes it: files, folders and commands, then the commands that you ran before. Pick one with the arrow keys, and it is at the prompt as if you had typed it.
+Press ⌥Escape at the prompt, and a popup under the word shows what completes it: files, folders and commands, then the commands that you ran before. Pick one with the arrow keys, and it is at the prompt as if you had typed it.
 
 ## Try it
 
-Type the start of a path at the prompt, and press ⌃Space:
+Type the start of a path at the prompt, and press ⌥Escape:
 
 ```sh
 ls /usr/
@@ -24,13 +24,13 @@ The popup lists the folders of `/usr`. Press ↓ to reach `lib/`, then Tab: the 
 
 ## Open the popup
 
-Press **⌃Space** or **⌥Escape** at the prompt. Press it again, or press **Escape**, to close the popup.
+Press **⌥Escape** or **⌃Space** at the prompt. Press it again, or press **Escape**, to close the popup.
 
 The keys belong to Lokyr at the prompt of zsh and bash alone. In a program such as vim, and in fish, they go to the program.
 
 ### ⌃Space does something else
 
-macOS uses ⌃Space to switch the input source when you have more than one keyboard layout. Press ⌥Escape instead, or turn the shortcut off in System Settings › Keyboard › Keyboard Shortcuts › Input Sources.
+macOS uses ⌃Space to switch the input source when you have more than one keyboard layout, and then the key never reaches Lokyr. Press ⌥Escape instead, or turn the macOS shortcut off in System Settings › Keyboard › Keyboard Shortcuts › Input Sources.
 
 In a shell, ⌃Space sets the mark that ⌃X ⌃X goes back to. If you use it, give the key back to your shell in your config, and open the popup with ⌥Escape:
 
@@ -76,7 +76,7 @@ A popup that opens by itself selects nothing, so Return still runs your command.
 
 | Command | Default keys | What it does |
 |---|---|---|
-| `completions.show` | ⌃Space, ⌥Escape, at the prompt | Opens the popup, or closes it |
+| `completions.show` | ⌥Escape, ⌃Space, at the prompt | Opens the popup, or closes it |
 | `completions.move` | ↓, ↑, while the popup shows | Moves the selection by `delta` items |
 | `completions.insert` | Return, Tab, while the popup shows | Inserts the selected item; with `goes-on = true`, as Tab does |
 | `completions.close` | Escape, while the popup shows | Closes the popup |
@@ -119,9 +119,9 @@ Lokyr keeps the commands that you run for the completions and the [command sugge
 
 ### The popup never opens
 
-**Why**: another app or macOS has the key, or the shell doesn't mark its prompt, or it is fish.
+**Why**: another app or macOS has the key, or the shell doesn't mark its prompt, or it is fish. macOS takes ⌃Space when you have several keyboard layouts, and ⌥Escape once you turn on its Speak Selection.
 
-**Fix**: try ⌥Escape. If it doesn't open the popup either, turn the shell integration on, or set it up by hand, as [shell integration](shell-integration.md#set-it-up-by-hand) explains. On the settings window's Plugins page, check that `lokyr/completions` is enabled.
+**Fix**: try the other of the two keys, and Edit › Show Completions. If that is dimmed at the prompt, turn the shell integration on, or set it up by hand, as [shell integration](shell-integration.md#set-it-up-by-hand) explains. On the settings window's Plugins page, check that `lokyr/completions` is enabled.
 
 **Check**: type `ls /` and press ⌥Escape. The popup lists your disk's folders.
 

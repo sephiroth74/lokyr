@@ -268,6 +268,14 @@ impl Keymap {
             .or_else(|| (0..self.defaults).find_map(runs))
     }
 
+    /// The key that runs `command` without arguments in a pane where `when`,
+    /// the command's own context, holds, as [`Keymap::key_in`] finds it.
+    pub fn key_where(&self, command: &str, when: &When) -> Option<Combo> {
+        let mut held = vec!["pane.focused"];
+        names_held(when, true, &mut held);
+        self.key_in(command, &held)
+    }
+
     /// The binding of `keys` that holds in `context`, the last of them.
     fn exact(&self, keys: &[Combo], context: &Context) -> Option<&Binding> {
         self.bindings
@@ -284,6 +292,19 @@ impl Keymap {
                 && same_keys(&binding.keys[..keys.len()], keys)
                 && binding.holds(context)
         })
+    }
+}
+
+/// Adds to `names` those that `when` has hold for it to be `value`, both of
+/// an `||`.
+fn names_held<'a>(when: &'a When, value: bool, names: &mut Vec<&'a str>) {
+    match when {
+        When::Name(name) => names.extend(value.then_some(name.as_str())),
+        When::Not(when) => names_held(when, !value, names),
+        When::And(a, b) | When::Or(a, b) => {
+            names_held(a, value, names);
+            names_held(b, value, names);
+        }
     }
 }
 

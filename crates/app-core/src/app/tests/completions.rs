@@ -308,6 +308,37 @@ fn a_popup_of_typing_selects_nothing_and_leaves_return_to_the_shell() {
     std::fs::remove_dir_all(base).unwrap();
 }
 
+/// A plugin that keeps the keys of the commands that it is told, as the
+/// quick tips and the palette show them.
+struct Keys(Rc<RefCell<Vec<Option<String>>>>);
+
+impl Plugin for Keys {
+    fn activate(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        cx.subscribe(&["keys-changed"])
+    }
+
+    fn on_event(&mut self, cx: &mut Cx<'_>, _: &[plugins::Event]) -> Result<(), Error> {
+        *self.0.borrow_mut() = ["completions.show", "completions.close", "completions.move"]
+            .into_iter()
+            .map(|command| cx.keys_of(command, Args::new()).unwrap())
+            .collect();
+        Ok(())
+    }
+}
+
+#[test]
+fn a_plugin_is_told_the_keys_of_a_command_of_the_prompt() {
+    let keys = Rc::new(RefCell::new(Vec::new()));
+    let app =
+        completes("", echoing("ma")).with_plugin("lokyr/keys", Box::new(Keys(Rc::clone(&keys))));
+    let (mut fake, mut app, _) = drawn(app);
+    run_until(&mut fake, &mut app, |_, _| !keys.borrow().is_empty());
+    let keys = keys.borrow();
+    let told: Vec<Option<&str>> = keys.iter().map(Option::as_deref).collect();
+    // The first of its two; and none of a key of an argument.
+    assert_eq!(told, [Some("⌥⎋"), Some("⎋"), None]);
+}
+
 /// A plugin whose command types `insert` at the focused pane's prompt of
 /// the line `line`, `erase` characters of it gone.
 struct Types {

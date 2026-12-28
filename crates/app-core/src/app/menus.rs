@@ -1592,7 +1592,7 @@ fn menu_bar(
 /// The contexts in which the commands of `commands` that tell one can run,
 /// and the plugins' items of `items` of their commands, as the menus
 /// enable their items.
-fn menu_contexts(commands: &Registry, items: &[MenuEntry]) -> Vec<(String, When)> {
+pub(super) fn menu_contexts(commands: &Registry, items: &[MenuEntry]) -> Vec<(String, When)> {
     let when = |name: &str| When::parse(commands.get(name)?.when.as_deref()?).ok();
     commands
         .in_order()

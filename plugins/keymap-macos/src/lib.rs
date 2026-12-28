@@ -247,13 +247,14 @@ pub type OfCompletions = (
     &'static str,
 );
 
-/// The bindings of the completions' popup, after the others. ⌃Space
-/// and ⌥Escape open it; ↓ and ↑ move in it, ↑ and Return only once an item
-/// is selected, as the shell takes them otherwise; Tab inserts the first
-/// item where none is.
+/// The bindings of the completions' popup, after the others. ⌥Escape opens
+/// it, and ⌃Space, second, as macOS keeps it for the input sources where
+/// there are several; ↓ and ↑ move in it, ↑ and Return only once an item is
+/// selected, as the shell takes them otherwise; Tab inserts the first item
+/// where none is.
 pub const COMPLETIONS: [OfCompletions; 7] = [
-    ("ctrl+space", "completions.show", None, AT_PROMPT),
     ("alt+escape", "completions.show", None, AT_PROMPT),
+    ("ctrl+space", "completions.show", None, AT_PROMPT),
     (
         "down",
         "completions.move",
