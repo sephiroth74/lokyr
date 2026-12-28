@@ -1994,8 +1994,8 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `alt+right` | `pane.take-suggestion-word` | While a command is suggested at the prompt: accepts its next word · not released yet |
 | `alt+escape`, `ctrl+space` | `completions.show` | At the prompt of zsh or bash: opens the popup of what [completes](completions.md) the word at the cursor, or closes it; elsewhere the keys go to the program · not released yet |
 | `up`, `down` | `completions.move` | While that popup shows: moves to the item before or after; `up` only once an item is selected · not released yet |
-| `enter` | `completions.insert` | While an item of that popup is selected: inserts it · not released yet |
-| `tab` | `completions.insert` | While that popup shows: inserts the selected item, or the first one, with a space after it, and goes on into a folder · not released yet |
+| `enter` | `completions.insert` | While an item of that popup is selected: inserts it, with a space after it · not released yet |
+| `tab` | `completions.insert` | While that popup shows: inserts the selected item, or the first one, as `enter` does, and goes on into a folder · not released yet |
 | `escape` | `completions.close` | While that popup shows: closes it · not released yet |
 | `cmd+pageup`, `shift+pageup` | `pane.scroll-page-up` | Scrolls the view a page up |
 | `cmd+pagedown`, `shift+pagedown` | `pane.scroll-page-down` | Scrolls the view a page down |

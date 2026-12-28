@@ -723,9 +723,9 @@ impl Completions {
     }
 
     /// Inserts the popup's item `item`, else the selected one, else, as Tab
-    /// asks of a popup of none selected, the first: `goes_on` types a space
-    /// after a word that ends, and goes on with one that does not, as into
-    /// a folder.
+    /// asks of a popup of none selected, the first, and a space after a
+    /// word that ends, at the line's end; `goes_on` goes on with one that
+    /// does not, as into a folder.
     fn insert(&mut self, cx: &mut Cx<'_>, item: Option<usize>, goes_on: bool) -> Result<(), Error> {
         let Some(popup) = &self.popup else {
             return Ok(());
@@ -741,7 +741,7 @@ impl Completions {
         let ends = self.lines.get(&pane).is_none_or(TypedLine::at_end);
         let mut insert = item.insert.clone();
         let into = goes_on && item.goes_on;
-        if goes_on && ends && matches!(item.what, What::Name(_)) && !into {
+        if ends && matches!(item.what, What::Name(_)) && !item.goes_on {
             insert.push(' ');
         }
         let (line, erase, shell) = (popup.line.clone(), item.erase, popup.shell);

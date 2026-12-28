@@ -232,7 +232,7 @@ fn the_keys_open_the_popup_at_the_prompt_and_go_to_the_program_elsewhere() {
     // come right after one another each of the selection before it.
     tap(&mut fake, &mut app, window, DOWN);
     tap(&mut fake, &mut app, window, RETURN);
-    until_typed(&mut fake, &mut app, window, "cat final\\ draft");
+    until_typed(&mut fake, &mut app, window, "cat final\\ draft ");
     until_items(&mut fake, &mut app, window, None);
     // With no popup, Return is the shell's, which reads what was typed, and
     // the program has the keys.
@@ -306,7 +306,7 @@ fn a_popup_of_typing_selects_nothing_and_leaves_return_to_the_shell() {
     tap(&mut fake, &mut app, window, DOWN);
     until_items(&mut fake, &mut app, window, Some(&["> old"]));
     tap(&mut fake, &mut app, window, RETURN);
-    until_typed(&mut fake, &mut app, window, "cat films/old");
+    until_typed(&mut fake, &mut app, window, "cat films/old ");
     assert_eq!(read(&mut fake, &mut app, window), "ilms/old");
     drop(app);
     std::fs::remove_dir_all(base).unwrap();

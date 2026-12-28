@@ -497,6 +497,15 @@ fn return_inserts_the_selected_item_and_closes() {
     // The line that comes of it opens nothing.
     at.typed("ls abc").typed("ls abc/");
     assert_eq!(at.shown(), None);
+    // A word that ends gets a space, at the line's end alone.
+    at.finds(&[file("ab.txt", ".txt")])
+        .typed("ls ab")
+        .key()
+        .enter();
+    assert_eq!(at.inserted(), after("ls ab", ".txt "));
+    at.told("ls ab", " | wc").key().enter();
+    assert_eq!(at.inserted(), after("ls ab", ".txt"));
+    at.typed("ls abc/");
     // A command run before types what the line lacks of it.
     at.finds(&[]).ran(&["ls abc/ -l"]).key().enter();
     assert_eq!(at.inserted(), after("ls abc/", " -l"));
@@ -611,7 +620,7 @@ fn the_popup_follows_its_prompt() {
         assert_eq!(at.shown(), shown);
     }
     at.enter();
-    assert_eq!(at.inserted(), after("ls a", "c"));
+    assert_eq!(at.inserted(), after("ls a", "c "));
 }
 
 #[test]
@@ -753,8 +762,8 @@ fn typing_opens_it_with_no_item_selected_where_the_config_says() {
     at.arrow(1);
     assert_eq!(at.shown(), items(["> a.txt"]));
     at.enter();
-    assert_eq!(at.inserted(), after("make a", ".txt"));
-    at.typed("make a.txt");
+    assert_eq!(at.inserted(), after("make a", ".txt "));
+    at.typed("make a.txt ");
     assert_eq!(at.shown(), None);
     // ⌃Space makes one that typing opened the key's: its first item
     // selected, then closed.
@@ -941,7 +950,7 @@ fn a_click_inserts_an_item() {
     at.host
         .ui_event(&mut at.plugin, &on(UiEventKind::Activate { item: 1 }))
         .unwrap();
-    assert_eq!(at.inserted(), after("ls a", "c"));
+    assert_eq!(at.inserted(), after("ls a", "c "));
     assert_eq!(at.shown(), None);
 }
 
