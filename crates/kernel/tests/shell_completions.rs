@@ -185,6 +185,24 @@ impl At {
         self.pane.send_text(&format!("\x15{line}\r"));
     }
 
+    /// What a command wrote to the file `name` of the home, ended by a line
+    /// feed, once it has.
+    fn wrote(&self, name: &str) -> String {
+        until(name, || {
+            let told = std::fs::read_to_string(self.home.join(name)).ok()?;
+            Some(told.strip_suffix('\n')?.to_owned())
+        })
+    }
+
+    /// Waits for the copy of the shell that told last to have gone.
+    fn copy_ends(&self) {
+        let _ = std::fs::remove_file(self.home.join("gone"));
+        self.runs(
+            "while kill -0 $sysparams[procsubstpid]; do :; done 2>/dev/null; print >$HOME/gone",
+        );
+        self.wrote("gone");
+    }
+
     /// The processes that `hang`'s completion started, once it has, taken
     /// off its file.
     fn hung(&self) -> Vec<i32> {
@@ -475,4 +493,131 @@ setopt no_unset err_return sh_word_split glob_dots correct_all auto_menu always_
         (0..24).map(|row| terminal.row_text(row)).collect()
     };
     assert!(!rows.iter().any(|row| row.contains("MENU")), "{rows:#?}");
+}
+
+#[test]
+fn asking_writes_no_history_and_runs_nothing_of_the_shell_s_exit() {
+    let Some(at) = At::start(
+        "history",
+        r#"
+HISTFILE="$HOME/history" HISTSIZE=1000 SAVEHIST=1000
+zshexit() { print -r -- "$1" >>"$HOME/exits" }
+TRAPEXIT() { print trap >>"$HOME/exits" }
+"#,
+    ) else {
+        return;
+    };
+    at.runs("print once >$HOME/ran");
+    at.wrote("ran");
+    for _ in 0..3 {
+        at.tells("greet ");
+        at.copy_ends();
+    }
+    assert!(!at.home.join("history").exists());
+    assert!(!at.home.join("exits").exists());
+    // The shell's own exit alone writes them, each command once.
+    at.runs("exit");
+    let kept = at.wrote("history");
+    assert_eq!(kept.matches("print once").count(), 1, "{kept}");
+    assert!(kept.lines().all(|line| !line.is_empty()), "{kept}");
+}
+
+#[test]
+fn a_completion_that_is_stopped_leaves_the_shell_and_its_jobs_alone() {
+    // Where each job has a group of its own, and where none has.
+    for (test, options) in [("jobs", ""), ("no-jobs", "unsetopt monitor")] {
+        let Some(at) = At::start(test, options) else {
+            return;
+        };
+        let asks = |line: &str| {
+            let place = at.types(line);
+            at.completions
+                .ask(Some(place), 1000, at.pane.completer(AskShell::Now))
+        };
+        // First where the shell started nothing, then beside its job.
+        for job in [false, true] {
+            let job = job.then(|| {
+                at.runs("sleep 1000 & print -r -- $! >$HOME/job");
+                at.wrote("job").parse().unwrap()
+            });
+            let asked = asks("hang ");
+            let hung = at.hung();
+            drop(asked);
+            // Which the next ask stops.
+            assert_eq!(names(&at.tells("greet ")), ["bye", "hello there"]);
+            let (maker, started) = (hung[0], hung[1]);
+            until("the end of the one that hung", || {
+                (!lives(maker)).then_some(())
+            });
+            let _ = std::process::Command::new("kill")
+                .arg(started.to_string())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if let Some(job) = job {
+                assert!(lives(job), "{test}: the shell's job was stopped");
+                at.runs("kill $!");
+                until("the job's end", || (!lives(job)).then_some(()));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_text_that_a_completion_shows_runs_nothing() {
+    let Some(at) = At::start(
+        "texts",
+        r#"
+shown() { : }
+_shown() {
+    local text='one:$(touch "$HOME/ran")`touch "$HOME/ran"`'
+    compadd -d "($text)" -- 1 2 3
+}
+compdef _shown shown
+parted() { : }
+_parted() { compadd -d '(o\ n\e, ,t\,w\)o	th\\ree* )never' -- 1 2 3 4 }
+compdef _parted parted
+"#,
+    ) else {
+        return;
+    };
+    let found = at.tells("shown ");
+    let shown = |name| of(&found, name).2.map(str::to_owned);
+    // As zsh itself reads the list, whose blanks and commas part it.
+    assert_eq!(shown("1").as_deref(), Some("one:$(touch"));
+    assert_eq!(shown("2").as_deref(), Some("\"$HOME/ran\""));
+    // The first parenthesis ends it.
+    assert_eq!(shown("3"), None);
+    assert!(!at.home.join("ran").exists());
+    let found = at.tells("parted ");
+    let texts = found.completions.iter();
+    let texts: Vec<_> = texts.map(|found| found.description.as_deref()).collect();
+    let parts = ["o ne", "t,w)o", "th\\ree*"];
+    assert_eq!(
+        texts,
+        [Some(parts[0]), Some(parts[1]), Some(parts[2]), None]
+    );
+    at.pane.send_text("\x18\x09");
+    until("zsh's own list", || {
+        let terminal = at.pane.terminal().unwrap();
+        let rows: Vec<String> = (0..24).map(|row| terminal.row_text(row)).collect();
+        let shows = |part: &&str| rows.iter().any(|row| row.contains(*part));
+        parts.iter().all(shows).then_some(())
+    });
+}
+
+#[test]
+fn the_shell_s_options_neither_end_it_nor_leave_it_without_completions() {
+    for (test, options) in [
+        ("err-exit", "setopt err_exit"),
+        ("no-braces", "setopt ignore_braces"),
+        ("no-close-braces", "setopt ignore_close_braces"),
+    ] {
+        let Some(at) = At::start(test, options) else {
+            return;
+        };
+        assert_eq!(names(&at.tells("greet ")), ["bye", "hello there"], "{test}");
+        // Nothing that ends with a failure, as a word that nothing completes.
+        assert_eq!(names(&at.ask("greet zzz")), [""; 0], "{test}");
+        assert_eq!(names(&at.tells("greet ")), ["bye", "hello there"], "{test}");
+    }
 }

@@ -81,7 +81,10 @@ _lokyr_suggestions() {
 builtin typeset -g _lokyr_dir="${${(%):-%x}:A:h}" _lokyr_copy="" _lokyr_line=""
 builtin typeset -gi _lokyr_completes=0
 _lokyr_complete() {
-    builtin setopt local_options complete_in_word no_beep no_list_beep no_err_return
+    # Nor the options by which the copy's own file would not read as it is,
+    # or a word that nothing completes would end the shell.
+    builtin setopt local_options complete_in_word no_beep no_list_beep \
+        no_err_return no_err_exit no_ignore_braces no_ignore_close_braces
     # The line as it is, without what the completion makes of its quotes.
     _lokyr_line="$LBUFFER"
     zle _lokyr_completer
