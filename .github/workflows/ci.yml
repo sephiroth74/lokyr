@@ -31,13 +31,16 @@ jobs:
     # Markdown files and docs/, which the macOS job needs to check: of a
     # push to main, since the last commit whose macOS job passed, so that a
     # push of documents after one of code whose job failed, or did not
-    # run, checks it again.
+    # run, checks it again; and none of a push to a branch whose pull
+    # request is open, whose own run checks the same code, so that one
+    # push asks for one macOS runner, not two.
     name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
@@ -79,6 +82,14 @@ jobs:
             && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null \
             && ! git diff --no-renames --name-only "$BASE" HEAD | grep -qvE '^docs/|\.md$'; then
             code=false
+          fi
+          if [ "$EVENT" = push ] && [ "$REF" != refs/heads/main ]; then
+            open="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:${REF#refs/heads/}&per_page=1" \
+              --jq length)" || open=0
+            if [ "$open" = 1 ]; then
+              echo "The branch's pull request runs the macOS job." >> "$GITHUB_STEP_SUMMARY"
+              code=false
+            fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
