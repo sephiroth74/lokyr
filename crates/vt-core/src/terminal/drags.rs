@@ -97,7 +97,7 @@ pub enum DragPicture {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DragRequest {
     /// To start it, of what it offers, which [`Terminal::start_drag`] or
-    /// [`Terminal::refuse_drag`] answers.
+    /// [`Terminal::end_drag`] answers.
     Start(DragOffer),
     /// To show another of its pictures, by its place; none past the last,
     /// for no picture.

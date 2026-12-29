@@ -183,11 +183,12 @@ test-linux: (linux "fmt-check" "check-deps" "check-comments" "check-changelog" "
 test-portable:
     cargo test --locked --no-fail-fast {{ portable }}
 
-# Check the VT core without its `unstable` feature, as its users of crates.io build it: clippy, its tests and its docs, of no warning.
+# Check the VT core without its `unstable` feature, as its users of crates.io build it: clippy, its tests and its docs, of no warning; and its docs with every feature, as docs.rs shows them.
 vt-core-stable:
     cargo clippy --locked -p lokyr-vt-core --all-targets -- -D warnings
     cargo test --locked -p lokyr-vt-core
     RUSTDOCFLAGS="-D warnings" cargo doc --locked -p lokyr-vt-core --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked -p lokyr-vt-core --all-features --no-deps
 
 # Check that the VT core builds with the oldest Rust that its manifest names, every target, with its `unstable` feature and without: installs that toolchain if it is not there.
 vt-core-msrv:
