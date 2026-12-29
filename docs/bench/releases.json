@@ -209,7 +209,7 @@
         "1.8.1": 52.96,
         "1.9.0": 81.127,
         "1.9.1": 72.143,
-        "1.10.0": 68.978
+        "1.10.0": 82.359
       },
       "sessions": {
         "1.5.0": {
@@ -247,6 +247,10 @@
         "1.9.1": {
           "title": "the startup of the releases' notarized DMGs",
           "report": "startup-F5b-326.md"
+        },
+        "1.10.0": {
+          "title": "the startup of the releases' notarized DMGs",
+          "report": "startup-F5b-368.md"
         }
       },
       "baseline": {
@@ -258,7 +262,7 @@
         "1.8.1": 52.679,
         "1.9.0": 78.096,
         "1.9.1": 69.922,
-        "1.10.0": 67.273
+        "1.10.0": 81.918
       },
       "reference": {
         "name": "Terminal.app",
@@ -1678,8 +1682,8 @@
                 "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.9.0's 69.9 in the same session, within the noise, at the budget for both, [startup-F5b-326](startup-F5b-326.md#results); the A/B of bundles left it out, as 1.9.1 changes no code of the launch's work"
               ],
               "1.10.0": [
-                "69.0",
-                "of bundles not notarized in the A/B, the median of 32 rounds, each beside ttybench's floor app launched alike, 1.9.1's tag 67.3 in the same session, within the noise, within the budget for both, [ab-F5b-368](ab-F5b-368.md#results); the candidate's notarized DMG to measure"
+                "82.4",
+                "the median of 32 rounds of the notarized DMGs, each beside ttybench's floor app launched alike, 1.9.1's 81.9 in the same session, within the noise, past the budget for both, of the Mac's state, 1.9.1's code 72.1 on 20 December, [startup-F5b-368](startup-F5b-368.md#results); 69.0 against 67.3 of bundles not notarized in the A/B, [ab-F5b-368](ab-F5b-368.md#results)"
               ]
             }
           },
@@ -1736,8 +1740,8 @@
                 "the median of 32 rounds of the notarized DMGs, 1.9.0's 318.2 in the same session, within the noise, [startup-F5b-326](startup-F5b-326.md#results)"
               ],
               "1.10.0": [
-                "315.5",
-                "of bundles not notarized in the A/B, the median of 32 rounds, 1.9.1's tag 313.2 in the same session, within the noise; the candidate's notarized DMG to measure"
+                "312.5",
+                "the median of 32 rounds of the notarized DMGs, 1.9.1's 309.4 in the same session, within the noise, [startup-F5b-368](startup-F5b-368.md#results); 315.5 against 313.2 of bundles not notarized in the A/B"
               ]
             }
           }
