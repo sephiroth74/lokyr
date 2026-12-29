@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "lokyr/completions",
+  "type": "object",
+  "description": "What completes the word that you type at the prompt, in a popup.",
+  "properties": {
+    "as-you-type": {
+      "description": "Whether the popup also opens by itself as you type.",
+      "enum": ["never", "always", "parameters"],
+      "default": "never",
+      "x-platforms": ["macos"],
+      "x-since": "1.10",
+      "x-guide": "Whether the popup of the completions also opens by itself as you type.\n\n| Values | Default |\n|---|---|\n| `\"never\"`, `\"always\"`, `\"parameters\"` | `\"never\"` |\n\n- With `\"never\"`, the popup opens when you press ⌥Escape or ⌃Space.\n- With `\"always\"`, it opens as you type the name of a command, of a file or of a folder.\n- With `\"parameters\"`, it opens as you type what follows a command, such as a file, and not as you type the command itself.\n- A popup that opens by itself selects nothing, so that Return still runs your command: ↓ moves into it, and Tab inserts its first item.\n- A popup that opens by itself lists files, folders and commands alone: press ⌥Escape for the options and arguments that zsh knows, as finding them can run a program.",
+      "x-example": "\"never\"",
+      "x-example-comment": "\"never\" | \"always\" | \"parameters\": the popup by itself"
+    },
+    "replace-zsh-tab": {
+      "description": "Whether Tab at zsh's prompt opens Lokyr's popup, in place of zsh's own list or a plugin's menu.",
+      "type": "boolean",
+      "default": false,
+      "x-platforms": ["macos"],
+      "x-since": "1.10",
+      "x-guide": "Whether Tab at zsh's prompt is Lokyr's, in place of zsh's own list of completions, or of the menu that a plugin of zsh's shows.\n\n| Values | Default |\n|---|---|\n| `true`, `false` | `false` |\n\n- With `true`, Tab asks your zsh what completes the word. It inserts the only completion at once, and opens the popup where there are several.\n- Where zsh finds nothing, the Tab goes to zsh, as without this setting.\n- With `false`, Tab always goes to zsh, and ⌥Escape opens the popup.\n- It holds at the prompt of zsh on this Mac, with the [shell integration](#shell-integration). In bash, in fish, over `ssh` and in programs, Tab stays theirs. While [Broadcast Input](windows-and-tabs.md#type-into-several-panes-at-once) is on, Tab goes to each pane's shell.",
+      "x-example": "false",
+      "x-example-comment": "true: Tab at zsh's prompt opens the popup"
+    }
+  },
+  "x-guide": "<sub>Platforms: macOS</sub>\n\nThe completions of the built-in plugin `lokyr/completions` · Since 1.10: ⌥Escape or ⌃Space at the prompt opens a popup of what completes the word at the cursor, such as the files and folders of the path, the commands of your `PATH` and the commands that you ran before, and, in zsh, a command's options and arguments. ↑ and ↓ move through it, Return or Tab inserts the selected item, and Escape closes it. [Completions](completions.md) tells what it lists.\n\nTo turn the completions off, set `enabled = false` in this section."
+}

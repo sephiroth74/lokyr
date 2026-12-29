@@ -12,7 +12,7 @@ use lokyr_kernel::plugins::{Closing, host};
 use lokyr_kernel::workspace::{self, Pane, PaneId};
 use lokyr_kernel::{config, paste};
 use lokyr_platform_core::{
-    Alert, AlertId, AlertStyle, Platform, SavePanelId, Target, TargetKind, WindowId,
+    Alert, AlertId, AlertStyle, Platform, PreviewFile, SavePanelId, Target, TargetKind, WindowId,
 };
 use lokyr_vt_core::terminal::ClipboardRequest;
 
@@ -29,15 +29,21 @@ pub(super) type Asked = (String, TargetKind, Option<Place>);
 
 /// What a target's resolution off the main thread is for: an opening, of
 /// the place at which a file opens, or the answer to its question, of what
-/// the user chose.
+/// the user chose; or its show in the file manager.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Purpose {
     Open(Option<Place>),
     Answered(Chosen, Option<Place>),
+    Reveal,
+    QuickLook,
 }
 
+/// What the platform told of a target: where it leads, with its text, of
+/// one to preview that the preview does not show the text of by itself.
+type Resolved = Result<(Target, Option<PreviewFile>), lokyr_platform_core::Error>;
+
 /// A target's resolution: its number, and what the platform told of it.
-type Told = (u64, Result<Target, lokyr_platform_core::Error>);
+type Told = (u64, Resolved);
 
 /// A target that resolves off the main thread: its text, its purpose, and
 /// the window that asked for it, whose question it shows on.
@@ -52,6 +58,24 @@ pub(super) struct Resolutions {
     receiver: std::sync::mpsc::Receiver<Told>,
     pub(super) pending: std::collections::BTreeMap<u64, Pending>,
     next: u64,
+    /// The number of the last target asked for the preview, while the user
+    /// waits for it: another one's answer, a late one, shows nothing.
+    previewed: Option<u64>,
+}
+
+impl Resolutions {
+    /// The user went on, or asked for another: the target that the preview
+    /// waits for would take the keyboard from what they do, and shows no
+    /// more.
+    pub(super) fn no_preview(&mut self) {
+        self.previewed = None;
+    }
+
+    /// Whether the target of `id`, of `purpose`, as it resolves, is one
+    /// that the preview waits for no more.
+    fn is_late(&self, id: u64, purpose: &Purpose) -> bool {
+        *purpose == Purpose::QuickLook && self.previewed != Some(id)
+    }
 }
 
 impl Default for Resolutions {
@@ -62,6 +86,7 @@ impl Default for Resolutions {
             receiver,
             pending: std::collections::BTreeMap::new(),
             next: 0,
+            previewed: None,
         }
     }
 }
@@ -94,14 +119,34 @@ fn reaches_files(target: &str) -> bool {
             .is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
 }
 
-/// A save that a plugin asked, or a folder's choice, whose panel shows:
-/// the window of the workspace that shows it, the plugin, the question's
-/// id and the file's bytes, none of a folder's choice.
+/// A save that a plugin asked, or a folder's or a file's choice, whose
+/// panel shows: the window of the workspace that shows it, the plugin, the
+/// question's id and what it asks for.
 pub(super) struct Save {
     pub(super) window: workspace::WindowId,
     pub(super) plugin: String,
     id: u64,
-    bytes: Option<Vec<u8>>,
+    asked: AskedFor,
+}
+
+/// What a plugin's save or open panel asks for.
+enum AskedFor {
+    /// Where to write a file, of these bytes.
+    Save(Vec<u8>),
+    /// A folder.
+    Folder,
+    /// A file.
+    File,
+}
+
+impl std::fmt::Debug for AskedFor {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Save(bytes) => write!(formatter, "Save({} bytes)", bytes.len()),
+            Self::Folder => formatter.write_str("Folder"),
+            Self::File => formatter.write_str("File"),
+        }
+    }
 }
 
 /// A save's file that its thread wrote where the user chose, or failed to:
@@ -122,7 +167,7 @@ impl std::fmt::Debug for Save {
             .field("window", &self.window)
             .field("plugin", &self.plugin)
             .field("id", &self.id)
-            .field("bytes", &self.bytes.as_ref().map(Vec::len))
+            .field("asked", &self.asked)
             .finish()
     }
 }
@@ -170,6 +215,9 @@ impl<B: Backend> App<B> {
         }
         if let Some(ask) = self.convert_asks.remove(&alert) {
             self.convert_theme_answered(platform, ask, button);
+        }
+        if let Some(ask) = self.rename_asks.remove(&alert) {
+            self.rename_theme_answered(platform, ask, button, text);
         }
         if let Some(import) = self.import_asks.remove(&alert) {
             self.import_answered(platform, &import, button);
@@ -241,6 +289,13 @@ impl<B: Backend> App<B> {
                 .filter(|title| !title.is_empty())
                 .map(str::to_owned);
             self.show_title(platform, window);
+        }
+        if self.history_ask == Some(alert) {
+            self.history_ask = None;
+            if button == 0 {
+                self.history.clear();
+                self.forget_suggestions(platform);
+            }
         }
         if self.quit_ask == Some(alert) {
             self.quit_ask = None;
@@ -464,6 +519,19 @@ impl<B: Backend> App<B> {
         self.resolve_then(platform, target, Purpose::Open(place));
     }
 
+    /// Shows `target`, a file or a folder, in the file manager, as a plugin
+    /// asked, once it resolves: nothing opens, so that it asks nothing.
+    pub(super) fn reveal_target(&mut self, platform: &mut dyn Platform, target: String) {
+        self.resolve_then(platform, target, Purpose::Reveal);
+    }
+
+    /// Shows `target`, a file, a folder or a page's URL, in the system's
+    /// preview, as a plugin asked, once it resolves: nothing opens, so that
+    /// it asks nothing.
+    pub(super) fn quick_look_target(&mut self, platform: &mut dyn Platform, target: String) {
+        self.resolve_then(platform, target, Purpose::QuickLook);
+    }
+
     /// Resolves `target`, then goes on with `purpose`: a path or a `file`
     /// URL on a thread of its own, whose answer comes as the main thread
     /// wakes, so that a file system that does not answer, as a network's
@@ -472,22 +540,34 @@ impl<B: Backend> App<B> {
     /// question's, as neither may be by the time the answer comes.
     fn resolve_then(&mut self, platform: &mut dyn Platform, target: String, purpose: Purpose) {
         let window = self.acting.or_else(|| platform.focused_window());
+        if purpose == Purpose::QuickLook {
+            self.resolutions.no_preview();
+        }
         if !reaches_files(&target) {
-            let resolved = platform.resolve_target(&target);
+            let resolved = platform
+                .resolve_target(&target)
+                .map(|target| (target, None));
             return self.target_resolved(platform, (target, purpose, window), resolved);
         }
         let resolutions = &mut self.resolutions;
         let id = resolutions.next;
         resolutions.next += 1;
+        if purpose == Purpose::QuickLook {
+            resolutions.previewed = Some(id);
+        }
         resolutions
             .pending
             .insert(id, (target.clone(), purpose, window));
         let (resolve, waker) = (platform.target_resolver(), platform.waker());
+        let texts = (purpose == Purpose::QuickLook).then(|| platform.preview_texts());
         let sender = resolutions.sender.clone();
         let spawned = std::thread::Builder::new()
             .name("lokyr-targets".to_owned())
             .spawn(move || {
-                let resolved = resolve(&target);
+                let resolved = resolve(&target).map(|target| {
+                    let text = texts.and_then(|texts| texts(&target));
+                    (target, text)
+                });
                 if sender.send((id, resolved)).is_ok() {
                     waker.wake();
                 }
@@ -496,7 +576,9 @@ impl<B: Backend> App<B> {
         if spawned.is_err()
             && let Some(pending) = self.resolutions.pending.remove(&id)
         {
-            let resolved = platform.resolve_target(&pending.0);
+            let resolved = platform
+                .resolve_target(&pending.0)
+                .map(|target| (target, None));
             self.target_resolved(platform, pending, resolved);
         }
     }
@@ -505,22 +587,25 @@ impl<B: Backend> App<B> {
     /// with its purpose.
     pub(super) fn take_resolved(&mut self, platform: &mut dyn Platform) {
         while let Ok((id, resolved)) = self.resolutions.receiver.try_recv() {
-            if let Some(pending) = self.resolutions.pending.remove(&id) {
+            if let Some(pending) = self.resolutions.pending.remove(&id)
+                && !self.resolutions.is_late(id, &pending.1)
+            {
                 self.target_resolved(platform, pending, resolved);
             }
         }
     }
 
     /// Goes on with `purpose` of `target`, as it resolved, `resolved`: an
-    /// opening, as [`opening`] decides, its question on `window`, or the
-    /// answer to its question.
+    /// opening, as [`opening`] decides, its question on `window`, the
+    /// answer to its question, or its show in the file manager or in the
+    /// preview.
     fn target_resolved(
         &mut self,
         platform: &mut dyn Platform,
         (target, purpose, window): Pending,
-        resolved: Result<Target, lokyr_platform_core::Error>,
+        resolved: Resolved,
     ) {
-        let resolved = match resolved {
+        let (resolved, text) = match resolved {
             Ok(resolved) => resolved,
             Err(error) => {
                 eprintln!("lokyr: {error}");
@@ -539,6 +624,31 @@ impl<B: Backend> App<B> {
                 };
                 if let Err(error) = done {
                     eprintln!("lokyr: {error}");
+                }
+                return;
+            }
+            Purpose::Reveal => {
+                if let Err(error) = platform.reveal(&resolved) {
+                    eprintln!("lokyr: {error}");
+                }
+                return;
+            }
+            Purpose::QuickLook => {
+                // The preview takes the keyboard of the window that asked:
+                // of a target that took its time, it takes none of what the
+                // user went to meanwhile.
+                if let Some(window) = window.filter(|_| platform.focused_window() == window) {
+                    match platform.quick_look(window, &resolved, text) {
+                        // From another window's, which it leaves.
+                        Ok(()) => {
+                            if let Some(last) = self.quick_look.replace(window)
+                                && last != window
+                            {
+                                self.tell_focus_lost(platform, last);
+                            }
+                        }
+                        Err(error) => eprintln!("lokyr: {error}"),
+                    }
                 }
                 return;
             }
@@ -1085,57 +1195,74 @@ impl<B: Backend> App<B> {
                 window,
                 plugin,
                 id,
-                bytes: Some(bytes),
+                asked: AskedFor::Save(bytes),
             },
         );
     }
 
-    /// Shows the open panel of a folder of `plugin`'s choice `id` on the
-    /// platform's window that shows `window`, the settings' one too, as the
-    /// host let it, of the folder `start` shown first, or the nearest of
-    /// its parents that is there: without one, the choice ends of none, as
-    /// a panel that the user cancelled.
-    pub(super) fn ask_folder(
+    /// Shows the open panel of `plugin`'s choice `id`, of a folder, or of a
+    /// file of the extensions `files` where given, on the platform's window
+    /// that shows `window`, the settings' one too, as the host let it, of
+    /// the folder `start` shown first, or the nearest of its parents that is
+    /// there: without one, the choice ends of none, as a panel that the user
+    /// cancelled.
+    pub(super) fn ask_panel(
         &mut self,
         platform: &mut dyn Platform,
         (plugin, id): (String, u64),
         window: workspace::WindowId,
-        start: Option<&str>,
+        (start, files): (Option<&str>, Option<&[String]>),
     ) {
         let shown = self
             .windows
             .iter()
             .find(|(_, state)| state.window == window)
             .map(|(&shown, _)| shown);
+        let chosen = |plugins: &mut lokyr_kernel::plugins::Plugins, error| match files {
+            Some(_) => plugins.file_chosen(&plugin, id, None, error),
+            None => plugins.folder_chosen(&plugin, id, None, error),
+        };
         let Some(shown) = shown else {
-            self.plugins.folder_chosen(&plugin, id, None, None);
+            chosen(&mut self.plugins, None);
             return;
         };
         // A window shows one panel at a time, though two plugins' threads
         // asked for one each in a turn.
         if self.saves.values().any(|save| save.window == window) {
             let error = lokyr_kernel::plugins::SAVING.to_owned();
-            self.plugins.folder_chosen(&plugin, id, None, Some(error));
+            chosen(&mut self.plugins, Some(error));
             return;
         }
         // The settings' window is Lokyr's own, whose panel needs no name.
+        let (own, named) = match files {
+            Some(_) => ("file-panel-message-settings", "file-panel-message"),
+            None => ("folder-panel-message-settings", "folder-panel-message"),
+        };
         let message = if self.shows_settings(shown) {
-            self.texts.text("folder-panel-message-settings")
+            self.texts.text(own)
         } else {
-            self.texts
-                .text_with("folder-panel-message", &[("name", Arg::Text(&plugin))])
+            self.texts.text_with(named, &[("name", Arg::Text(&plugin))])
         };
         // The system's mounts as it tells them without asking any.
         let volumes = lokyr_pty::Volumes::now();
         let start = start.and_then(|start| first_folder(start, |path| volumes.may_wait(path)));
-        let panel = platform.show_folder_panel(shown, start.as_deref(), &message);
+        let (panel, asked) = match files {
+            Some(files) => (
+                platform.show_file_panel(shown, start.as_deref(), files, &message),
+                AskedFor::File,
+            ),
+            None => (
+                platform.show_folder_panel(shown, start.as_deref(), &message),
+                AskedFor::Folder,
+            ),
+        };
         self.saves.insert(
             panel,
             Save {
                 window,
                 plugin,
                 id,
-                bytes: None,
+                asked,
             },
         );
     }
@@ -1155,12 +1282,21 @@ impl<B: Backend> App<B> {
         let Some(save) = self.saves.remove(&panel) else {
             return;
         };
-        // A folder's choice tells the folder alone.
-        let Some(bytes) = save.bytes else {
-            let path = path.map(|path| path.to_string_lossy().into_owned());
-            self.plugins
-                .folder_chosen(&save.plugin, save.id, path, None);
-            return;
+        // A folder's or a file's choice tells its path alone.
+        let text =
+            |path: Option<std::path::PathBuf>| path.map(|path| path.to_string_lossy().into_owned());
+        let bytes = match save.asked {
+            AskedFor::Save(bytes) => bytes,
+            AskedFor::Folder => {
+                self.plugins
+                    .folder_chosen(&save.plugin, save.id, text(path), None);
+                return;
+            }
+            AskedFor::File => {
+                self.plugins
+                    .file_chosen(&save.plugin, save.id, text(path), None);
+                return;
+            }
         };
         let Some(path) = path else {
             self.plugins.saved(&save.plugin, save.id, None, None);

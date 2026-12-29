@@ -31,12 +31,18 @@ pub(crate) fn start_posting(
     at: Instant,
     pending: impl Fn() -> Pending + 'static,
 ) -> Retained<NSTimer> {
-    let delay = at.saturating_duration_since(Instant::now()).as_secs_f64();
-    let block = RcBlock::new(move |_: NonNull<NSTimer>| {
+    start_running(at, move || {
         if let Some(shared) = shared.upgrade() {
             shared.post(pending());
         }
-    });
+    })
+}
+
+/// Starts a timer of the backend's own that runs `then`, once, at `at` or a
+/// little after.
+pub(crate) fn start_running(at: Instant, then: impl Fn() + 'static) -> Retained<NSTimer> {
+    let delay = at.saturating_duration_since(Instant::now()).as_secs_f64();
+    let block = RcBlock::new(move |_: NonNull<NSTimer>| then());
     // SAFETY: the block runs on the run loop that the timer is added to,
     // the main one, on the thread that made it, which is the only one that
     // touches what it holds.

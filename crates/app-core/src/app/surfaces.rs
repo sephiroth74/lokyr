@@ -112,9 +112,9 @@ impl<B: Backend> App<B> {
     }
 
     /// Holds `window`'s pointer at the shape that a drag of a node of a
-    /// slot's view started of, while it is under way, wherever the pointer
-    /// goes, as the areas under it would change it; lets it go as the drag
-    /// ends.
+    /// slot's view, or of a slider's knob, started of, while it is under
+    /// way, wherever the pointer goes, as the areas under it would change
+    /// it; lets it go as the drag ends.
     pub(super) fn hold_pointer_while_dragging(
         &mut self,
         platform: &mut dyn Platform,
@@ -130,7 +130,7 @@ impl<B: Backend> App<B> {
         let dragged = state
             .captured
             .and_then(|id| state.chrome.iter().find(|view| view.id == id))
-            .filter(|view| view.surface.pointer.dragging())
+            .filter(|view| view.surface.pointer.dragging() || view.surface.sliders.holds())
             .map(|view| match view.surface.pointer.shape() {
                 lokyr_kernel::plugins::view::PointerShape::Arrow => PointerShape::Arrow,
                 lokyr_kernel::plugins::view::PointerShape::Text => PointerShape::Text,
@@ -188,6 +188,22 @@ impl<B: Backend> App<B> {
             platform.request_frame(window);
         }
         self.wake_for_tooltips(platform);
+    }
+
+    /// Whether a view of `window`'s own, as its bars' and its panels', lies
+    /// at `position`, over the panes.
+    pub(super) fn over_view(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+    ) -> bool {
+        let (Some(state), Some(scale)) = (self.windows.get(&window), platform.window_scale(window))
+        else {
+            return false;
+        };
+        let at = pixels(position, scale);
+        under(&state.chrome, &state.floating_rooms, at).is_some()
     }
 
     /// A button went down or up at `position` over `window`, with `mods`,

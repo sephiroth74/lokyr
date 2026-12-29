@@ -50,6 +50,14 @@ pub use gateway::{Gateway, TmuxWindow};
 pub use groups::Group;
 pub use layout::{Direction, Edge, Layout, Ratio, Side};
 pub use lokyr_session::{Source, TriggerMatch};
+/// What is dragged over a pane, and dropped on it, for its program.
+pub mod drops {
+    pub use lokyr_session::{Drag, Dropped, FILES};
+}
+/// What a pane's program drags out of it.
+pub mod drags {
+    pub use lokyr_session::{DragAsk, DragData, DragOut};
+}
 pub use pane::{
     ANSWER_WAIT, Environment, Exited, Grid, PRINTING, Pane, RESIZE_PACE, RemoteHost, RemotePlace,
     Restored, Settings, TITLE_DASH, TOLD_PACE, directory_name, is_shell, place_label,
@@ -521,6 +529,9 @@ pub enum Event {
     /// A pane's gateway to tmux changed, as its program's control mode
     /// started or ended, or tmux named the session attached.
     Gateway(PaneId),
+    /// A pane's program asked something of the drag that it starts from the
+    /// pane, as [`Pane::take_drag_asks`] tells.
+    DragAsked(PaneId),
     /// The state of the AI agent of a pane changed, as its program's work
     /// and requests tell it: of the agent's program's name, and its state
     /// before and now.
@@ -1081,6 +1092,9 @@ impl Workspace {
                 continue;
             };
             pane.look_at_printing(now);
+            if happened.drags {
+                self.events.push(Event::DragAsked(id));
+            }
             if pane.take_control(&happened.control) {
                 self.events.push(Event::Gateway(id));
             }

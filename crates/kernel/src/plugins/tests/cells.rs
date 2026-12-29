@@ -1,7 +1,7 @@
 //! The cells of a pane, as an image draws them, of `terminal-read`; an
 //! image on the clipboard, of `clipboard-write`; and a file saved through
-//! the save panel, and a folder chosen through the open panel, of no
-//! capability.
+//! the save panel, and a folder or a file chosen through the open panel, of
+//! no capability.
 
 use lokyr_plugin_sdk::host::{Bytes, TextStyle};
 use lokyr_plugin_sdk::image::Image;
@@ -461,4 +461,113 @@ fn a_folder_s_choice_shows_on_a_window_of_the_terminals_or_on_the_settings_one_o
             error: None,
         }]
     );
+}
+
+#[test]
+fn a_file_s_choice_shows_of_its_folder_and_its_extensions_and_its_plugin_alone_hears_its_end() {
+    use lokyr_plugin_sdk::message::Request as Asked;
+    let mut app = App::default();
+    let shown = window(&mut app, "sleep 10");
+    let (got, heard) = (Got::default(), Rc::default());
+    let asks = |start: &str, extensions: &[&str]| Asked::ChooseFile {
+        window: None,
+        start: Some(start.to_owned()),
+        extensions: extensions.iter().map(|&own| own.to_owned()).collect(),
+    };
+    let mut plugins = Plugins::new();
+    plugins
+        .add(
+            "taker",
+            taker(
+                move |_, own| {
+                    vec![
+                        asks("Pictures", &["png"]),
+                        asks("~/Pictures", &[".png"]),
+                        asks("~/Pictures", &["png", "heic"]),
+                        // One panel a window, a folder's too.
+                        Asked::ChooseFolder {
+                            window: Some(own),
+                            start: None,
+                        },
+                    ]
+                },
+                &got,
+                &heard,
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let _ = plugins.take_requests();
+    app.workspace.commanded();
+    plugins
+        .run("taker.go", Args::new(), &mut app.context())
+        .unwrap();
+    let answers: Vec<Response> = got.borrow_mut().drain(..).collect();
+    for refused in &answers[..2] {
+        assert!(
+            matches!(refused, Response::Failed(error) if error.code == Code::Failed),
+            "{refused:?}"
+        );
+    }
+    let Response::Asking(id) = answers[2] else {
+        panic!("{answers:?}");
+    };
+    assert_eq!(
+        answers[3],
+        Response::Failed(Error::new(Code::Failed, SAVING))
+    );
+    let asked: Vec<Request> = plugins
+        .take_requests()
+        .into_iter()
+        .filter(|request| {
+            matches!(
+                request,
+                Request::ChooseFile { .. } | Request::ChooseFolder { .. }
+            )
+        })
+        .collect();
+    let [
+        Request::ChooseFile {
+            plugin,
+            id: own,
+            window,
+            start,
+            extensions,
+        },
+    ] = &asked[..]
+    else {
+        panic!("one panel: {asked:?}");
+    };
+    assert_eq!((plugin.as_str(), *own, *window), ("taker", id, shown));
+    assert_eq!(start.as_deref(), Some("~/Pictures"));
+    assert_eq!(*extensions, ["png", "heic"]);
+    // Its panel gone, another of the same act of the person's is refused.
+    plugins
+        .run("taker.go", Args::new(), &mut app.context())
+        .unwrap();
+    let again: Vec<Response> = got.borrow_mut().drain(..).collect();
+    for refused in &again[2..] {
+        assert_eq!(
+            *refused,
+            Response::Failed(Error::new(
+                Code::Unavailable,
+                lokyr_plugin_sdk::message::SAVE_UNASKED
+            ))
+        );
+    }
+    // Its end, or why it showed none, to its plugin alone.
+    for (path, error) in [
+        (Some("/tmp/sea.png".to_owned()), None),
+        (None, Some("the window is gone".to_owned())),
+    ] {
+        plugins.file_chosen("another", id, path.clone(), error.clone());
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        assert!(heard.borrow().is_empty());
+        plugins.file_chosen("taker", id, path.clone(), error.clone());
+        assert!(plugins.deliver(&mut app.context()).is_empty());
+        assert_eq!(
+            heard.borrow_mut().split_off(0),
+            [Event::FileChosen { id, path, error }]
+        );
+    }
 }

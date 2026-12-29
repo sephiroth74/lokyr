@@ -30,7 +30,9 @@ Under each key's name, a small line tells the platforms where the key applies: m
   - A file with an error prints nothing but the error.
 - **The fonts**: `lokyr +list-fonts` lists the font families that macOS has, by the names that [`family`](#family) takes, in the order of their names; it marks the monospaced families, the default one and the config's.
   - `--styles` lists each family's styles under it, by the names that [`style`](#style) takes; `--monospace` lists the monospaced families alone; and `--family <name>` one family, with its styles, by its name or a name of some of its faces, as `family` takes it, where a name of no family installed exits with 1.
-  - It draws nothing, so that it runs in any terminal and in a pipe, as `lokyr +list-fonts --monospace | less`.
+  - In Lokyr, and in any terminal that shows images, it draws under each family's name a line of text in that font, with the characters that code is full of; with `--styles` or `--family`, each style's line is beside its name · Since 1.10.
+  - A drawn list longer than the window stops at each screen · Since 1.10: press Space for the next screen, Return for one font more, `a` for all the rest, or `q` to stop. The screens before stay in the scrollback.
+  - `--text` lists the names alone · Since 1.10, as in a pipe, such as `lokyr +list-fonts --monospace | less`, and in a terminal that shows no images.
 - **Checking a file**: `lokyr +validate-config` checks the config file, or the one that you name, as `lokyr +validate-config ~/dotfiles/lokyr.toml`, as Lokyr takes it, without applying it: its font's styles too.
   - It exits with 0 when Lokyr takes the file, and with 1 and the error, at its line and column, when it does not. A family that is not installed, or a language or an icon that Lokyr lacks, only warns, as Lokyr takes the file with its default in their place.
   - Without a config file, the defaults apply, and the check passes; a file that you name must exist.
@@ -83,6 +85,7 @@ fade-out-curve = "ease-in"
 visible = 700                        # ms held visible, from 0 to 10000
 hidden = 200                         # ms held hidden
 movement = "snappy"                  # instant | snappy: how it moves to a new cell
+trail = true                         # true | false: a trail behind it as it jumps
 guide = true                         # true | false: a band across the cursor's row
 hdr = true                           # true | false: a cursor brighter than white, on an XDR display
 hdr-brightness = 3.0                 # 1 to 4: how much brighter than white, with hdr
@@ -103,6 +106,9 @@ smooth-scroll = true                 # true | false: scroll by pixels
 animations = false                   # true | false: the panes' and the views' slides and fades
 background-opacity = 0.9             # from 0 to 1
 background-blur = 20                 # points, from 0 to 100
+background-image = "~/Pictures/hills.jpg"   # a file: an image behind the text
+background-image-fit = "contain"     # cover | contain | tile | center
+background-image-opacity = 0.5       # from 0 to 1
 title-size = false                   # true | false: the grid's size in the title
 title-shortcut = false               # true | false: ⌥⌘1 at the titlebar's right
 opaque-titlebar = true               # true | false: the titlebar opaque over a translucent window
@@ -297,6 +303,14 @@ every = 7                            # days, 0 to 365, between two tips as Lokyr
 [plugins.links]
 alphabet = "asdfghjklqwertyuiopzxcvbnm"   # the letters of the hints' labels, nearest first
 hints = { tickets = { pattern = 'PROJ-\d+', url = "https://jira.example.com/browse/$0" } }   # your tracker's ticket numbers, each to its page
+smart-selection = { names = { pattern = '\w+(::\w+)+' } }   # a Rust or C++ name with its modules, whole, of four clicks
+
+[plugins.suggestions]
+replace-zsh-autosuggestions = false  # true | false: in place of zsh-autosuggestions'
+
+[plugins.completions]
+as-you-type = "never"                # "never" | "always" | "parameters": the popup by itself
+replace-zsh-tab = false              # true: Tab at zsh's prompt opens the popup
 ```
 
 ## `config_version`
@@ -333,7 +347,7 @@ The font family, by its name, as Font Book shows it on macOS, such as `"Menlo"` 
 - `"SF Mono"` names the system's monospaced font, which macOS installs under another name.
 - A name that some faces of a family give themselves, as a font and its weight, such as `"CaskaydiaCove NFM SemiBold"`, names the whole family, and takes those faces as the regular text's.
 - A family that is not installed gives the default one, and the notice's card tells it, as the log does. The styles that the file names then do not apply, as they are the missing family's.
-- `lokyr +list-fonts` lists the families that are installed, and `--monospace` those that are monospaced.
+- `lokyr +list-fonts` lists the families that are installed, and `--monospace` those that are monospaced; in Lokyr it draws a line of text in each · Since 1.10.
 
 ### `size`
 
@@ -701,6 +715,24 @@ Default: `"instant"`.
 - With Reduce motion on, in System Settings › Accessibility › Display on macOS, it moves at once.
 - It applies as you save the file.
 
+### `trail`
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+Whether the cursor leaves a trail, which fades, as it jumps to another place, so that your eye follows it there.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `false` |
+
+- The trail is a streak of the cursor's color and shape, over the text, which you read through it, and clear where the cursor was. Its tail follows the cursor, and it's gone in a quarter of a second.
+- A jump leaves one, such as `}` in vim, ⌃A in a long command line or a click that moves the cursor: more than two columns away, or more than a row. A step to the next cell leaves none, so that what you type shows as soon as with `false`.
+- It shows as your keys, a paste or a click have the cursor jump. A program that prints by itself, such as a build that redraws its progress, leaves none, nor does a scroll of the view or of the screen, such as Return on the last row.
+- With `movement = "snappy"`, the cursor slides ahead of it.
+- The window server draws it and fades it, as it blinks the cursor: Lokyr draws no frame of its own for it.
+- With Reduce motion on, in System Settings › Accessibility › Display on macOS, or with `animations = false` under `[window]`, it doesn't show.
+- It applies as you save the file.
+
 ### `guide`
 
 <sub>Platforms: macOS</sub>
@@ -965,6 +997,53 @@ The radius of the blur of what shows through the background, in points.
 - macOS has no public way to blur what is behind a window: Lokyr asks the window server through a private call, which takes whole points, so that the radius is rounded. A larger radius asks more of the window server.
 - What it costs: over a video that plays behind the window, a blur of 20 took about 4 % more of a core of the window server, measured on an M5 Pro; translucency without blur, nothing measurable. Over what does not change, the window server blurs it once.
 
+### `background-image`
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+The image that shows in the windows' background, behind the text: a file's path, from `/` or `~/`.
+
+- **Default**: none.
+- PNG, JPEG, HEIC, TIFF, GIF, WebP and the other formats that macOS opens; the first image of an animated one.
+- One image fills the window, behind all its panes, and stays still as the text scrolls. The text, the selection and the backgrounds that programs color go over it; the tab bar, the status bar, the gaps between the panes, the floating panes and the panels keep their own.
+- [`background-image-fit`](#background-image-fit) says how it fits the window, and [`background-image-opacity`](#background-image-opacity) how much of it shows over the theme's background.
+- In a window that [`background-opacity`](#background-opacity) makes translucent, the image is as translucent as the background.
+- A file that isn't there, or that isn't an image, shows none, and a notice tells you. When you save the file again, the windows show the new image.
+- Lokyr reads the image away from the text, so a window opens as fast as without one, and shows the image a moment later. It keeps the image as large as your largest window shows it: some 5 bytes for each pixel, about 40 MB for a window that fills a MacBook's screen.
+- The settings window and the windows of man pages show none.
+- It applies as you save the file.
+
+### `background-image-fit`
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+How the background image fits the window.
+
+| Value | Meaning |
+|---|---|
+| `"cover"` | It covers the whole window, cut at its sides, or at its top and bottom, where its shape differs from the window's |
+| `"contain"` | It shows whole in the middle, with the background's color around it |
+| `"tile"` | It repeats at its own size, from the window's top left corner |
+| `"center"` | It shows once at its own size, in the middle |
+
+Default: `"cover"`.
+
+- At its own size, each of its pixels takes a point, as on a web page, so that it looks as large on every display: an image of 200 pixels takes 400 of a Retina display's.
+- It applies as you save the file.
+
+### `background-image-opacity`
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+How much of the background image shows over the theme's background, from 0, nothing, to 1, the image alone.
+
+| Values | Default |
+|---|---|
+| from `0` to `1` | `0.3` |
+
+- The default keeps the text easy to read over a photo, in a light theme or a dark one. Raise it for an image made to go behind text, such as a dark pattern in a dark theme.
+- It applies as you save the file.
+
 ### `title-size`
 
 <sub>Platforms: macOS</sub>
@@ -1194,17 +1273,20 @@ Whether `tmux -CC` shows tmux's session as tabs and splits.
 
 <sub>Platforms: macOS</sub>
 
-The memory, in MiB, that the inline images of a pane take at most: the pictures that programs show in the terminal, as `imgcat` sends them through iTerm2's protocol and as `kitten icat`, `chafa`, `timg` and file managers' previews send them through kitty's graphics protocol, the images sent in the output itself.
+The memory, in MiB, that the inline images of a pane take at most: the pictures that programs show in the terminal, as `imgcat` sends them through OSC 1337, as `kitten icat`, `chafa`, `timg` and file managers' previews send them through the graphics protocol, and as `img2sixel` and `lsix` send them as sixel.
 
 | Values | Default |
 |---|---|
 | from `0` to `1024`, whole or not | `64` |
 
 - Past it, or past 4096 images, the oldest go, those that show nowhere first.
-- An image counts as its program sent it, 1 KiB at least, as a PNG or a JPEG is compressed; the drawing takes its own memory of the graphics card, for the images that show, each made as small as it shows, 32 million pixels of them all at most, the least recently shown going first.
-- An image of more than 16 million pixels shows nothing; kitty's images read from files, temporary files or shared memory are refused, as a program's way to read your files through the terminal.
+- An image counts as its program sent it, 1 KiB at least, as a PNG or a JPEG is compressed, and a sixel image as its pixels, 4 bytes each · Since 1.10; the drawing takes its own memory of the graphics card, for the images that show, each made as small as it shows, 32 million pixels of them all at most, the least recently shown going first.
+- An animated image, such as a GIF that `kitten icat` shows, counts as one whole frame and the pixels that each of its frames changes, 3 or 4 bytes each · Since 1.10. When its frames don't all fit, it plays those that do, then starts again: to see all of a long or large one, make the memory larger and open a new pane.
+- An image of more pixels than one of 4096 by 4096 shows nothing.
+- A program on this Mac can also send an image by the path of a PNG file that you can read, by a temporary file made for the terminal, which Lokyr removes once read, or by shared memory, as `kitten icat` does by itself, which is quicker than the output · Since 1.10. Lokyr refuses them while a program of the pane, such as `ssh`, `docker` or `tmux`, may show what another machine, a container or another terminal prints, so that none of them reads a file of yours through the terminal: `kitten icat` sends the image in the output then.
 - `0` shows no image: the programs that ask whether the terminal shows them are told it does not.
 - It applies to the panes that open after the change.
+- [Images](images.md) lists programs that show images, and what to do when one doesn't show.
 
 ## `[scrollback]`
 
@@ -1331,7 +1413,7 @@ Whether a selection that you make with the mouse copies its text to the clipboar
 
 - With `false`, ⌘C copies the selection, as other Mac apps do.
 - You select by dragging, the cells between where you press and where the pointer is; a double click takes a word, a triple click a line, and dragging after them goes on by words or lines; Option makes a rectangle; Shift's click extends the last selection, and Command's opens a link, as [`cmd+click`](#bindings) does; dragging past the window's top or bottom scrolls, the faster the farther; output that scrolls the text as you drag leaves the selection's start on its text. A click takes the selection away.
-- A right click, or a Control click, opens a menu at the pointer: Open Link; Open man Page, which opens a window of the man page that the selection names, as `ls` or `ls(1)`, through your login shell, as your `PATH` finds the pages: black on light yellow, which it keeps once `man` has printed it, whatever `close-on-exit` says, and where the arrows, Space, the page keys, Home and End scroll; Look Up, which shows the definition of the selection, of one line, in the dictionary's panel of macOS; Copy, Paste, Select All and Clear. An item is dimmed where it would do nothing, as Open Link where no link is, or one that leads nowhere, Open man Page where the selection is no page's name, and Copy and Look Up without a selection. As the menu opens, the click keeps the selection when it is on it; else it selects the word under the pointer, which it does not copy, or nothing on a blank cell.
+- A right click, or a Control click, opens a menu at the pointer: Open Link; Open man Page, which opens a window of the man page that the selection names, as `ls` or `ls(1)`, through your login shell, as your `PATH` finds the pages: black on light yellow, which it keeps once `man` has printed it, whatever `close-on-exit` says, and where the arrows, Space, the page keys, Home and End scroll; Look Up, which shows the definition of the selection, of one line, in the dictionary's panel of macOS; Copy, Paste, Select All and Clear. An item is dimmed where it would do nothing, as Open Link where no link is, or one that leads nowhere, Open man Page where the selection is no page's name, and Copy and Look Up without a selection. As the menu opens, the click keeps the selection when it is on it; else it selects the word under the pointer, which it does not copy, or nothing on a blank cell. What an item of the menu selects, as Make Smart Selection, Select Command Output or Select All, is copied too · Since 1.10.
 - A program that takes the mouse, as vim or htop can, has the clicks, the right button's too: Shift held keeps them for the selection, and for the menu. The pointer over the window is the text's I-beam, and the arrow while a program takes the clicks.
 - It applies as you save the file.
 
@@ -1812,7 +1894,7 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
 
 - **The keys**: modifiers, each followed by `+`, and the key: `cmd+shift+n`.
   - The modifiers are `cmd`, `ctrl`, `alt` or `opt`, and `shift`; `command` and `super` are `cmd` too, `control` is `ctrl`, and `option` is `alt`.
-  - The key is the character that it types without any modifier, Shift neither, as `]` in `cmd+shift+]`, or `+` in `cmd++`; a character that the US layout types with Shift, of no `shift`, is its key with Shift, so that `cmd+}` and `cmd+shift+]` are the same keys, one entry's; or a named key: `enter`, `tab`, `backspace`, `escape` or `esc`, `space`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `f1` to `f35`; or a step of the wheel, `wheel-up`, `wheel-down`, `wheel-left` or `wheel-right`, which a trackpad's scroll makes too, a step a row; or the left button's click, `click`, as `cmd+click`.
+  - The key is the character that it types without any modifier, Shift neither, as `]` in `cmd+shift+]`, or `+` in `cmd++`; a character that the US layout types with Shift, of no `shift`, is its key with Shift, so that `cmd+}` and `cmd+shift+]` are the same keys, one entry's; or a named key: `enter`, `tab`, `backspace`, `escape` or `esc`, `space`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `f1` to `f35`; or a step of the wheel, `wheel-up`, `wheel-down`, `wheel-left` or `wheel-right`, which a trackpad's scroll makes too, a step a row; or the left button's click, `click`, as `cmd+click`, or its fourth click in a row, `quadruple-click` · Since 1.10, or a trackpad's harder press, `force-click` · Since 1.10.
   - Your keyboard layout gives the characters. A key whose character no binding takes runs the binding of the character at its place on the US layout, when its own is past ASCII, as `è` on the Italian layout runs `cmd+[`, or when both are punctuation, as the Italian `+` runs `cmd+]`, so that keys that take Option on your layout still work. An ASCII letter or digit is always yours: on AZERTY, Command-A is `cmd+a`, never the `cmd+q` at its place on the US layout.
   - Two entries of the same keys, written two ways, as `alt+x` and `opt+x`, `cmd+shift+n` and `shift+cmd+n`, or `cmd++` and `cmd+shift+=`, read: the later of the file holds, and the notice's card at the windows' top right tells them until one goes.
 - **A sequence** of keys, each after the one before, parts them with `>`: `ctrl+a>n` is Control-A, then N. After the first keys, Lokyr waits for the next one, as long as it takes; a key that no sequence goes on with goes to the program, with the keys before it, as does a key that no binding can name, as the keypad's, and the input method's text. A step of the wheel, or a click, makes no sequence.
@@ -1827,12 +1909,13 @@ Each entry of the section is a binding: its name is the keys, in quotes, and its
   - a table with the `command`, its `args`, as `{ command = "tabs.goto", args = { index = 1 } }`, and its context, `when`;
   - an array of such tables, for the keys in several contexts;
   - `false`, which takes away the defaults of the keys.
-- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `selection` and `alternate-screen`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
-  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8.
-  - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection` and `alternate-screen` have no names but these.
+- **The context**, `when`, says when a binding holds: the names `pane.focused`, `pane.read-only`, `pane.prompt`, `pane.fish`, `pane.zsh`, `selection`, `alternate-screen` and `suggestion`, and those of the plugins' panels, with `!`, `&&`, `||` and parentheses, as `pane.focused && !selection`. A binding without `when` holds everywhere. An expression nests 32 levels deep at most.
+  - `pane.focused` holds while the pane has the keyboard, and not while a panel's field or button has it; `alternate-screen` while a program such as vim or less shows its own screen. `pane.read-only` holds while the pane with the keyboard is read-only, as Shell › Pane › Read-Only makes it, so that ⌘V pastes nothing there · Since 1.8. `suggestion` holds while a command is suggested at the prompt of the pane with the keyboard; a key bound to `pane.take-suggestion`, `pane.take-suggestion-word` or `pane.hide-suggestion` goes to the shell while none is, with this context or without it · Since 1.10. `pane.prompt` holds while the shell of the pane with the keyboard edits a command line at its prompt, as its [marks](#shell-integration) tell · Since 1.10. `pane.fish` holds while that shell is fish, and `pane.zsh` while it is the pane's own zsh, on this Mac, which tells Lokyr its [completions](completions.md) · Since 1.10.
+  - A plugin's panels, as the find bar, take the plugin's namespace: `search.open` holds while one of them shows, and `search.focused` while one of them has the keyboard, as `"enter" = { command = "search.next", when = "search.focused" }`. Each panel takes its own id too, after the namespace, so that a binding holds of one of a plugin's panels alone: `search.find.focused` while the find bar has the keyboard, `search.find-all.open` and `search.find-all.focused` of Find in All Tabs · Since 1.6. A panel whose list has an item selected takes a third name, such as `completions.popup.selected` of the popup of the [completions](completions.md) · Since 1.10. A panel of a pane behind another tab, or behind a zoomed pane, does not show. A plugin that selects a block of the pane that has the keyboard, as Blocks does of ⌘↑, takes `blocks.selected` too, which holds while the block is selected · Since 1.4. The copy mode's badge is a panel too: its keys hold in `copy-mode.open && pane.focused`, as `"x" = { command = "copy-mode.act", args = { action = "exit" }, when = "copy-mode.open && pane.focused" }`. A name of a plugin not installed reads, and never holds; `pane`, `selection`, `alternate-screen` and `suggestion` have no names but these.
 - **Which binding wins**: of those of the keys that hold, the last; your bindings come after the defaults.
 - A key that a binding takes runs its command again as it repeats, held down, and its release reaches nothing.
 - A click that a binding takes, a single one in the window that has the focus, runs its command before the selection, the menu of a Control click and the program; a command that takes the arguments `column` and `row` gets the cell under the pointer: its column, from `0` at the left, and the number of its row, which stays that row's as output scrolls it into the scrollback and the view scrolls, as the window showed it.
+- `quadruple-click`, the fourth click in a row, comes after the word and the line that the second and the third select. Lokyr runs its command where it keeps the clicks itself: a program that takes the mouse gets them, unless you hold Shift, which is then no part of the binding. What the command selects is copied as you let go of the button, with [`copy-on-select`](#copy-on-select) · Since 1.10.
 - The menus show each command's keys: of its bindings of one key, without arguments and without `when`, whose key no later binding takes, your last, or else the defaults' first, so that a command that you bind to other keys shows yours, while its default runs it still · Since 1.7.1. A menu's item takes its key before the program; a dimmed item, as Copy without a selection, takes none, and the key goes on to the bindings. A command that needs an argument, as `pane.send-text`, has no item.
 - A binding of yours of a command that does not exist reads, takes its keys, and tells it in the log when you press them, as a plugin's commands come once the plugin starts.
 
@@ -1907,11 +1990,21 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 | `up` | `blocks.select-previous` | While a block is selected: selects the block before, the view at its top · Since 1.4 |
 | `down` | `blocks.select-next` | While a block is selected: selects the block after, or, past the last, none, back to the screen · Since 1.4 |
 | `escape` | `blocks.deselect` | While a block is selected: selects none, as a key typed or a click in the pane does · Since 1.4 |
+| `right` | `pane.take-suggestion` | While a command is [suggested](suggestions.md) at the prompt: accepts it, typing the rest of it for you · Since 1.10 |
+| `alt+right` | `pane.take-suggestion-word` | While a command is suggested at the prompt: accepts its next word · Since 1.10 |
+| `escape` | `pane.hide-suggestion` | While a command is suggested at the prompt: hides it until the line changes; in the shells' vi mode and over ssh, the key goes to the shell · Since 1.10 |
+| `alt+escape`, `ctrl+space` | `completions.show` | At the prompt of zsh or bash: opens the popup of what [completes](completions.md) the word at the cursor, or closes it; elsewhere the keys go to the program · Since 1.10 |
+| `up`, `down` | `completions.move` | While that popup shows: moves to the item before or after; `up` only once an item is selected · Since 1.10 |
+| `enter` | `completions.insert` | While an item of that popup is selected: inserts it, with a space after it · Since 1.10 |
+| `tab` | `completions.insert` | While that popup shows: inserts the selected item, or the first one, as `enter` does, and goes on into a folder · Since 1.10 |
+| `escape` | `completions.close` | While that popup shows: closes it · Since 1.10 |
 | `cmd+pageup`, `shift+pageup` | `pane.scroll-page-up` | Scrolls the view a page up |
 | `cmd+pagedown`, `shift+pagedown` | `pane.scroll-page-down` | Scrolls the view a page down |
 | `cmd+home` | `pane.scroll-top` | Scrolls the view to the scrollback's first row |
 | `cmd+end` | `pane.scroll-bottom` | Scrolls the view back to the screen |
 | `cmd+click` | `links.open` | Opens what you click: the link that the program gave the text, or the URL or the path that the text holds there. A URL is of `http`, `https`, `mailto` or `file`; a path starts from `/`, from `~`, or from the directory of the program in the foreground, as `ls` lists files, and compilers and `grep -n` write a line after it, as `src/main.rs:42:7`; between quotes, a path that is there can have spaces, as `git status` and Python write one, and a URL ends at a space. A URL or a file asks you first, as [`[links]`](#links) says; a folder opens in the Finder; a program, an application or a script that would run shows in the Finder, selected, and does not run. While you hold Command, the link under the pointer that would open is underlined, and the pointer over it is the pointing hand, as you move over it or press Command with the pointer still, and goes as the program changes its text, or the view scrolls it from under the pointer |
+| `force-click`, `cmd+y` | `links.quick-look` | Shows what is under the pointer in Quick Look, without opening it: the file or the folder that a path names, or a URL's page. A force click presses the trackpad past the first click. While the panel shows, the same on another link shows that one in its place, and `cmd+y`, Space or Escape closes it, as [Look at a file or a page without opening it](links.md#look-at-a-file-or-a-page-without-opening-it) shows · Since 1.10 |
+| `quadruple-click` | `links.smart-select` | Selects the whole thing that you click four times: a link's text, a URL, a path with its line, a mail or an IP address, a hash, a match of your patterns of [`smart-selection`](#smart-selection) or [`hints`](#hints), or the text between quotes. The longest wins, and where there is none, the line of the third click stays selected, as [Select a whole URL, path or address](mouse-and-selection.md#select-a-whole-url-path-or-address) shows · Since 1.10 |
 | `cmd+f` | `search.open` | Opens the find bar at the top right of the pane, of your last search's text, selected, its field taking the keys, as [`[plugins.search]`](#pluginssearch) tells |
 | `cmd+g` | `search.next` | Makes the next match of the find bar's search the current one, the one above, the last after the first, and brings it into the view; it opens the bar while it is closed |
 | `cmd+shift+g` | `search.previous` | Makes the previous match the current one, the one below, the first after the last |
@@ -2275,7 +2368,7 @@ just = "zap"
 - A card's header, and a floating pane's, shows the icon of the program in its pane's foreground: yours, of this table, or Lokyr's own, as `rust` of `cargo`, `python` of `python3` and `uv`, `nodejs` of `node`, `git` of `git` and `lazygit`, `neovim` of `nvim`, `docker` of `docker`, `remote` of `ssh` and `mosh`, `pulse` of `htop` and `top`, and `book` of `less` and `man`; an AI agent of [`[agents] programs`](#agents), whatever program runs it, its mark, `claude` of `claude`, `openai` of `codex`, `copilot` of `copilot`, `google` of `gemini` and `cursor` of `cursor-agent`, or else `sparkle`; and `terminal` of a shell and of any other program.
 - A program's name is in any case, and a version after it is left out: `python3.12` takes `python`'s icon.
 - An AI agent takes the icon of its own name, as `claude = "hubot"`, before the one of the program that runs it.
-- Lokyr's icons are `add`, `android`, `apple`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `filter`, `flutter`, `folder`, `freebsd`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `key`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `linux`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `remove`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `server`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `windows`, `yarn`, `zap`, `zig`.
+- Lokyr's icons are `add`, `android`, `apple`, `arrow-down`, `arrow-up`, `bell`, `bold`, `book`, `browser`, `bun`, `c`, `case-sensitive`, `check`, `chevron-down`, `chevron-left`, `chevron-right`, `chevron-up`, `circle`, `circle-filled`, `claude`, `clear-circle`, `clippy`, `clojure`, `close`, `cloud-download`, `coffee`, `copilot`, `copy`, `cplusplus`, `cursor`, `dart`, `database`, `debug`, `docker`, `dotnet`, `edit`, `elixir`, `ellipsis`, `emacs`, `erlang`, `error`, `extensions`, `eye-closed`, `file`, `filter`, `flutter`, `folder`, `freebsd`, `git`, `git-branch`, `github`, `gitlab`, `go`, `google`, `gradle`, `haskell`, `history`, `homebrew`, `hubot`, `info`, `java`, `javascript`, `julia`, `key`, `keyboard`, `kotlin`, `kubernetes`, `layout`, `layout-panel`, `lightbulb`, `link`, `linux`, `lock`, `lua`, `magnifying-glass`, `maven`, `megaphone`, `mongodb`, `mysql`, `nano`, `neovim`, `nodejs`, `npm`, `ocaml`, `openai`, `perl`, `php`, `pin`, `pinned`, `pnpm`, `postgresql`, `pulse`, `python`, `r`, `redis`, `regex`, `remote`, `remove`, `replace`, `rocket`, `ruby`, `rust`, `scala`, `screen-full`, `search`, `server`, `settings`, `sparkle`, `split-horizontal`, `split-vertical`, `sqlite`, `swift`, `symbol-color`, `symbol-constant`, `terminal`, `terraform`, `text-size`, `tmux`, `trash`, `typescript`, `vim`, `warning`, `whole-word`, `window`, `windows`, `yarn`, `zap`, `zig`.
 - An entry of an icon that isn't Lokyr's, or of a name longer than 64 characters, is left out, its program keeping its own icon, and a notice reports it; the others hold.
 - It applies at once, as you save the file.
 
@@ -2823,7 +2916,92 @@ url = "https://jira.example.com/browse/$0"
 
 - Each pattern is a table under `[plugins.links.hints]`, named as you like, `tickets` above: the name shows in the notices about it, and of two patterns that match the same text, the one whose name comes first wins, capitals before lowercase letters.
 - `pattern` is a regular expression, case-sensitive unless it starts with `(?i)`. Between single quotes, TOML keeps its backslashes as they are; between double quotes, double each one: `"PROJ-\\d+"`.
-- `url` is what picking the hint opens: `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It opens only `http`, `https`, `mailto` and `file` URLs, or a path from `/` or `~`; a `url` that starts with another scheme, such as `vscode:`, is left out, and a notice reports it. Without a `url`, picking the hint copies its text.
+- `url` is what picking the hint opens, and ⌘-click on the match too · Since 1.10: `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It opens only `http`, `https`, `mailto` and `file` URLs, or a path from `/` or `~`; a `url` that starts with another scheme, such as `vscode:`, is left out, and a notice reports it. Without a `url`, picking the hint copies its text.
 - A pattern that doesn't read is left out, and a notice reports why. A match of your patterns comes before what the hints find by themselves.
 - The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.
 - It applies as you save the file, to the next hints. [Links](links.md#add-your-own-patterns) shows more examples.
+
+### `smart-selection`
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+Patterns of your own that [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) select whole, beside the URLs, the paths, the mail and IP addresses, the hashes and the text between quotes that they select by themselves, such as a Rust or C++ name with its modules.
+
+| Values | Default |
+|---|---|
+| tables of a `pattern` and a `url` | none |
+
+```toml
+# A Rust or C++ name, such as std::fs::read_to_string, whole.
+[plugins.links.smart-selection.names]
+pattern = '\w+(::\w+)+'
+```
+
+- Each pattern is a table under `[plugins.links.smart-selection]`, named as you like, `names` above: the name shows in the notice about it.
+- `pattern` is a regular expression, case-sensitive unless it starts with `(?i)`. Between single quotes, TOML keeps its backslashes as they are; between double quotes, double each one: `"\\d+"`.
+- `url` is optional: with one, a match is a link too, which ⌘-click opens, of the same rules as the [hints' `url`](#hints): `$0` stands for the whole match, `$1` to `$9` for its parts between parentheses.
+- The longest match around the pointer wins, yours or Lokyr's. The patterns of [`hints`](#hints) count too, so write none of them twice.
+- A pattern looks at 1000 characters on each side of the pointer at most. One that doesn't read, or that is too large, is left out, and a notice reports why.
+- The settings window adds, changes, renames and removes them too, each a table of its own in the file, the rest of the file and its comments kept.
+- It applies as you save the file, to the next clicks. The gesture is the binding `quadruple-click` of [`[keys]`](#keys), which you can change or turn off.
+
+## `[plugins.suggestions]`
+
+<sub>Platforms: macOS</sub>
+
+The suggestions of the built-in plugin `lokyr/suggestions` · Since 1.10: as you type at the prompt, the rest of a command that you ran before shows in faint text after the cursor. → accepts it, and ⌥→ accepts its next word. Click the → at its end for its menu: Forget This Command, Clear Command History… and Turn Off Suggestions are there. [Command Suggestions](suggestions.md) tells which command shows and where the history is kept.
+
+To turn the suggestions off, set `enabled = false` in this section, or choose Turn Off Suggestions in that menu.
+
+### `replace-zsh-autosuggestions`
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+Whether Lokyr's suggestions show in place of those of zsh-autosuggestions, the zsh plugin.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `false` |
+
+- With `false`, zsh-autosuggestions shows its own suggestion after the cursor where you use it, and Lokyr's stays hidden.
+- With `true`, zsh-autosuggestions rests in Lokyr's panes while Lokyr's suggestions are on. Your `~/.zshrc` stays as it is, and so do your other terminals.
+- It applies at each shell's next prompt, and it takes the [shell integration](shell-integration.md). A shell on a host over ssh, or inside tmux, keeps its own suggestions.
+
+## `[plugins.completions]`
+
+<sub>Platforms: macOS</sub>
+
+The completions of the built-in plugin `lokyr/completions` · Since 1.10: ⌥Escape or ⌃Space at the prompt opens a popup of what completes the word at the cursor, such as the files and folders of the path, the commands of your `PATH` and the commands that you ran before, and, in zsh, a command's options and arguments. ↑ and ↓ move through it, Return or Tab inserts the selected item, and Escape closes it. [Completions](completions.md) tells what it lists.
+
+To turn the completions off, set `enabled = false` in this section.
+
+### `as-you-type`
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+Whether the popup of the completions also opens by itself as you type.
+
+| Values | Default |
+|---|---|
+| `"never"`, `"always"`, `"parameters"` | `"never"` |
+
+- With `"never"`, the popup opens when you press ⌥Escape or ⌃Space.
+- With `"always"`, it opens as you type the name of a command, of a file or of a folder.
+- With `"parameters"`, it opens as you type what follows a command, such as a file, and not as you type the command itself.
+- A popup that opens by itself selects nothing, so that Return still runs your command: ↓ moves into it, and Tab inserts its first item.
+- A popup that opens by itself lists files, folders and commands alone: press ⌥Escape for the options and arguments that zsh knows, as finding them can run a program.
+
+### `replace-zsh-tab`
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+Whether Tab at zsh's prompt is Lokyr's, in place of zsh's own list of completions, or of the menu that a plugin of zsh's shows.
+
+| Values | Default |
+|---|---|
+| `true`, `false` | `false` |
+
+- With `true`, Tab asks your zsh what completes the word. It inserts the only completion at once, and opens the popup where there are several.
+- Where zsh finds nothing, the Tab goes to zsh, as without this setting.
+- With `false`, Tab always goes to zsh, and ⌥Escape opens the popup.
+- It holds at the prompt of zsh on this Mac, with the [shell integration](#shell-integration). In bash, in fish, over `ssh` and in programs, Tab stays theirs. While [Broadcast Input](windows-and-tabs.md#type-into-several-panes-at-once) is on, Tab goes to each pane's shell.

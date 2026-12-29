@@ -137,6 +137,9 @@ pub fn perform<P: Copy + Eq>(
         (AxAction::Click, _) => Action::Press,
         (AxAction::Focus, _) => Action::Focus,
         (AxAction::SetValue, Some(ActionData::Value(value))) => Action::SetValue(value.to_string()),
+        (AxAction::Increment | AxAction::Decrement | AxAction::SetValue, _) => {
+            return slide(request, surface).into_iter().collect();
+        }
         _ => return Vec::new(),
     };
     let Some(part) = part(request.target_node) else {
@@ -155,6 +158,16 @@ pub fn perform<P: Copy + Eq>(
                 && matches!(tree.kind(node), Some(Kind::Field(field)) if field.disabled)
             {
                 return Vec::new();
+            }
+            // A slider takes a number, as a text too.
+            if let (Action::SetValue(value), Some(Kind::Slider(_))) = (&asked, tree.kind(node)) {
+                return value
+                    .parse()
+                    .ok()
+                    .filter(|value: &f64| value.is_finite())
+                    .and_then(|value| surface.sliders.set(tree, node, value))
+                    .into_iter()
+                    .collect();
             }
             // A pop-up button's press opens its menu, as the host shows it,
             // but a disabled one's.
@@ -199,6 +212,26 @@ pub fn perform<P: Copy + Eq>(
                 _ => Vec::new(),
             }
         }
+    }
+}
+
+/// Moves the slider of `surface` that `request` names, a step up or down,
+/// or to the number that it sets: its `slide`, if it moved.
+fn slide(request: &ActionRequest, surface: &mut Surface) -> Option<NodeEvent> {
+    let Some(Part::Node { index, generation }) = part(request.target_node) else {
+        return None;
+    };
+    let tree = &surface.tree;
+    let node = found(tree, index, |node| {
+        u64::from(node.generation()) & MIDDLE == u64::from(generation)
+    })?;
+    match (request.action, &request.data) {
+        (AxAction::SetValue, Some(ActionData::NumericValue(value))) if value.is_finite() => {
+            surface.sliders.set(tree, node, *value)
+        }
+        (AxAction::Increment, _) => surface.sliders.step(tree, node, true),
+        (AxAction::Decrement, _) => surface.sliders.step(tree, node, false),
+        _ => None,
     }
 }
 
@@ -271,6 +304,7 @@ impl WindowTree {
             // macOS's adapter makes a combo box a pop-up button.
             (Kind::PopUp(_), _) => Role::ComboBox,
             (Kind::Radios(_), _) => Role::RadioGroup,
+            (Kind::Slider(_), _) => Role::Slider,
             (Kind::List(_), _) => Role::ListBox,
             (Kind::Progress(_), _) => Role::ProgressIndicator,
             (Kind::Tabs(_), _) => Role::TabList,
@@ -346,6 +380,21 @@ impl WindowTree {
             Kind::PopUp(pop_up) => {
                 node.set_value(pop_up.shown());
                 pressable(&mut node, pop_up.disabled);
+            }
+            Kind::Slider(slider) => {
+                node.set_numeric_value(surface.sliders.value(tree, id).unwrap_or(slider.value));
+                node.set_min_numeric_value(slider.min);
+                node.set_max_numeric_value(slider.max);
+                if slider.step > 0.0 {
+                    node.set_numeric_value_step(slider.step);
+                }
+                if slider.disabled {
+                    node.set_disabled();
+                } else {
+                    node.add_action(AxAction::Increment);
+                    node.add_action(AxAction::Decrement);
+                    node.add_action(AxAction::SetValue);
+                }
             }
             // Each option a radio button, of its label and whether it is
             // chosen, which a client presses to choose it.
@@ -1362,6 +1411,88 @@ mod tests {
         let rows = keyed(&update, &grouped, "rows");
         assert_eq!(rows.role(), Role::Group);
         assert_eq!(rows.children().len(), 1);
+    }
+
+    #[test]
+    fn a_slider_is_a_slider_of_its_value_which_a_client_steps_and_sets() {
+        let mut disabled = ViewNode::slider(3.0, (1.0, 5.0), 0.0).key("size");
+        if let Kind::Slider(slider) = &mut disabled.kind {
+            slider.disabled = true;
+        }
+        let mut surface = surface(&column(vec![
+            ViewNode::slider(0.3, (0.0, 1.0), 0.05)
+                .key("opacity")
+                .label("Opacity"),
+            disabled,
+        ]));
+        let update = tree_of(&surface, None);
+        let opacity = keyed(&update, &surface, "opacity");
+        assert_eq!(
+            (opacity.role(), opacity.label()),
+            (Role::Slider, Some("Opacity"))
+        );
+        assert_eq!(opacity.numeric_value(), Some(0.3));
+        assert_eq!(opacity.min_numeric_value(), Some(0.0));
+        assert_eq!(opacity.max_numeric_value(), Some(1.0));
+        assert_eq!(opacity.numeric_value_step(), Some(0.05));
+        assert!(!opacity.is_disabled());
+        let does = |node: &Node| {
+            [AxAction::Increment, AxAction::Decrement, AxAction::SetValue]
+                .map(|action| node.supports_action(action))
+        };
+        assert_eq!(does(opacity), [true; 3]);
+        let size = keyed(&update, &surface, "size");
+        assert!(size.is_disabled());
+        assert_eq!(does(size), [false; 3]);
+        assert_eq!(size.numeric_value_step(), None);
+        // Its client's steps and its values, each the end of a move, of the
+        // step nearest; nothing of a value that it has, or that is none.
+        let mut focus: Focus<u8> = Focus::new();
+        let id =
+            |surface: &Surface, key: &str| node_id(3, surface.tree.by_key(&key.into()).unwrap());
+        let mut ask = |key: &str, action: AxAction, data: Option<ActionData>| {
+            let target = id(&surface, key);
+            let events = perform(
+                &request(action, target, data),
+                (3, &mut surface),
+                &mut focus,
+            );
+            told(events)
+        };
+        let slid = |value: f64| {
+            [(
+                "opacity".to_owned(),
+                UiEventKind::Slide { value, ended: true },
+            )]
+        };
+        let number = |value: f64| Some(ActionData::NumericValue(value));
+        let text = |value: &str| Some(ActionData::Value(value.into()));
+        assert_eq!(ask("opacity", AxAction::Increment, None), slid(0.35));
+        assert_eq!(ask("opacity", AxAction::Decrement, None), slid(0.3));
+        assert_eq!(ask("opacity", AxAction::SetValue, number(0.72)), slid(0.7));
+        assert_eq!(ask("opacity", AxAction::SetValue, number(9.0)), slid(1.0));
+        assert!(ask("opacity", AxAction::SetValue, number(1.0)).is_empty());
+        assert!(ask("opacity", AxAction::SetValue, number(f64::NAN)).is_empty());
+        assert_eq!(ask("opacity", AxAction::SetValue, text("0.5")), slid(0.5));
+        for none in ["half", "inf", ""] {
+            assert!(
+                ask("opacity", AxAction::SetValue, text(none)).is_empty(),
+                "{none:?}"
+            );
+        }
+        for (action, data) in [
+            (AxAction::Increment, None),
+            (AxAction::SetValue, number(4.0)),
+            (AxAction::SetValue, text("4")),
+        ] {
+            assert!(ask("size", action, data).is_empty(), "{action:?}");
+        }
+        // The value asked, before the next render.
+        let update = tree_of(&surface, None);
+        assert_eq!(
+            keyed(&update, &surface, "opacity").numeric_value(),
+            Some(0.5)
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ use super::folds::{FoldMark, ShownRow, ViewMap};
 use super::{
     Annotated, BlockMark, Colors, Cursor, CursorStyle, Decorated, GutterKind, GutterMark,
     Highlighted, InputModes, KeyboardFlags, Origin, Selected, StickyWhileRunning, Terminal,
-    ViewRow,
+    TypedLine, ViewRow,
 };
 use crate::page::{Cell, Content, ListRow, Page, RowFlag, Style, StyleId};
 use crate::unicode::Widths;
@@ -67,6 +67,10 @@ pub struct Snapshot {
     /// The prompt rows of the block whose rows the view's top shows,
     /// pinned over the view's first rows, as a snapshot of their own.
     sticky: Option<Box<Snapshot>>,
+    /// The line typed at the shell's prompt, while the embedder asks for
+    /// it, and the number of its cursor's row.
+    typed_line: Option<TypedLine>,
+    typed_line_row: Option<i64>,
     /// The command of the pinned rows, the number of its prompt's row and
     /// of the first pinned row, and the epoch of the rows' numbers that they
     /// were copied of, with how many.
@@ -281,6 +285,24 @@ impl Snapshot {
     }
 
     unstable! {
+    /// The line typed at the shell's prompt, as [`Terminal::typed_line`]
+    /// gave it at the last update, while
+    /// [`Terminal::set_snapshots_typed_line`] asks for it.
+    pub fn typed_line(&self) -> Option<&TypedLine> {
+        self.typed_line.as_ref()
+    }
+    }
+
+    unstable! {
+    /// The number of the row of that line's cursor, as
+    /// [`Terminal::cursor_cell`] gave it then: another of the same line
+    /// where its prompt moved, as Control-L clears the screen.
+    pub fn typed_line_row(&self) -> Option<i64> {
+        self.typed_line_row
+    }
+    }
+
+    unstable! {
     /// Whether the pinned rows end at their block's last row, as the
     /// block's end pushes them up: a renderer draws them up by the view's
     /// share of a row with the rows, so that they meet the block's end;
@@ -488,6 +510,11 @@ impl Line {
     /// (OSC 133), for a renderer to show.
     pub fn prompt_start(&self) -> bool {
         self.prompt_start
+    }
+
+    /// Whether every cell has the default style.
+    pub(super) fn is_plain(&self) -> bool {
+        self.styles.is_empty()
     }
 
     /// Makes the line empty, of `cols` cells, as a fold's placeholder's.
@@ -772,8 +799,13 @@ impl Terminal {
         self.drop_rewritten_matches(&map);
         snapshot.highlights = self.highlighted_view(&map);
         snapshot.matches_shown = self.matches_shown();
-        snapshot.images = self.images_view(&map);
+        snapshot.images = self.images_view(&map, &snapshot.lines);
         self.sticky_view(snapshot, &map);
+        snapshot.typed_line = self
+            .snapshots_typed_line
+            .then(|| self.typed_line())
+            .flatten();
+        snapshot.typed_line_row = snapshot.typed_line.as_ref().map(|_| self.cursor_cell().1);
         snapshot.view = view;
     }
 
@@ -1103,6 +1135,8 @@ pub(super) fn copy_of(terminal: &Terminal) -> Snapshot {
         matches_shown: terminal.matches_shown(),
         images: Vec::new(),
         sticky: None,
+        typed_line: None,
+        typed_line_row: None,
         sticky_of: None,
         sticky_pushed: false,
         view: Vec::new(),

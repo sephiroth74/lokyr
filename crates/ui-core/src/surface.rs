@@ -22,6 +22,7 @@ use crate::list::{self, Lists};
 use crate::paint::{self, Shown};
 use crate::pointer::{self, Button, NodeEvent, Pointer};
 use crate::progress::{self, FillArea, SweepArea};
+use crate::slider::Sliders;
 use crate::theme::Tokens;
 use crate::tooltip::Tooltip;
 use crate::tree::{Invalid, NodeId, Tree};
@@ -39,6 +40,8 @@ pub struct Surface {
     pub fields: Fields,
     /// Its lists.
     pub lists: Lists,
+    /// Its sliders.
+    pub sliders: Sliders,
     /// Its tooltip.
     pub tooltip: Tooltip,
     /// Its nodes' transitions.
@@ -91,6 +94,7 @@ impl Surface {
             pointer: Pointer::new(),
             fields: Fields::new(),
             lists: Lists::new(),
+            sliders: Sliders::new(),
             tooltip: Tooltip::new(),
             animations: Animations::new(),
             fills_apart: false,
@@ -138,6 +142,7 @@ impl Surface {
         self.layout.update(&self.tree, &changes);
         self.fields.updated(&self.tree);
         self.lists.updated(&self.tree);
+        self.sliders.updated(&self.tree);
         Ok(())
     }
 
@@ -222,7 +227,8 @@ impl Surface {
 
     /// The pointer moved to `at`, in pixels from the tree's corner, at
     /// `now`: a field's selection that a drag makes, the hover's and the
-    /// drag's events, and when its tooltip waits for, if one does.
+    /// drag's events, the values that a slider's knob goes through, and
+    /// when its tooltip waits for, if one does.
     pub fn moved(
         &mut self,
         at: (f32, f32),
@@ -233,7 +239,8 @@ impl Surface {
         if self.fields.selecting() {
             self.repaint |= self.fields.drag((&self.tree, &self.layout), at, carets);
         }
-        let events = self.pointer.moved(&self.tree, &self.layout, at);
+        let mut events = self.pointer.moved(&self.tree, &self.layout, at);
+        events.extend(self.sliders.drag((&self.tree, &self.layout), at));
         // The row of a menu's list under the pointer, hovered.
         let list = self
             .pointer
@@ -384,9 +391,9 @@ impl Surface {
     /// `button` went down at `at`, in pixels from the tree's corner, of
     /// `clicks` in a row, Shift held or not: a field's composition kept as
     /// it stands; a field's caret placed, a search field emptied by its
-    /// clear button, a list's row selected, or a pop-up button's menu asked
-    /// for, as macOS's opens at the press, under the primary button; the
-    /// pointer's events; the tooltip hidden.
+    /// clear button, a list's row selected, a slider's knob taken, or a
+    /// pop-up button's menu asked for, as macOS's opens at the press, under
+    /// the primary button; the pointer's events; the tooltip hidden.
     pub fn pressed(
         &mut self,
         at: (f32, f32),
@@ -427,6 +434,11 @@ impl Surface {
                     node,
                     (at, clicks),
                 )),
+                Some(Kind::Slider(_)) => {
+                    pressed
+                        .events
+                        .extend(self.sliders.press((&self.tree, &self.layout), node, at));
+                }
                 Some(Kind::PopUp(pop_up)) if !pop_up.disabled => self.pop_up_asked = Some(node),
                 _ => {}
             }
@@ -442,11 +454,12 @@ impl Surface {
     /// keyboard's focus or a key moved the focus: a drag under way is
     /// cancelled, a node dragged among its siblings sliding back, and a
     /// field's selection that a drag makes ends, as no button that is down
-    /// clicks as it goes up.
+    /// clicks as it goes up; a slider's knob stays where the drag took it.
     pub fn cancel(&mut self, now: Instant) -> Vec<NodeEvent> {
         self.fields.release();
         self.animations.reorder.cancel(now);
-        let events = self.pointer.cancel(&self.tree);
+        let mut events = self.pointer.cancel(&self.tree);
+        events.extend(self.sliders.release(&self.tree));
         self.show_pointer(now);
         events
     }
@@ -469,7 +482,8 @@ impl Surface {
     /// `button` went up at `at`, of `clicks` in a row, at `now`: a field's
     /// selection ends; the pointer's events, a click's or a drag's end,
     /// which a reorder of the node dragged among its siblings comes before,
-    /// if it dropped at another place.
+    /// if it dropped at another place; the last value of a slider's knob
+    /// let go.
     pub fn released(
         &mut self,
         at: (f32, f32),
@@ -498,6 +512,9 @@ impl Surface {
                 ..events[end].clone()
             };
             events.insert(end, reorder);
+        }
+        if button == Button::Primary {
+            events.extend(self.sliders.release(&self.tree));
         }
         self.show_pointer(now);
         events
@@ -575,8 +592,8 @@ impl Surface {
     /// What `key` does to `node`, which has the keyboard's focus: a
     /// field's edit, the view's default button's press of Return, a
     /// pop-up button's menu asked for, a button's press or a toggle's
-    /// switch, a view of tabs' choice, a list's selection; `None` for a key
-    /// that none takes, which the app's bindings may take.
+    /// switch, a view of tabs' choice, a slider's step, a list's selection;
+    /// `None` for a key that none takes, which the app's bindings may take.
     pub fn key(
         &mut self,
         node: NodeId,
@@ -599,6 +616,7 @@ impl Surface {
         widget::key(&self.tree, node, key)
             .or_else(|| tabs::key(&self.tree, node, key))
             .or_else(|| crate::radios::key(&self.tree, node, key))
+            .or_else(|| self.sliders.key(&self.tree, node, key))
             .or_else(|| self.lists.key(&self.tree, node, key))
     }
 
@@ -663,6 +681,7 @@ impl Surface {
                     .pressing()
                     .filter(|_| self.lifted().is_none())
                     .or(self.pop_up_open),
+                slid: self.sliders.shown(&self.tree),
                 lists: &self.lists,
                 motion: Some((&self.animations, now)),
                 fills: if self.fills_apart {
@@ -905,6 +924,91 @@ mod tests {
             cut(&mut short),
             [("tip".to_owned(), UiEventKind::Cut { cut: true })]
         );
+    }
+
+    /// A surface of a slider of `value` from 0 to 1 by 0.1, 120 points wide,
+    /// and of a button after it.
+    fn sliding(value: f64) -> Node {
+        Node::container(vec![
+            Node::slider(value, (0.0, 1.0), 0.1).key("opacity"),
+            Node::button("Reset").key("reset"),
+        ])
+    }
+
+    #[test]
+    fn a_slider_s_knob_follows_the_pointer_of_the_primary_button_until_it_goes_up() {
+        let mut surface = Surface::new(1.0);
+        surface.update(&sliding(0.0)).unwrap();
+        surface.lay_out((Some(400.0), None), &mut Fixed);
+        let node = surface.tree.by_key(&"opacity".into()).unwrap();
+        let frame = surface.layout.frame(&surface.tree, node).unwrap();
+        // As wide as macOS's, of a regular control's height.
+        assert_eq!((frame.width, frame.height), (120.0, 24.0));
+        let slide =
+            |value: f64, ended: bool| ("opacity".to_owned(), UiEventKind::Slide { value, ended });
+        // Its knob, 20 wide, has 100 of room: 10 a step.
+        let at = |x: f32| (frame.x + x, frame.y + 12.0);
+        let _ = surface.moved(at(60.0), &mut Fixed, Instant::now());
+        // Another button moves nothing.
+        let other = surface.pressed(at(60.0), (Button::Secondary, 1, false), &mut Fixed);
+        assert_eq!(
+            kinds(&other.events),
+            [("opacity".to_owned(), UiEventKind::ContextMenu)]
+        );
+        let _ = surface.released(at(60.0), (Button::Secondary, 1), Instant::now());
+        let pressed = surface.pressed(at(60.0), (Button::Primary, 1, false), &mut Fixed);
+        assert_eq!(kinds(&pressed.events), [slide(0.5, false)]);
+        // Out of its box too, over the button after it, which hears none
+        // of a drag nor of a click.
+        let far = surface.moved(
+            (frame.x + 300.0, frame.y + 80.0),
+            &mut Fixed,
+            Instant::now(),
+        );
+        assert_eq!(kinds(&far.0), [slide(1.0, false)]);
+        let back = surface.moved(at(40.0), &mut Fixed, Instant::now());
+        assert_eq!(kinds(&back.0), [slide(0.3, false)]);
+        // Another button's press and release meanwhile leave it held.
+        let _ = surface.pressed(at(40.0), (Button::Middle, 1, false), &mut Fixed);
+        let other = surface.released(at(40.0), (Button::Middle, 1), Instant::now());
+        assert!(!kinds(&other).contains(&slide(0.3, true)));
+        let on = surface.moved(at(50.0), &mut Fixed, Instant::now());
+        assert_eq!(kinds(&on.0), [slide(0.4, false)]);
+        let _ = surface.moved(at(40.0), &mut Fixed, Instant::now());
+        let up = surface.released(at(40.0), (Button::Primary, 1), Instant::now());
+        assert_eq!(kinds(&up), [slide(0.3, true)]);
+        let after = surface.moved(at(90.0), &mut Fixed, Instant::now());
+        assert!(kinds(&after.0).is_empty());
+        // Taken back by the app: it ends where it is.
+        let pressed = surface.pressed(at(80.0), (Button::Primary, 1, false), &mut Fixed);
+        assert_eq!(kinds(&pressed.events), [slide(0.7, false)]);
+        assert_eq!(kinds(&surface.cancel(Instant::now())), [slide(0.7, true)]);
+        assert!(kinds(&surface.moved(at(20.0), &mut Fixed, Instant::now()).0).is_empty());
+        // Of its keys while it has the focus, each a step.
+        let key = |key| KeyEvent::new(key);
+        let up = surface.key(node, &key(Key::Up), &mut Board).unwrap();
+        assert_eq!(kinds(&up), [slide(0.8, true)]);
+        assert_eq!(surface.key(node, &key(Key::Enter), &mut Board), None);
+    }
+
+    #[test]
+    fn a_slider_gone_as_it_is_dragged_lets_the_pointer_go() {
+        let mut surface = Surface::new(1.0);
+        surface.update(&sliding(0.0)).unwrap();
+        surface.lay_out((Some(400.0), None), &mut Fixed);
+        let at = middle(&surface, "opacity");
+        let pressed = surface.pressed(at, (Button::Primary, 1, false), &mut Fixed);
+        assert_eq!(kinds(&pressed.events).len(), 1);
+        surface
+            .update(&Node::container(vec![Node::button("Reset").key("reset")]))
+            .unwrap();
+        surface.lay_out((Some(400.0), None), &mut Fixed);
+        // Back, of the value that its render gives.
+        surface.update(&sliding(0.2)).unwrap();
+        surface.lay_out((Some(400.0), None), &mut Fixed);
+        assert!(kinds(&surface.moved((900.0, 12.0), &mut Fixed, Instant::now()).0).is_empty());
+        let node = surface.tree.by_key(&"opacity".into()).unwrap();
+        assert_eq!(surface.sliders.value(&surface.tree, node), Some(0.2));
     }
 
     #[test]

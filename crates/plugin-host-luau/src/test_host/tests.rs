@@ -458,6 +458,7 @@ fn a_test_reads_the_folders_choices_and_answers_them() {
     return {
         activate = function(cx)
             assert(cx.register_command({ name = "picker.go", title = "Go", category = "view" }))
+            assert(cx.register_command({ name = "picker.file", title = "File", category = "view" }))
             assert(cx.register_command({ name = "picker.tell", title = "Tell", category = "view" }))
         end,
         on_command = function(cx, name, args)
@@ -465,11 +466,15 @@ fn a_test_reads_the_folders_choices_and_answers_them() {
                 assert(chosen == "/tmp/work", tostring(chosen))
                 return
             end
+            if name == "picker.file" then
+                assert(cx.choose_file(nil, "~/Pictures", { "png", "jpg" }))
+                return
+            end
             assert(cx.choose_folder(nil, "~/src"))
         end,
         on_event = function(cx, events)
             for _, event in events do
-                if event.kind == "folder-chosen" then
+                if event.kind == "folder-chosen" or event.kind == "file-chosen" then
                     chosen = event.path
                 end
             end
@@ -485,6 +490,16 @@ fn a_test_reads_the_folders_choices_and_answers_them() {
             assert(#choices == 1 and choices[1].start == "~/src")
             host.answer_folder(choices[1].id, "/tmp/work")
             assert(#host.folder_choices() == 0)
+            host.command("picker.tell")
+        end,
+        chooses_a_file = function(host)
+            host.activate()
+            host.command("picker.file")
+            local choices = host.file_choices()
+            assert(#choices == 1 and choices[1].start == "~/Pictures")
+            assert(table.concat(choices[1].extensions, " ") == "png jpg")
+            host.answer_file(choices[1].id, "/tmp/work")
+            assert(#host.file_choices() == 0)
             host.command("picker.tell")
         end,
     }
@@ -505,8 +520,8 @@ fn a_test_reads_the_folders_choices_and_answers_them() {
         },
         DEADLINE,
     );
-    assert_eq!(ran.len(), 1, "{ran:?}");
-    assert_eq!(ran[0].failure, None, "{ran:?}");
+    assert_eq!(ran.len(), 2, "{ran:?}");
+    assert!(ran.iter().all(|test| test.failure.is_none()), "{ran:?}");
 }
 
 #[test]
@@ -687,6 +702,209 @@ fn a_test_gives_the_pane_its_commands_and_reads_a_block_s_rows() {
             capabilities: &[
                 Capability::TerminalRead,
                 Capability::HistoryRead,
+                Capability::ClipboardWrite,
+            ],
+            uses: &[],
+            slots: &[],
+            package: &package,
+            messages: &[],
+            execution: Execution::Native,
+        },
+        DEADLINE,
+    );
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0].failure, None, "{ran:?}");
+}
+
+#[test]
+fn a_test_types_a_line_at_the_pane_s_prompt() {
+    // A plugin that copies each line as it changes, and the same line as it
+    // reads it.
+    const ENTRY: &str = r#"
+    return {
+        activate = function(cx)
+            assert(cx.subscribe({ "line-changed" }))
+        end,
+        on_event = function(cx, events)
+            for _, event in events do
+                if event.kind == "line-changed" then
+                    local read = assert(cx.focused_pane())
+                    local line = cx.typed_line(read)
+                    local told = event.line
+                    local text = "none"
+                    if told and line then
+                        assert(line.before == told.before)
+                        text = `{told.before}|{told.after}|{told.below}|{told.host or "here"}`
+                    end
+                    assert(cx.set_clipboard_text(text))
+                end
+            end
+        end,
+    }
+    "#;
+    const TEST: &str = r#"
+    return {
+        hears_the_line = function(host)
+            host.activate()
+            host.set_typed_line({ before = "git ", after = "st", below = false })
+            assert(host.clipboard() == "git |st|false|here", host.clipboard())
+            host.set_typed_line({ before = "ls", after = "", below = true, host = "server" })
+            assert(host.clipboard() == "ls||true|server", host.clipboard())
+            host.set_typed_line(nil)
+            assert(host.clipboard() == "none", host.clipboard())
+        end,
+    }
+    "#;
+    let package = Package::new([
+        ("src/init.luau".to_owned(), ENTRY.to_owned()),
+        ("tests/line.luau".to_owned(), TEST.to_owned()),
+    ]);
+    let ran = run_within(
+        &Plugin {
+            name: "acme/line",
+            capabilities: &[Capability::TerminalRead, Capability::ClipboardWrite],
+            uses: &[],
+            slots: &[],
+            package: &package,
+            messages: &[],
+            execution: Execution::Native,
+        },
+        DEADLINE,
+    );
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0].failure, None, "{ran:?}");
+}
+
+#[test]
+fn a_test_gives_the_pane_s_shell_its_past_commands() {
+    // A plugin that copies the commands that go on after the line typed,
+    // each marked as it ran in the folder of the prompt.
+    const ENTRY: &str = r#"
+    local asked = nil
+    return {
+        activate = function(cx)
+            assert(cx.subscribe({ "line-changed", "past-commands" }))
+        end,
+        on_event = function(cx, events)
+            for _, event in events do
+                if event.kind == "line-changed" and event.line then
+                    asked = assert(cx.past_commands(event.pane, event.line.before, 2))
+                elseif event.kind == "past-commands" and event.id == asked then
+                    local found = {}
+                    for _, past in event.commands do
+                        table.insert(found, if past.here then past.line .. "*" else past.line)
+                    end
+                    assert(cx.set_clipboard_text(table.concat(found, "|")))
+                end
+            end
+        end,
+    }
+    "#;
+    const TEST: &str = r#"
+    return {
+        finds_the_commands = function(host)
+            host.activate()
+            host.set_past_commands({
+                { line = "git status", here = true, time = 1798000000 },
+                { line = "ls", here = true },
+                { line = "git st", here = false },
+                { line = "git stash", here = false },
+                { line = "git stripspace", here = false },
+            })
+            host.set_typed_line({ before = "git st", after = "", below = false })
+            host.events({})
+            assert(host.clipboard() == "git status*|git stash", host.clipboard())
+        end,
+    }
+    "#;
+    let package = Package::new([
+        ("src/init.luau".to_owned(), ENTRY.to_owned()),
+        ("tests/past.luau".to_owned(), TEST.to_owned()),
+    ]);
+    let ran = run_within(
+        &Plugin {
+            name: "acme/past",
+            capabilities: &[
+                Capability::TerminalRead,
+                Capability::HistoryRead,
+                Capability::ClipboardWrite,
+            ],
+            uses: &[],
+            slots: &[],
+            package: &package,
+            messages: &[],
+            execution: Execution::Native,
+        },
+        DEADLINE,
+    );
+    assert_eq!(ran.len(), 1, "{ran:?}");
+    assert_eq!(ran[0].failure, None, "{ran:?}");
+}
+
+#[test]
+fn a_test_gives_the_word_typed_its_completions() {
+    // A plugin that copies what completes the word of each line typed.
+    const ENTRY: &str = r#"
+    return {
+        activate = function(cx)
+            assert(cx.subscribe({ "line-changed" }))
+        end,
+        on_event = function(cx, events)
+            for _, event in events do
+                if event.kind == "line-changed" and event.line then
+                    local shell = if event.line.before == "git " then "now" else nil
+                    assert(cx.completions(event.pane, 10, shell))
+                elseif event.kind == "completions" then
+                    local found = { event.line, tostring(event.command) }
+                    for _, completion in event.completions do
+                        local typed = string.rep("-", completion.erase) .. completion.insert
+                        local does = completion.description or ""
+                        table.insert(found, `{completion.kind} {completion.name} {typed}{does}`)
+                    end
+                    assert(cx.set_clipboard_text(table.concat(found, "|")))
+                end
+            end
+        end,
+    }
+    "#;
+    const TEST: &str = r#"
+    return {
+        completes_the_word = function(host)
+            host.activate()
+            host.set_completions({
+                { kind = "folder", name = "Documents", erase = 2, insert = "Documents/" },
+                { kind = "file", name = "do it", insert = "\\ it" },
+            })
+            host.set_typed_line({ before = "ls do", after = "", below = false })
+            host.events({})
+            local found = "ls do|false|folder Documents --Documents/|file do it \\ it"
+            assert(host.clipboard() == found, host.clipboard())
+            -- What the shell itself tells, where the plugin asks it.
+            host.set_shell_completions({
+                { kind = "argument", name = "add", insert = "add", description = ": a file" },
+                { kind = "option", name = "-C", insert = "-C", goes_on = true },
+            })
+            host.set_typed_line({ before = "ls do", after = "x", below = false })
+            host.events({})
+            assert(host.clipboard() == found, host.clipboard())
+            host.set_typed_line({ before = "git ", after = "", below = false })
+            host.events({})
+            found = "git |false|argument add add: a file|option -C -C"
+            assert(host.clipboard() == found, host.clipboard())
+        end,
+    }
+    "#;
+    let package = Package::new([
+        ("src/init.luau".to_owned(), ENTRY.to_owned()),
+        ("tests/completes.luau".to_owned(), TEST.to_owned()),
+    ]);
+    let ran = run_within(
+        &Plugin {
+            name: "acme/completes",
+            capabilities: &[
+                Capability::TerminalRead,
+                Capability::ProcessRead,
+                Capability::PtyWrite,
                 Capability::ClipboardWrite,
             ],
             uses: &[],

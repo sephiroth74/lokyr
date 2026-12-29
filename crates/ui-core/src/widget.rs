@@ -225,6 +225,29 @@ pub fn check_size(label: &str, size: ControlSize, text: (f32, f32)) -> (f32, f32
     (side + CHECK_GAP + text.0, side.max(text.1))
 }
 
+/// The natural width of a slider, in points, which its layout's own
+/// changes.
+pub const SLIDER_WIDTH: f32 = 120.0;
+
+/// The thickness of a slider's bar of `size`, in points, as macOS 27's.
+pub fn slider_bar(size: ControlSize) -> f32 {
+    match size {
+        ControlSize::Large | ControlSize::Regular => 6.0,
+        ControlSize::Small | ControlSize::Mini => 4.0,
+    }
+}
+
+/// The width and the height of a slider's knob of `size`, in points, a
+/// capsule as macOS 27's.
+pub fn slider_knob(size: ControlSize) -> (f32, f32) {
+    match size {
+        ControlSize::Large => (24.0, 20.0),
+        ControlSize::Regular => (20.0, 16.0),
+        ControlSize::Small => (18.0, 14.0),
+        ControlSize::Mini => (16.0, 12.0),
+    }
+}
+
 /// The room inside a pop-up button's left edge, before its text, of
 /// `size`, in points, as macOS 27's.
 pub fn pop_up_inset(size: ControlSize) -> f32 {
@@ -384,7 +407,7 @@ fn first(tree: &Tree, id: NodeId, wanted: &dyn Fn(&Kind) -> bool) -> Option<Node
 }
 
 /// Whether `key` is of no modifier.
-fn plain(key: &KeyEvent<'_>) -> bool {
+pub(crate) fn plain(key: &KeyEvent<'_>) -> bool {
     let mods = key.mods;
     !(mods.shift
         || mods.control

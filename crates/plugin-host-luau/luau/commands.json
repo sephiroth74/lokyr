@@ -439,6 +439,65 @@
     "when": null
   },
   {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.close",
+    "params": [],
+    "plugin": "lokyr/completions",
+    "title": "Close the Completions",
+    "when": "completions.popup.open"
+  },
+  {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.complete",
+    "params": [],
+    "plugin": "lokyr/completions",
+    "title": "Complete the Word",
+    "when": "pane.zsh && !pane.read-only"
+  },
+  {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.insert",
+    "params": [
+      {
+        "default": {
+          "boolean": false
+        },
+        "kind": "boolean",
+        "name": "goes-on"
+      }
+    ],
+    "plugin": "lokyr/completions",
+    "title": "Insert the Completion",
+    "when": "completions.popup.open"
+  },
+  {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.move",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "delta"
+      }
+    ],
+    "plugin": "lokyr/completions",
+    "title": "Move in the Completions",
+    "when": "completions.popup.open"
+  },
+  {
+    "capabilities": [],
+    "category": "edit",
+    "name": "completions.show",
+    "params": [],
+    "plugin": "lokyr/completions",
+    "title": "Show Completions",
+    "when": "pane.prompt && !pane.fish && !pane.read-only"
+  },
+  {
     "capabilities": [
       "terminal-read",
       "pane-view",
@@ -557,6 +616,34 @@
     "params": [],
     "plugin": "lokyr/core-actions",
     "title": "Smaller",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "history-read"
+    ],
+    "category": "edit",
+    "name": "history.clear",
+    "params": [],
+    "plugin": null,
+    "title": "Clear Command History…",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "history-read"
+    ],
+    "category": "edit",
+    "name": "history.forget",
+    "params": [
+      {
+        "default": null,
+        "kind": "string",
+        "name": "line"
+      }
+    ],
+    "plugin": null,
+    "title": "Forget Command",
     "when": null
   },
   {
@@ -703,6 +790,78 @@
   },
   {
     "capabilities": [
+      "terminal-read",
+      "process-read",
+      "user-commands"
+    ],
+    "category": "view",
+    "name": "links.quick-look",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": "lokyr/links",
+    "title": "Quick Look",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "terminal-read",
+      "process-read",
+      "open"
+    ],
+    "category": "view",
+    "name": "links.reveal",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": "lokyr/links",
+    "title": "Show in Finder",
+    "when": null
+  },
+  {
+    "capabilities": [
+      "terminal-read",
+      "process-read",
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "links.smart-select",
+    "params": [
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "column"
+      },
+      {
+        "default": null,
+        "kind": "integer",
+        "name": "row"
+      }
+    ],
+    "plugin": "lokyr/links",
+    "title": "Make Smart Selection",
+    "when": null
+  },
+  {
+    "capabilities": [
       "pane-view"
     ],
     "category": "edit",
@@ -793,6 +952,17 @@
     "plugin": null,
     "title": "Float Pane",
     "when": null
+  },
+  {
+    "capabilities": [
+      "pane-view"
+    ],
+    "category": "edit",
+    "name": "pane.hide-suggestion",
+    "params": [],
+    "plugin": null,
+    "title": "Hide Suggestion",
+    "when": "suggestion"
   },
   {
     "capabilities": [
@@ -1101,6 +1271,28 @@
     "plugin": "lokyr/core-actions",
     "title": "Send Text",
     "when": "pane.focused && !pane.read-only"
+  },
+  {
+    "capabilities": [
+      "pty-write"
+    ],
+    "category": "edit",
+    "name": "pane.take-suggestion",
+    "params": [],
+    "plugin": null,
+    "title": "Accept Suggestion",
+    "when": "suggestion"
+  },
+  {
+    "capabilities": [
+      "pty-write"
+    ],
+    "category": "edit",
+    "name": "pane.take-suggestion-word",
+    "params": [],
+    "plugin": null,
+    "title": "Accept Next Word of Suggestion",
+    "when": "suggestion"
   },
   {
     "capabilities": [

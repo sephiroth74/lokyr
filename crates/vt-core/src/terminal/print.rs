@@ -230,6 +230,7 @@ impl Terminal {
             self.clear_spacer_head_above(y, None);
         }
         self.write_line_text(x, &text[..len]);
+        self.carve(y, x..x + width);
         Some(len)
     }
 
@@ -373,6 +374,7 @@ impl Terminal {
         if over_wide {
             self.clear_spacer_head_above(y, None);
         }
+        self.carve(y, x..x + cells);
         self.cluster = Some(Cluster {
             x: x + cells - u16::from(last_width),
             y,
@@ -629,6 +631,7 @@ impl Terminal {
         if over_wide {
             self.clear_spacer_head_above(y, None);
         }
+        self.carve(y, x..x + width);
     }
 
     /// Writes a new cluster, `c`, which takes `width` cells, at the cursor.
@@ -700,6 +703,7 @@ impl Terminal {
         if over_wide {
             self.clear_spacer_head_above(y, own_head);
         }
+        self.carve(y, x..x + width);
         if self.link.is_open() {
             self.link_cells(x, y, width);
         }

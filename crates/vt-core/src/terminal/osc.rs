@@ -176,6 +176,7 @@ impl Terminal {
             b"11" => self.set_dynamic_colors(11, rest, end),
             b"12" => self.set_dynamic_colors(12, rest, end),
             b"52" => self.clipboard(rest, end),
+            b"72" => self.drag_and_drop(rest, end),
             b"104" => self.reset_palette(rest, false),
             b"105" => self.reset_palette(rest, true),
             b"110" => self.reset_dynamic_color(10),
@@ -254,16 +255,15 @@ impl Terminal {
     /// `cmdline_url=`, as fish and kitty's shells tell it, as `D` ends the
     /// command, with its status when a number follows. The text printed
     /// next is in that zone. `A`'s `redraw` option tells what the shell
-    /// draws again of its prompt on a resize, until another `A` tells
-    /// otherwise: `1`, the whole prompt, as by default; `last`, its last
-    /// line; `0`, nothing. An `A` of no `redraw` that comes while a command
-    /// runs is taken for a nested shell's, which may tell its prompts'
-    /// starts alone: a resize clears none of its prompts until it tells
-    /// more. One that comes at the prompt is the shell's own, drawing its
-    /// prompt again, as at a resize.
-    /// `P;k=r` starts a right prompt, of the prompt's
-    /// zone, which the `B` after it ends without marking the input again;
-    /// `P`'s other kinds change nothing.
+    /// draws again of that prompt on a resize: `1`, the whole prompt, as by
+    /// default; `last`, its last line; `0`, nothing. An `A` of no `redraw`
+    /// that comes while a command runs is taken for a nested shell's, which
+    /// may tell its prompts' starts alone: a resize clears none of its
+    /// prompts until it tells more. One that comes at the prompt is the
+    /// shell's own, drawing its prompt again, as at a resize.
+    /// `P;k=r` starts a right prompt, of the prompt's zone, which the `B`
+    /// after it ends without marking the input again; `P`'s other kinds
+    /// change nothing.
     ///
     /// Lokyr's archive of a pane, [`Terminal::archive`], tells four options
     /// of its own: `A`'s `lokyr_spaced`, that the blank row before the
@@ -276,7 +276,9 @@ impl Terminal {
     /// `lokyr_token=`, the token of [`Terminal::set_shell_token`], and a
     /// kind of its own, `T`, a note of the token before a prompt that a
     /// shell marks itself, so that the next prompt's start, before another
-    /// mark or a line feed of a row that holds text, is the shell's own.
+    /// mark or a line feed of a row that holds text, is the shell's own;
+    /// and `E`, what the shell notes of itself, [`Terminal::shell_note`],
+    /// which counts of its token alone and marks nothing.
     /// Where the shell tells its token, a command that a mark of none makes
     /// is another's, as [`super::CommandMarks::foreign`] tells; otherwise, a
     /// prompt's start while a command runs makes its command another
@@ -286,17 +288,27 @@ impl Terminal {
         let kind = fields.next().unwrap_or_default();
         let options = fields.clone();
         let token = self.told_shell_token(options.clone());
-        if kind == b"T" {
-            self.own_prompt_due = token;
+        // The own shell's notes of itself, no mark of a prompt.
+        if kind == b"E" {
+            if token {
+                self.note_shell(options);
+            }
             return;
         }
-        let own = token || std::mem::take(&mut self.own_prompt_due);
+        if kind == b"T" {
+            self.note_own_prompt(token);
+            return;
+        }
+        let noted = self.take_own_prompt_note();
+        let own = token || noted;
         // Whose the command that the mark makes is, as its token tells,
         // where the shell tells one.
         let origin = self.shell_told_token.then_some(own);
         if kind == b"P" {
-            if fields.any(|field| field == b"k=r") {
-                self.start_right_prompt();
+            match fields.find(|field| field.starts_with(b"k=")) {
+                Some(b"k=r") => self.start_right_prompt(),
+                Some(b"k=s") => self.start_secondary_prompt(),
+                _ => {}
             }
             return;
         }
@@ -307,8 +319,13 @@ impl Terminal {
             return;
         }
         self.right_prompt = None;
+        if kind == b"A" {
+            // A program took the key, as one that Escape ends.
+            self.input_waits = false;
+        }
         if matches!(kind, b"C" | b"D") {
             self.forget_prompt_clicks();
+            self.forget_line_note();
         }
         let mut status = None;
         if kind == b"D"
@@ -352,6 +369,9 @@ impl Terminal {
         if started && let Some(line) = line {
             self.tell_command_line(line);
         }
+        if started {
+            self.keep_entered(line, token);
+        }
         // A new prompt drops the statuses of programs that worked or
         // waited (OSC 7501).
         if kind == b"A" {
@@ -367,6 +387,11 @@ impl Terminal {
         // where the shell's token does not tell it.
         if nested && origin.is_none() && !self.alternate_active {
             self.mark_last_foreign();
+        }
+        // The program that asked for the drags went with its command, one
+        // that did not tell it too.
+        if matches!(kind, b"A" | b"D") && self.command_running {
+            self.forget_drops();
         }
         match kind {
             b"C" => self.command_running = true,
@@ -384,6 +409,8 @@ impl Terminal {
                 if nested {
                     self.prompts_told = false;
                 }
+                // Each prompt's own, as the next may be another shell's.
+                self.redraw = Redraw::Whole;
                 for option in fields {
                     self.redraw = match option.strip_prefix(b"redraw=") {
                         Some(b"1") => Redraw::Whole,

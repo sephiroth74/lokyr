@@ -15,7 +15,7 @@ use super::{Ordered, SCHEMA};
 const OWN: [&str; 4] = ["config_version", "keys", "triggers", "plugins"];
 
 /// The plugins' schemas, of their sections in the guide's example.
-const PLUGINS: [(&str, &str); 8] = [
+const PLUGINS: [(&str, &str); 10] = [
     (
         "tabs",
         include_str!("../../../../../plugins/tabs/tabs.schema.json"),
@@ -47,6 +47,14 @@ const PLUGINS: [(&str, &str); 8] = [
     (
         "links",
         include_str!("../../../../../plugins/links/links.schema.json"),
+    ),
+    (
+        "suggestions",
+        include_str!("../../../../../plugins/suggestions/suggestions.schema.json"),
+    ),
+    (
+        "completions",
+        include_str!("../../../../../plugins/completions/completions.schema.json"),
     ),
 ];
 
@@ -358,7 +366,7 @@ fn every_number_has_its_step_within_its_range_and_every_text_its_bound() {
 
 /// The texts of a form that a key holds to, as an editor's address of
 /// `{path}`, which the bounds' test makes as long as it needs.
-const SHAPED: [(&str, &str, &str); 4] = [
+const SHAPED: [(&str, &str, &str); 5] = [
     ("links", "editor", "x-editor://{path}"),
     (
         "links",
@@ -367,6 +375,7 @@ const SHAPED: [(&str, &str, &str); 4] = [
     ),
     ("window", "start-directory", "/"),
     ("window", "new-directory", "/"),
+    ("window", "background-image", "/"),
 ];
 
 #[test]

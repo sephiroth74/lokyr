@@ -29,11 +29,11 @@ A capability lets a plugin reach what belongs to the person who runs Lokyr. The 
 | `global-hotkey` | System-wide shortcuts, bindings of `global:` keys, the double taps of modifiers from any app, and quick windows, which slide in over every app's | Medium |
 | `env-read:<name>` | Reading the listed variables of the app's environment and of the panes' programs', with `*` as `AWS_*` | High: they often hold secrets, as `GITHUB_TOKEN` |
 | `input-read` | Seeing the keys typed before they reach the program | Very high: a keylogger's power |
-| `history-read` | Reading the commands that the shell ran and their output, which shell integration marks, and hearing their starts and ends of their exit statuses | High: a password typed by mistake ends up there |
+| `history-read` | Reading the commands that the shell ran and their output, which shell integration marks, and hearing their starts and ends of their exit statuses; finding the commands run before, of [the history that Lokyr keeps](../shell-integration.md#your-command-history) and of your shell's own · Since 1.10 | High: a password typed by mistake ends up there |
 | `process-read` | Seeing the panes' processes: their command lines and working directories, a folder's git branch, the programs that run and the agents' states, and the folders where the shells worked last; hearing as a command starts and ends, of no exit status · Since 1.4; a pane's title of its parts, its program's name, its own title and its folder · Since 1.7; a remote pane's host and folder, as its shell there tells them, and the host that its `ssh` connects to · Since 1.8 | Medium: command lines can hold passwords |
 | `workspace-write` | Opening, closing and moving windows, tabs and panes, the keyboard's focus between them, a split's ratio, the zoom, pinned tabs, groups of tabs, sessions made and switched, and the app's quit; the typed input broadcast to a tab or a window, and popups that run a command, both with `pty-write` · Since 1.5; a new pane's environment variables, with `pty-write` · Since 1.6; the keyboard's moves wait for the user's pause while the user types or the input hides · Since 1.7.1 | High: it can end every program, start shells, or move the keys typed to another pane |
 | `pane-view` | The panes' scroll and selection, the screen and the scrollback cleared, the font's size, the tabs' titles and colors, the tab bar's place, the inactive panes' fade and the focus that follows the mouse; the panes' look, as cards or plain, and the programs' icons of their headers · Since 1.7 | Medium: a cleared scrollback is lost text |
-| `decorate` | Drawing over a pane: decorations, the gutter's marks, a search's matches and a held cursor | Medium: a drawing over the text can show what the terminal does not hold |
+| `decorate` | Drawing over a pane: decorations, the gutter's marks, a search's matches and a held cursor, and the line suggested at its prompt · Since 1.10 | Medium: a drawing over the text can show what the terminal does not hold |
 | `pointer-read` | The `pointer` event: the cell under the pointer over the panes, and the modifiers held | Low |
 | `keep-awake` | Keeping the system, or the system and the display, from idle sleep | High: a display kept awake keeps the screen from locking |
 | `tailnet-read` | The hosts of your Tailscale network, as Tailscale's command line tells them, which Lokyr runs on ask alone · Since 1.8 | Medium: the machines of the network and their addresses |
@@ -44,7 +44,7 @@ A capability lets a plugin reach what belongs to the person who runs Lokyr. The 
 | `appearance-write` | Previewing a theme, a monospaced font family and a face's style, and naming the ones chosen in the config's `[theme]` and `[font] family` | Medium: the config changes, visibly and reversibly |
 | `replaces:<plugin>` | Turning the plugin of that name off while this one runs, as both show in the same place, of the manifest's `[plugin] replaces` rather than of `[capabilities]`; never `lokyr/plugin-manager` · Since 1.4 | High: what the other plugin did goes while this one runs |
 
-A request takes every capability that it needs, as a subscription to `pointer` and to `command-started` takes `pointer-read` and `history-read` or `process-read`. The reads of the workspace, the plugin's own views, panels and questions, its declarations, its config and its state take none; neither does a file saved through the save panel, where the place is chosen in the panel and Lokyr writes it. Nor does a folder chosen in the open panel, whose path alone the plugin learns · Since 1.9.
+A request takes every capability that it needs, as a subscription to `pointer` and to `command-started` takes `pointer-read` and `history-read` or `process-read`. The reads of the workspace, the plugin's own views, panels and questions, its declarations, its config and its state take none; neither does a file saved through the save panel, where the place is chosen in the panel and Lokyr writes it. Nor does a folder chosen in the open panel, whose path alone the plugin learns · Since 1.9, nor a file chosen there alike · Since 1.10.
 
 ## Slots
 
@@ -79,14 +79,17 @@ A plugin subscribes to the events that it hears; those that a capability guards 
 | `layout-changed` | A tab's splits change | — |
 | `viewport-changed` | A pane's view scrolls or resizes, once a frame | — |
 | `command-started`, `command-ended` | A command of the shell starts or ends, of shell integration's marks | `history-read`, or `process-read` of no exit status · Since 1.4 |
+| `past-commands` | The commands run before that the plugin asked for with `past_commands`; Lokyr keeps the commands only while a plugin subscribes to it · Since 1.10 | `history-read` |
+| `completions` | What completes the word at the prompt's cursor, as the plugin asked with `completions` · Since 1.10 | `terminal-read` and `process-read` |
 | `pointer` | The pointer moves over a pane's cells | `pointer-read` |
 | `keys-changed` | The keymap changes | — |
 | `config-changed` | The plugin's section of the config changes | — |
 | `lines` | A read of rows, `read_lines`, ends | `terminal-read` |
 | `searched` | A search, `search`, finds its matches | `terminal-read` |
-| `answered` | A question, `ask_text`, `copy_theme`, `new_theme` or `convert_theme`, is answered or cancelled | — |
+| `answered` | A question, `ask_text`, `copy_theme`, `new_theme`, `convert_theme` or `rename_theme`, is answered or cancelled | — |
 | `saved` | A file given to the save panel, `save_file`, is written, or not | — |
 | `folder-chosen` | A folder is chosen in the open panel, `choose_folder`, or the panel is cancelled · Since 1.9 | — |
+| `file-chosen` | A file is chosen in the open panel, `choose_file`, or the panel is cancelled · Since 1.10 | — |
 | `popup-closed` | A popup that the plugin opened, `open_popup`, closes, of its command's status · Since 1.5 | — |
 | `chosen` | A question of buttons, `ask_choice`, is answered, or its window closes | — |
 | `color-picked` | A color is chosen in the color panel that the plugin showed, `show_color_panel`, as it moves | — |

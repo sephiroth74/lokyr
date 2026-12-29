@@ -1,0 +1,27 @@
+[
+  {
+    "file": "ab.svg",
+    "title": "A/B: lokyr-b-large against lokyr-a-large",
+    "kind": "ab",
+    "groups": [
+      0,
+      1
+    ]
+  },
+  {
+    "file": "throughput-written-mib-s.svg",
+    "title": "Its rate to the last write",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "throughput-quiet-mib-s.svg",
+    "title": "Its rate to the quiet",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  }
+]

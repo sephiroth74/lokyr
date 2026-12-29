@@ -71,21 +71,33 @@ const NAMED: [(&str, &str); 10] = [
 /// hold into `out`, a directory a crate and `README.md`, the index, of
 /// each crate's source on crates.io, as it is in them; how many crates.
 pub(crate) fn write(root: &Path, out: &Path) -> Result<usize> {
+    let crates = sbom::crates(root)?;
+    write_of(root, &crates, "Lokyr's and Sleip's binaries", out)?;
+    Ok(crates.len())
+}
+
+/// Writes the notices of `crates`, which `binaries` hold, into `out`, as
+/// [`write`] writes the app's.
+pub(crate) fn write_of(
+    root: &Path,
+    crates: &[Component],
+    binaries: &str,
+    out: &Path,
+) -> Result<()> {
     let allowed = allowed(root)?;
     let exceptions = exceptions(root)?;
-    let crates = sbom::crates(root)?;
     if out.exists() {
         fs::remove_dir_all(out).with_context(|| format!("removing {}", out.display()))?;
     }
-    let mut index = String::from(concat!(
-        "# The crates of other projects in Lokyr's and Sleip's binaries\n\n",
+    let mut index = format!("# The crates of other projects in {binaries}\n\n");
+    index.push_str(concat!(
         "Each directory holds a crate's notices of the license that Lokyr takes of its own: ",
         "its files, or the license's text under its authors' copyright where its package has none. ",
         "Each crate is in the binaries as its source, unchanged, which its row's link gives: ",
         "of crates.io, or of Rust's repository for its standard library.\n\n",
         "| Crate | Version | License | Lokyr takes | Source |\n|---|---|---|---|---|\n",
     ));
-    for component in &crates {
+    for component in crates {
         let expression = component.license.as_deref().with_context(|| {
             format!(
                 "{} {} tells no license in its manifest",
@@ -116,8 +128,7 @@ pub(crate) fn write(root: &Path, out: &Path) -> Result<usize> {
             source_of(component),
         );
     }
-    fs::write(out.join("README.md"), index).context("writing the index of the notices")?;
-    Ok(crates.len())
+    fs::write(out.join("README.md"), index).context("writing the index of the notices")
 }
 
 /// Writes into `directory` the notices of `component` of the licenses

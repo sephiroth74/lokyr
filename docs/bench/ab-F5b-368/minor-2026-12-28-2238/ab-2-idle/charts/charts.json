@@ -1,0 +1,44 @@
+[
+  {
+    "file": "ab.svg",
+    "title": "A/B: lokyr-b against lokyr-a",
+    "kind": "ab",
+    "groups": [
+      0,
+      2,
+      3
+    ]
+  },
+  {
+    "file": "idle-cpu-percent.svg",
+    "title": "Its CPU",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "idle-package-idle-wakeups-per-s.svg",
+    "title": "Package idle wakeups a second",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "idle-interrupt-wakeups-per-s.svg",
+    "title": "Interrupt wakeups a second",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "idle-power-mw.svg",
+    "title": "The power that the kernel bills it",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  }
+]

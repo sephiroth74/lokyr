@@ -4,6 +4,7 @@
 mod annotations;
 mod archive;
 mod charsets;
+mod cleared_prompt;
 mod clipboard;
 mod colors;
 mod control;
@@ -11,7 +12,10 @@ mod csi;
 mod cursor;
 mod decorations;
 mod desktop_notifications;
+mod drags;
+mod drops;
 mod edit;
+mod entered;
 mod erase;
 mod escape;
 mod events;
@@ -32,6 +36,7 @@ mod reports;
 mod selection;
 mod session_status;
 mod sgr;
+mod sixel;
 mod snapshot;
 mod status;
 mod terminfo;
@@ -50,16 +55,43 @@ unstable! {
     pub use decorations::{Decorated, Label, Look, MOST_DECORATIONS};
 }
 unstable! {
+    pub use drags::{
+        DragMessage,
+        DragOffer,
+        DragPicture,
+        DragRequest,
+        DragSource,
+        Listed,
+        MOST_DRAG_DATA,
+        uri_list,
+    };
+}
+unstable! {
+    pub use drops::{
+        DropAction,
+        DropAnswer,
+        DropData,
+        DropMessage,
+        DropRequest,
+        DropTarget,
+        MOST_DROP_REQUESTS,
+    };
+}
+unstable! {
     pub use folds::{FoldMark, MOST_FOLDS, ShownRow, ViewRow};
 }
 unstable! {
     pub use gutter::{BlockMark, GutterKind, GutterMark, MOST_GUTTER_MARKS};
 }
-pub use images::{IMAGE_MEMORY, Image, ImageFormat, MOST_PIXELS, Placed, Side, Source};
+pub use images::{IMAGE_MEMORY, Image, ImageFormat, MOST_PIXELS, Part, Placed, Side, Source};
 unstable! {
     pub use images::{MOST_PLACEMENTS, Placing, dimensions};
 }
+unstable! {
+    pub use entered::{Entered, MOST_ENTERED, ShellNote};
+}
 pub use keyboard::KeyboardFlags;
+pub use kitty::{ImageFile, ImageMedium};
 unstable! {
     pub use line_ends::{
         LineEnd,
@@ -78,7 +110,7 @@ unstable! {
 }
 pub use osc::{Event, Progress, WorkingDirectory};
 unstable! {
-    pub use prompt_click::{PromptClick, PromptClicks};
+    pub use prompt_click::{PromptClick, PromptClicks, PromptShell, TypedLine};
 }
 unstable! {
     pub use selection::{
@@ -121,6 +153,10 @@ use crate::unicode::{Normalization, Segmenter, Tables, Widths};
 
 /// The reply to DA: a VT220 with ANSI colors.
 const DA1: &[u8] = b"\x1b[?62;22c";
+
+/// The reply to DA of a terminal that keeps images: a VT220 with sixel
+/// graphics and ANSI colors.
+const DA1_SIXEL: &[u8] = b"\x1b[?62;4;22c";
 
 /// What a terminal is made with.
 #[derive(Clone, Debug)]
@@ -172,6 +208,11 @@ pub struct Options {
     /// in bytes, past which the oldest go: [`IMAGE_MEMORY`] by default, and
     /// none for 0, which shows no image.
     pub image_memory: usize,
+    /// Whether the embedder reads the images that a program names by a
+    /// file, a temporary file or shared memory (kitty's `t=f`, `t` and
+    /// `s`), as [`Terminal::take_image_file`] gives them: off by default,
+    /// which refuses them.
+    pub image_files: bool,
     /// What tells the time, for a command's start and its end (OSC 133):
     /// the system's clock by default. A test gives one of its own, so that
     /// what it reads of a terminal is the same from run to run.
@@ -196,6 +237,7 @@ impl Default for Options {
             scroll_on_output: false,
             alternate_scroll: false,
             image_memory: IMAGE_MEMORY,
+            image_files: false,
             clock: SystemTime::now,
         }
     }
@@ -568,6 +610,9 @@ pub struct Terminal {
     /// it back, as a nested shell's, after `ssh` or `exec`, may tell its
     /// starts alone; until that shell tells more.
     prompts_told: bool,
+    /// The prompt that a resize cleared, which the screen shows until the
+    /// shell draws it again.
+    cleared_prompt: Option<cleared_prompt::ClearedPrompt>,
     /// Whether a command that the shell marked with OSC 133's `C` runs, of
     /// no `D` told since: a prompt's start meanwhile is a program's, as a
     /// nested shell's.
@@ -598,10 +643,15 @@ pub struct Terminal {
     /// shell's only of its token, as [`Terminal::tells_shell_token`] has
     /// it; RIS keeps it.
     shell_told_token: bool,
-    /// Whether the shell's note of its token came, since which no other
-    /// mark of OSC 133 nor a line feed did: the next prompt's start is its
-    /// own.
-    own_prompt_due: bool,
+    /// The cell where the shell's note of its token came, since which no
+    /// other mark of OSC 133 did: the next prompt's start is its own, if
+    /// no row from the note's to the cursor's holds anything, as
+    /// [`Terminal::take_own_prompt_note`] reads them at that mark, so that
+    /// a line feed reads nothing of it.
+    own_prompt_note: Option<PinId>,
+    /// The commands' lines that wait for the embedder, and the own shell's
+    /// notes of itself, which RIS keeps.
+    entering: entered::Entering,
     /// The theme's colors, which the resets bring back, and the colors
     /// now, which programs can change.
     default_colors: Colors,
@@ -642,6 +692,10 @@ pub struct Terminal {
     statuses: Vec<Status>,
     /// The session's status that OSC 21337 told.
     session_status: SessionStatus,
+    /// What the program asked of the drags over it, as OSC 72 told.
+    drops: drops::Drops,
+    /// What it offers to drag from it, as OSC 72 told.
+    drags: drags::Drags,
     /// How the shell's line editor takes a click in its command line, as
     /// its last prompt announced it.
     prompt_clicks: Option<PromptClicks>,
@@ -712,6 +766,12 @@ pub struct Terminal {
     line_text: line_ends::LineText,
     /// The folds of the primary screen, in their rows' order.
     folds: Vec<folds::Fold>,
+    /// Whether the snapshot takes the line typed at the shell's prompt, as
+    /// an embedder asks, which RIS keeps.
+    snapshots_typed_line: bool,
+    /// Whether the last input was a key that the shell waits for the rest
+    /// of, as [`Terminal::note_input`] takes it.
+    input_waits: bool,
     /// Whether the snapshot pins the prompt rows of the block whose output
     /// the view's top shows, as an embedder asks, which RIS keeps.
     sticky_prompts: bool,
@@ -737,6 +797,24 @@ pub struct Terminal {
     images: images::Images,
     /// kitty's graphics protocol's APC string and transmission under way.
     graphics: kitty::Graphics,
+    /// The sixel image under way.
+    sixel: Option<Box<sixel::Decoder>>,
+    /// The colors' registers that sixel images share while mode 1070 is
+    /// reset, of none their first colors.
+    sixel_registers: Option<sixel::Registers>,
+    /// Whether each sixel image has registers of its own, of their first
+    /// colors, rather than the shared ones, as mode 1070 sets.
+    private_sixel_registers: bool,
+    /// Whether sixel's display mode (DECSDM, mode 80) is set: a sixel
+    /// image shows at the screen's top left, of the rows that it has, and
+    /// leaves the cursor where it was.
+    sixel_display: bool,
+    /// Whether the cursor goes past a sixel image, of mode 8452, rather
+    /// than back to its first column.
+    sixel_beside: bool,
+    /// The colors' registers that a sixel image has, which XTSMGRAPHICS
+    /// sets.
+    sixel_colors: usize,
     /// The parser of [`Terminal::feed`], made at its first bytes: a terminal
     /// that a parser of the caller's drives holds none.
     parser: Option<Box<Parser>>,
@@ -822,6 +900,7 @@ impl Terminal {
             zone: Semantic::Output,
             redraw: Redraw::Whole,
             prompts_told: false,
+            cleared_prompt: None,
             command_running: false,
             drew_at_top: false,
             keys_taken_at: None,
@@ -830,7 +909,8 @@ impl Terminal {
             reading_archive: false,
             shell_token: None,
             shell_told_token: false,
-            own_prompt_due: false,
+            own_prompt_note: None,
+            entering: entered::Entering::default(),
             default_colors: Colors::default(),
             colors: Colors::default(),
             cell_size: None,
@@ -851,6 +931,8 @@ impl Terminal {
             tab_color: None,
             statuses: Vec::new(),
             session_status: SessionStatus::default(),
+            drops: drops::Drops::default(),
+            drags: drags::Drags::default(),
             prompt_clicks: None,
             right_prompt: None,
             held_notifications: Vec::new(),
@@ -877,6 +959,8 @@ impl Terminal {
             line_end_rows: 0,
             line_text: line_ends::LineText::default(),
             folds: Vec::new(),
+            snapshots_typed_line: false,
+            input_waits: false,
             sticky_prompts: false,
             sticky_while_running: StickyWhileRunning::Auto,
             block_spacing: false,
@@ -885,7 +969,13 @@ impl Terminal {
             filter_cache: std::cell::RefCell::default(),
             matches_revision: 0,
             images: images::Images::new(options.image_memory),
-            graphics: kitty::Graphics::default(),
+            graphics: kitty::Graphics::new(options.image_files),
+            sixel: None,
+            sixel_registers: None,
+            private_sixel_registers: true,
+            sixel_display: false,
+            sixel_beside: false,
+            sixel_colors: sixel::REGISTERS,
             parser: None,
             clock: options.clock,
         }
@@ -1010,7 +1100,12 @@ impl Terminal {
         if alternate != self.alternate_active {
             self.clear_selection();
         }
+        let switched = alternate != self.alternate_active;
         self.alternate_active = alternate;
+        // The screen's rows that a resize wrote anew while it was the other.
+        if switched {
+            self.flag_carving_rows();
+        }
         self.region_scroll = self.region_scroll_now();
         self.moved();
     }
@@ -1088,6 +1183,8 @@ impl Terminal {
         self.leave_line_text();
         self.clear_prompt(cols);
         self.resize_screens(cols, rows);
+        self.show_cleared_prompt();
+        self.flag_carving_rows();
         self.given_cols = self.cols;
         let limit = self.scrollback_limit;
         self.primary.rows.set_scrollback_limit(limit);
@@ -1103,9 +1200,12 @@ impl Terminal {
     /// as many rows above the cursor as it took when the shell drew it,
     /// which a reflow of the prompt would change, leaving the first rows of
     /// a prompt that it made taller above the one drawn again. A shell that
-    /// draws the prompt's last line alone has the cursor's line cleared, from
-    /// the screen's first row when the line starts above it, and one that
-    /// draws nothing keeps its prompt, which reflows. Only the primary
+    /// draws the prompt's last line alone, and what is typed after it, of
+    /// several lines too, has the rows cleared from the line that the input
+    /// starts in, or from its secondary prompt's, as the lines entered
+    /// before that one stay; from the screen's first row when the line
+    /// starts above it; and one that draws nothing keeps its prompt, which
+    /// reflows. Only the primary
     /// screen's prompt clears, and of a whole prompt only one that starts on
     /// the screen; and only of a shell that tells more of its prompts than
     /// their starts, as one of OSC 133's `A` alone runs its commands in its
@@ -1117,11 +1217,18 @@ impl Terminal {
     /// does not join that output to them, which the shell's drawing would
     /// erase; and the cursor comes within the `cols` columns that the screen
     /// takes, so that the reflow does not wrap its empty row down.
+    ///
+    /// What it clears, [`Terminal::show_cleared_prompt`] shows again once
+    /// the screen has its new size, until the shell draws.
     fn clear_prompt(&mut self, cols: u16) {
         if self.alternate_active || self.zone == Semantic::Output || !self.prompts_told {
+            // A prompt that shows still is no text of the screen's, which
+            // the reflow would make it.
+            self.hide_cleared_prompt();
+            self.cleared_prompt = None;
             return;
         }
-        let start = {
+        let start = self.cleared_prompt_start().or_else(|| {
             let y = self.cursor().y;
             let rows = &self.screen().rows;
             let has = |y: u16, flag: RowFlag| {
@@ -1130,19 +1237,24 @@ impl Terminal {
             };
             match self.redraw {
                 Redraw::Whole => (0..=y).rev().find(|&y| has(y, RowFlag::PromptStart)),
-                // The first row of the cursor's line.
-                Redraw::Last => Some(
-                    (0..=y)
-                        .rev()
-                        .find(|&y| !has(y, RowFlag::Continuation))
-                        .unwrap_or(0),
-                ),
+                // The first row of the line that the input starts in, or
+                // of the cursor's, where no mark tells it.
+                Redraw::Last => {
+                    let from = self.input_drawn_from().map_or(y, |from| from.min(y));
+                    Some(
+                        (0..=from)
+                            .rev()
+                            .find(|&y| !has(y, RowFlag::Continuation))
+                            .unwrap_or(0),
+                    )
+                }
                 Redraw::Nothing => None,
             }
-        };
+        });
         let Some(start) = start else {
             return;
         };
+        self.keep_prompt(start);
         if start > 0 {
             self.end_soft_wrap(start - 1);
         }
@@ -1217,6 +1329,7 @@ impl Terminal {
         }
         self.clear_scrollback();
         self.screen_mut().cursor.y -= start;
+        self.moved_prompt_up(start);
         // The cluster in progress was the cursor's old row's.
         self.moved();
     }
@@ -1310,6 +1423,8 @@ impl Terminal {
         };
         let now = self.primary.rows.scrollback().limit;
         self.primary.rows.set_scrollback_limit(now.max(room));
+        // A program that takes a size draws of it itself.
+        self.cleared_prompt = None;
         self.resize_screens(cols, rows);
         let limit = self.primary_limit();
         self.primary.rows.set_scrollback_limit(limit);
@@ -1677,6 +1792,20 @@ impl Terminal {
 }
 
 impl Handler for Terminal {
+    #[inline]
+    fn input_start(&mut self) {
+        if self.cleared_prompt.is_some() {
+            self.hide_cleared_prompt();
+        }
+    }
+
+    #[inline]
+    fn input_end(&mut self) {
+        if self.cleared_prompt.is_some() {
+            self.settle_cleared_prompt();
+        }
+    }
+
     fn print(&mut self, c: char) {
         self.leave_line_text();
         self.print_translated(c);
@@ -1735,16 +1864,30 @@ impl Handler for Terminal {
         self.end_osc(end);
     }
 
-    fn dcs_start(&mut self, _params: &Params, intermediates: &[u8], final_byte: u8) {
-        self.start_query(intermediates, final_byte);
+    fn dcs_start(&mut self, params: &Params, intermediates: &[u8], final_byte: u8) {
+        self.images.rest();
+        if intermediates.is_empty() && final_byte == b'q' {
+            self.query = None;
+            self.start_sixel(params);
+        } else {
+            self.start_query(intermediates, final_byte);
+        }
     }
 
     fn dcs_put(&mut self, data: &[u8]) {
-        self.read_query(data);
+        if self.sixel.is_some() {
+            self.read_sixel(data);
+        } else {
+            self.read_query(data);
+        }
     }
 
     fn dcs_end(&mut self, end: StringEnd) {
-        self.end_query(end);
+        if self.sixel.is_some() {
+            self.end_sixel(end);
+        } else {
+            self.end_query(end);
+        }
     }
 
     fn apc_start(&mut self) {
@@ -1757,6 +1900,10 @@ impl Handler for Terminal {
 
     fn apc_end(&mut self, end: StringEnd) {
         self.end_apc(end);
+    }
+
+    fn holds(&self) -> bool {
+        self.holds_after_graphics()
     }
 }
 

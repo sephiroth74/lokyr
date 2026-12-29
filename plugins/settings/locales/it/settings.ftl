@@ -60,6 +60,7 @@ themes-light = Chiari
 themes-dark = Scuri
 themes-loading = Lettura dei temi…
 themes-import = Importa…
+themes-lacks = Estende «{ $name }», che Lokyr non ha
 themes-folder = Mostra nel Finder
 themes-new = Nuovo…
 themes-filter = Cerca nei temi
@@ -68,6 +69,7 @@ themes-filter-none-line = Prova meno parole, o una parte di un nome, come «sola
 theme-use = Usa
 theme-edit = Modifica
 theme-duplicate = Duplica…
+theme-rename = Rinomina…
 theme-both-message = Usare «{ $name }» solo per l'aspetto { $variant ->
     [light] chiaro
    *[dark] scuro
@@ -115,7 +117,9 @@ section-plugin-search = Trova
 section-plugin-command-header = Intestazione del comando
 section-plugin-blocks = Blocchi
 section-plugin-quick-tips = Suggerimenti rapidi
-section-plugin-links = Etichette
+section-plugin-links = Etichette e selezione intelligente
+section-plugin-suggestions = Suggerimenti dei comandi
+section-plugin-completions = Completamenti
 
 # La sezione di un plugin sostituito, del plugin che lo sostituisce.
 settings-replaced = { $plugin } sostituisce questo plugin mentre è attivo: queste impostazioni valgono mentre è spento.
@@ -184,6 +188,7 @@ setting-table-new-label = Un nuovo valore di { $key }
 setting-table-add = Aggiungi un valore a { $key }
 setting-table-remove = Rimuovi il valore selezionato di { $key }
 setting-table-folder = Scegli una cartella per { $key }
+setting-image = Scegli un'immagine per { $key }
 setting-table-taken = { $text } è già nell'elenco.
 # L'editor di una mappa, come i pattern degli hint: il nome di ogni voce,
 # i suoi campi, Rimuovi, e i campi della nuova voce e Aggiungi; i nomi che

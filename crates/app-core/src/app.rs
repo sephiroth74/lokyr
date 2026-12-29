@@ -66,13 +66,16 @@ pub(crate) mod chrome;
 mod claude_code;
 mod consent;
 pub(crate) mod dividers;
+mod drag_out;
+pub(crate) mod drops;
 mod floating;
 mod folders;
 pub(crate) mod frame;
 mod gateway;
 mod held_views;
+mod history;
 pub(crate) mod images;
-mod inline_images;
+pub(crate) mod inline_images;
 mod input;
 mod installed;
 mod installs;
@@ -91,6 +94,7 @@ mod sessions;
 mod settings_tab;
 mod spawn;
 mod ssh;
+pub(crate) mod suggestions;
 mod surfaces;
 mod tab_drag;
 pub(crate) mod taildrop;
@@ -99,8 +103,11 @@ mod tests;
 mod theme_catalog;
 mod theme_copies;
 mod theme_imports;
+mod theme_renames;
 mod tools;
+pub(crate) mod trail;
 mod triggers;
+mod wallpaper;
 
 use input::{show_selection, shown_number};
 
@@ -286,6 +293,24 @@ const INSTALL_HOST: &str = "pane.install-host-integration";
 /// the ssh session of the pane with the keyboard, in a popup as the
 /// install's.
 const REMOVE_HOST: &str = "pane.remove-host-integration";
+/// The command that forgets the commands of its `line`, which the history
+/// of the shells' commands gives no more until it is run again.
+const FORGET_COMMAND: &str = "history.forget";
+/// The command that forgets every command that the history keeps, once the
+/// user confirms it.
+const CLEAR_HISTORY: &str = "history.clear";
+/// The keys' context while the shell of the pane with the keyboard edits a
+/// line at its prompt.
+const PROMPT: &str = "pane.prompt";
+/// The command that types what the line suggested at the prompt adds to
+/// the one typed there.
+const TAKE_SUGGESTION: &str = "pane.take-suggestion";
+/// The command that types the next word of the line suggested at the
+/// prompt.
+const TAKE_SUGGESTION_WORD: &str = "pane.take-suggestion-word";
+/// The command that hides the line suggested at the prompt, until the one
+/// typed there changes.
+const HIDE_SUGGESTION: &str = "pane.hide-suggestion";
 
 /// Shows the cursor guide, the band across the cursor's row, or hides it,
 /// in every window, until the config's `[cursor] guide` changes.
@@ -328,6 +353,18 @@ const SEARCH_WEB: &str = "pane.search-web";
 /// The commands that the context menu alone shows, as they name the
 /// selection.
 const CONTEXT_ONLY: [&str; 4] = [LOOK_UP, MAN_PAGE, MAN_SEARCH, SEARCH_WEB];
+
+/// The command that shows the completions of the prompt's word, which no
+/// context menu has, as it is of the cursor, not of the cell clicked.
+const SHOW_COMPLETIONS: &str = "completions.show";
+
+/// The commands of the completions' popup, whose keys act while it shows,
+/// and of the Tab that opens it at zsh's prompt: no menu has them.
+const OF_COMPLETIONS: [&str; 3] = [
+    "completions.insert",
+    "completions.close",
+    "completions.complete",
+];
 
 /// The commands that give the app an appearance, as the View menu's
 /// Appearance chooses it, each with its own and its title's message.
@@ -707,6 +744,13 @@ pub struct App<B: Backend> {
     /// The ssh config's hosts, as a thread of their own reads them on a
     /// plugin's ask.
     ssh_hosts: lokyr_kernel::ssh::config::Cache,
+    /// The commands that the panes' shells ran, kept in the state's folder
+    /// while a plugin follows them, and looked through on a thread of
+    /// their own.
+    history: lokyr_kernel::history::History,
+    /// What may complete the word at a prompt, looked for on a thread of
+    /// their own.
+    completions: lokyr_kernel::completions::Completions,
     /// Whether the cursor guide shows, as `[cursor] guide` says until View ›
     /// Show Cursor Guide changes it.
     cursor_guide: bool,
@@ -769,6 +813,11 @@ pub struct App<B: Backend> {
     /// animations, which turn this on.
     #[cfg(test)]
     pub(crate) animates: bool,
+    /// Whether every move of the cursor answers the user, or none does, as
+    /// a test has it, whatever the time since a key; `None` for as the pane
+    /// tells.
+    #[cfg(test)]
+    pub(crate) cursor_answers: Option<bool>,
     /// The timer of the next change of a blinking cursor, and its time.
     blink_timer: Option<(TimerId, Instant)>,
     /// The timer of the end of the first label of a grid's size that ends,
@@ -797,6 +846,8 @@ pub struct App<B: Backend> {
     tools_places: tools::Places,
     /// The pictures of the panes' inline images.
     inline_images: inline_images::InlineImages,
+    /// The windows' background image.
+    wallpaper: wallpaper::WindowsImage,
     /// The home whose Claude Code's settings take the hooks; the user's
     /// where none.
     claude_home: Option<PathBuf>,
@@ -897,6 +948,8 @@ pub struct App<B: Backend> {
     /// The fingerprint of the plugins that follow the panes' views, as
     /// [`Plugins::listeners`] gives it, as they were last told them.
     viewport_listeners: u64,
+    /// The same of the plugins that follow the lines typed at the prompts.
+    line_listeners: u64,
     /// Whether the frame drawn changed the text under the pointer that the
     /// plugins were told of, as its row changed or its pane scrolled under
     /// it, of which they are told again.
@@ -913,6 +966,9 @@ pub struct App<B: Backend> {
     /// last window that closed, and the windows open as the app quits;
     /// `None` keeps nothing, as in the tests.
     state: Option<PathBuf>,
+    /// Whether the file that rests the shells' own suggestions is there, as
+    /// the app last left it; `None` before it looked.
+    shell_suggestions_rest: Option<bool>,
     /// The terminals' window that took the focus last, which is the one in
     /// front as the app quits, though the app is not active, or behind the
     /// settings' window of their own, which has no directory.
@@ -996,6 +1052,8 @@ pub struct App<B: Backend> {
     /// The questions of an `.itermcolors` theme's conversion, as the Theme
     /// Editor asks them.
     convert_asks: BTreeMap<AlertId, theme_copies::ConvertTheme>,
+    /// The questions of the new name of a theme of the folder.
+    rename_asks: BTreeMap<AlertId, theme_renames::RenameTheme>,
     /// The themes' colors shown before they are written, as the color
     /// panel moves.
     theme_values: theme_catalog::Previews,
@@ -1003,6 +1061,8 @@ pub struct App<B: Backend> {
     /// and its closing, and whether it holds `config`, as Lokyr's own
     /// plugins do, which another plugin does not take it from.
     color_panel: Option<(String, bool)>,
+    /// The window that the system's preview shows over, until it closes.
+    quick_look: Option<WindowId>,
     /// Whether the open panel of the themes to import shows, and the
     /// questions of the files of a name in the themes' folder already.
     importing: bool,
@@ -1030,6 +1090,11 @@ pub struct App<B: Backend> {
     /// The window that the last context menu opened on, whose pane marks
     /// the cell that it opened on, which its commands of a cell take.
     context_window: Option<WindowId>,
+    /// The window and the pane of what a context menu chose, which may
+    /// select once its plugin has heard of it or has read the pane's text,
+    /// as a command's output, with the pane's selections before: until it
+    /// does, or a press, a key or another command.
+    menu_selects: Option<(WindowId, PaneId, u64)>,
     /// The window whose pane the commands run in, in place of the focused
     /// one, while a context menu's do.
     acting: Option<WindowId>,
@@ -1079,6 +1144,9 @@ pub struct App<B: Backend> {
     /// started, which open as it first shows, their shells starting then,
     /// and which the app keeps again as it quits.
     pending_windows: BTreeMap<workspace::SessionId, Vec<lokyr_kernel::state::windows::Window>>,
+    /// The drag that a pane's program may start, or started, from the left
+    /// button's press over it.
+    drag_out: Option<drag_out::Pull>,
     /// The tabs and the panes, of their windows, that plugins close, whose
     /// closing the user is asked to confirm, by their alerts.
     part_asks: BTreeMap<AlertId, (WindowId, plugins::Closing)>,
@@ -1136,6 +1204,9 @@ pub struct App<B: Backend> {
     tab_drag: Option<tab_drag::TabDrag<B>>,
     /// The question before quitting, while it waits for its answer.
     quit_ask: Option<AlertId>,
+    /// The question before the commands' history is cleared, while it waits
+    /// for its answer.
+    history_ask: Option<AlertId>,
     /// The alerts of no window, each on its own, until their answers.
     lone_alerts: BTreeSet<AlertId>,
     /// Whether the config in force is the defaults, as the start's file did
@@ -1264,6 +1335,8 @@ impl<B: Backend> App<B> {
             tailnet: lokyr_kernel::tailnet::Cache::default(),
             ssh_folder: std::env::home_dir().map(|home| home.join(".ssh")),
             ssh_hosts: lokyr_kernel::ssh::config::Cache::default(),
+            history: lokyr_kernel::history::History::default(),
+            completions: lokyr_kernel::completions::Completions::default(),
             cursor_guide: config.cursor.guide,
             notice: notice_card::NoticeCard::default(),
             settings: settings_tab::SettingsTab::default(),
@@ -1294,6 +1367,8 @@ impl<B: Backend> App<B> {
             motion_clock: pane_motion::Clock::new(),
             #[cfg(test)]
             animates: false,
+            #[cfg(test)]
+            cursor_answers: None,
             blink_timer: None,
             label_timer: None,
             tooltip_timer: None,
@@ -1321,6 +1396,7 @@ impl<B: Backend> App<B> {
             tools_ask: None,
             tools_places: tools::Places::default(),
             inline_images: inline_images::InlineImages::default(),
+            wallpaper: wallpaper::WindowsImage::default(),
             claude_home: None,
             claude_install: None,
             told_timer: None,
@@ -1339,6 +1415,7 @@ impl<B: Backend> App<B> {
             pointer_told: None,
             pointer_mods: lokyr_platform_core::Modifiers::NONE,
             viewport_listeners: 0,
+            line_listeners: 0,
             pointer_text_changed: false,
             pointer_shifted: false,
             title_timer: None,
@@ -1353,6 +1430,7 @@ impl<B: Backend> App<B> {
             notified_last: 0,
             opened_one: false,
             state: None,
+            shell_suggestions_rest: None,
             front: None,
             diagnostics: Diagnostics::default(),
             secure_chosen: false,
@@ -1368,8 +1446,10 @@ impl<B: Backend> App<B> {
             theme_asks: BTreeMap::new(),
             new_theme_asks: BTreeMap::new(),
             convert_asks: BTreeMap::new(),
+            rename_asks: BTreeMap::new(),
             theme_values: theme_catalog::Previews::default(),
             color_panel: None,
+            quick_look: None,
             resolutions: asks::Resolutions::default(),
             importing: false,
             import_asks: BTreeMap::new(),
@@ -1388,6 +1468,7 @@ impl<B: Backend> App<B> {
             keys_told: None,
             launching: true,
             context_window: None,
+            menu_selects: None,
             acting: None,
             close_asks: BTreeMap::new(),
             title_asks: BTreeMap::new(),
@@ -1396,6 +1477,7 @@ impl<B: Backend> App<B> {
             session_fronts: BTreeMap::new(),
             shown_session: None,
             pending_windows: BTreeMap::new(),
+            drag_out: None,
             part_asks: BTreeMap::new(),
             text_asks: BTreeMap::new(),
             choice_asks: BTreeMap::new(),
@@ -1415,6 +1497,7 @@ impl<B: Backend> App<B> {
             tmux_places: BTreeMap::new(),
             tab_drag: None,
             quit_ask: None,
+            history_ask: None,
             lone_alerts: BTreeSet::new(),
             config_fell_back: false,
             config_error: None,
@@ -1792,8 +1875,28 @@ impl<B: Backend> App<B> {
     }
 
     /// The app, which keeps the directory of the last window that closed in
-    /// `state`, its state's directory, for the next start.
+    /// `state`, its state's directory, for the next start, and the commands
+    /// that the shells ran.
     pub fn with_state(mut self, state: Option<PathBuf>) -> Self {
+        self.history = lokyr_kernel::history::History::new(state.as_deref());
+        self.environment.shell_suggestions =
+            state.as_ref().map(|state| state.join(suggestions::REST));
+        self.environment.shell_completions = state.as_ref().and_then(|_| {
+            // A folder of this app's alone, whatever others its process
+            // makes at the same moment, under the system's temporary one, as
+            // a socket's path is short.
+            static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let since =
+                std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH);
+            let folder = format!(
+                "lokyr-{}-{:x}-{}",
+                std::process::id(),
+                since.unwrap_or_default().as_nanos(),
+                MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            );
+            self.completions
+                .set_shells(std::env::temp_dir().join(folder))
+        });
         self.state = state;
         self
     }
@@ -2027,16 +2130,7 @@ impl<B: Backend> App<B> {
                     resolved.push(theme.theme);
                 }
                 Err(error) => {
-                    // The file of the name, there or not, and the one of the
-                    // error; none of a name that names no file of the
-                    // folder.
-                    if let Some(directory) = directory.as_ref().filter(|_| themes::is_name(name)) {
-                        paths.push(directory.join(format!("{name}.toml")));
-                        paths.push(directory.join(format!("{name}.itermcolors")));
-                        if error.path.starts_with(directory) {
-                            paths.push(error.path.clone());
-                        }
-                    }
+                    paths.extend(theme_catalog::fixing(directory.as_deref(), name, &error));
                     errors.push(error);
                 }
             }
@@ -2071,11 +2165,8 @@ impl<B: Backend> App<B> {
                     paths.extend(theme.files);
                     parts.insert(name.clone(), self.themed(&theme.theme));
                 }
-                Err(_) => {
-                    if let Some(directory) = directory.as_ref().filter(|_| themes::is_name(name)) {
-                        paths.push(directory.join(format!("{name}.toml")));
-                        paths.push(directory.join(format!("{name}.itermcolors")));
-                    }
+                Err(error) => {
+                    paths.extend(theme_catalog::fixing(directory.as_deref(), name, &error));
                 }
             }
         }
@@ -2398,6 +2489,7 @@ impl<B: Backend> App<B> {
             }
             self.resolve(platform, &About::Config);
             self.settle_update_checks(platform, check);
+            self.settle_wallpaper(platform);
             return;
         }
         let font_changed = config.font != self.config.font;
@@ -2514,6 +2606,7 @@ impl<B: Backend> App<B> {
         if themes_changed {
             self.load_themes(platform);
         }
+        self.settle_wallpaper(platform);
         // The open windows keep their frames, or not, as the user moves or
         // resizes them from now; a man page's never does.
         if remember_changed {
@@ -3431,6 +3524,8 @@ impl<B: Backend> App<B> {
     /// whose input ends would take that end as its file's.
     fn leave(&mut self, platform: &mut dyn Platform) {
         self.plugins.empty_temporary();
+        self.completions.end_shells();
+        self.finish_history();
         self.taildrop.stop_all();
         platform.quit();
     }
@@ -3447,6 +3542,7 @@ impl<B: Backend> App<B> {
         if self.tab_dragged_of(window) {
             self.end_tab_drag(platform, true);
         }
+        self.leave_drag_out(platform, window);
         self.keep_directory(window);
         if self.front == Some(window) {
             self.front = None;
@@ -3646,6 +3742,7 @@ impl<B: Backend> App<B> {
         self.forget_agents(panes);
         self.forget_ssh(panes);
         for &pane in panes {
+            self.history.pane_closed(pane.get());
             self.pane_wakes.remove(&pane);
             self.scripts.remove(&pane);
             self.tmux_places.remove(&pane);
@@ -3751,6 +3848,7 @@ impl<B: Backend> App<B> {
     /// once the registry took them: in the plugin that registered it, or
     /// in the app; an error goes to the log.
     fn run(&mut self, platform: &mut dyn Platform, name: &str, args: Args) {
+        self.menu_selects = None;
         // Copy, paste and select all, of the Edit menu or of their keys, are
         // the field's that has the keyboard's focus.
         if self.field_command(platform, name) {
@@ -4015,6 +4113,15 @@ impl<B: Backend> App<B> {
                     Ok(())
                 }
                 POPUP => self.open_popup(platform, &args),
+                TAKE_SUGGESTION | TAKE_SUGGESTION_WORD => {
+                    self.take_suggestion(platform, name == TAKE_SUGGESTION)
+                }
+                HIDE_SUGGESTION => self.hide_suggestion(platform),
+                FORGET_COMMAND => self.forget_command(platform, &args),
+                CLEAR_HISTORY => {
+                    self.ask_clear_history(platform);
+                    Ok(())
+                }
                 INSTALL_HOST | REMOVE_HOST => {
                     self.on_host(platform, name == REMOVE_HOST);
                     Ok(())
@@ -4127,6 +4234,10 @@ impl<B: Backend> App<B> {
         // send it messages, which the turns take.
         let waker = platform.waker();
         self.waker = Some(waker.clone());
+        let wakes = waker.clone();
+        self.history.set_wake(move || wakes.wake());
+        let wakes = waker.clone();
+        self.completions.set_wake(move || wakes.wake());
         self.plugins.set_wake(move || waker.wake());
         // Their states and their sections of the config, which their
         // activation reads, the installed plugins' too. A bench's plugins
@@ -4204,12 +4315,19 @@ impl<B: Backend> App<B> {
             waker: platform.waker(),
             wakes: &mut self.pane_wakes,
         };
-        // The keys of a command, of the keymap, as the platform writes them.
+        // The keys of a command, of the keymap, as the platform writes them:
+        // those of every context, or else, of a command of its own context,
+        // those that run it there.
         let writer = platform.shortcut_writer();
-        let keymap = &self.keymap;
+        let (keymap, contexts) = (&self.keymap, &self.menu_contexts);
+        let of_its_context = move |command: &str| {
+            let (_, when) = contexts.iter().find(|(name, _)| name == command)?;
+            keymap.key_where(command, when)
+        };
         let keys = move |command: &str, args: &Args| {
             keymap
                 .shortcut_with(command, args)
+                .or_else(|| of_its_context(command).filter(|_| args.is_empty()))
                 .and_then(menus::shortcut)
                 .map(writer)
         };
@@ -4318,21 +4436,13 @@ impl<B: Backend> App<B> {
                 )
             })
         };
-        let mut images = images::ImagePainter {
-            drawing: self.drawing.as_mut(),
-            kept: (&mut self.pictures, &mut self.last_image),
-            colors: &self.theme.variant(dark).colors,
-            widths: self.config.terminal.widths(),
-            look: TextLook {
-                config: self.config.text,
-                blink_shown: true,
-                minimum_contrast: self.config.theme.minimum_contrast.value(),
-                cursor_guide: None,
-                annotation: None,
-            },
-            padding: (self.config.window.padding_x, self.config.window.padding_y),
-            scale: scale as f32,
-        };
+        let mut images = images::ImagePainter::new(
+            self.drawing.as_mut(),
+            (&mut self.pictures, &mut self.last_image),
+            &self.theme.variant(dark).colors,
+            &self.config,
+            scale as f32,
+        );
         let mut clipboard = PlatformClipboard(platform);
         // The plugins, as a read of them tells, the same list until one of
         // them changes.
@@ -4362,6 +4472,8 @@ impl<B: Backend> App<B> {
             tailnet: &self.tailnet,
             ssh_folder: self.ssh_folder.as_deref(),
             ssh_hosts: &self.ssh_hosts,
+            history: &self.history,
+            completions: &self.completions,
             menu_bar: &menu_bar,
             plugins: &plugin_infos,
             config: &self.config,
@@ -4394,6 +4506,7 @@ impl<B: Backend> App<B> {
             // The menu bar and the global keys once the launch ends, which
             // sets them once.
             if self.launching {
+                self.menu_contexts = menus::menu_contexts(&self.commands, &self.menu_items);
                 self.tell_keys_changed();
             } else {
                 self.set_menu(platform);
@@ -4519,6 +4632,19 @@ impl<B: Backend> App<B> {
                         app.press_key(platform, pane, combo, chain);
                     });
                 }
+                Request::CompleteLine {
+                    pane,
+                    line,
+                    erase,
+                    insert,
+                } => {
+                    let completion = host::LineCompletion {
+                        line: &line,
+                        erase,
+                        insert: &insert,
+                    };
+                    self.complete_line(platform, pane, &completion);
+                }
                 Request::FontSize(size) => self.set_font_size(platform, size),
                 Request::PreviewTheme(name) => self.preview_theme(platform, name),
                 Request::SetTheme { variant, name } => self.set_theme(platform, variant, &name),
@@ -4543,6 +4669,8 @@ impl<B: Backend> App<B> {
                     line,
                     column,
                 } => self.open_target_at(platform, target, Some((line, column))),
+                Request::RevealFile(target) => self.reveal_target(platform, target),
+                Request::QuickLook(target) => self.quick_look_target(platform, target),
                 // A plugin's panel over its window; one that its plugin
                 // closed, the plugins' host forgot already.
                 Request::OpenPanel {
@@ -4579,7 +4707,17 @@ impl<B: Backend> App<B> {
                     id,
                     window,
                     start,
-                } => self.ask_folder(platform, (plugin, id), window, start.as_deref()),
+                } => self.ask_panel(platform, (plugin, id), window, (start.as_deref(), None)),
+                Request::ChooseFile {
+                    plugin,
+                    id,
+                    window,
+                    start,
+                    extensions,
+                } => {
+                    let shown = (start.as_deref(), Some(extensions.as_slice()));
+                    self.ask_panel(platform, (plugin, id), window, shown);
+                }
                 Request::Notify { plugin, notice } => {
                     self.diagnostics.tell(&plugin, notice);
                     self.request_frames(platform);
@@ -4606,6 +4744,9 @@ impl<B: Backend> App<B> {
                 }
                 Request::ConvertTheme { plugin, id, name } => {
                     self.ask_convert_theme(platform, (plugin, id), name);
+                }
+                Request::RenameTheme { plugin, id, name } => {
+                    self.ask_rename_theme(platform, (plugin, id), name);
                 }
                 Request::SetThemeValue { theme, name, value } => {
                     self.set_theme_value(platform, &theme, &name, value.as_deref());
@@ -4923,6 +5064,16 @@ impl<B: Backend> App<B> {
             }
             self.request_frames(platform);
         }
+        self.settle_shell_suggestions();
+        // The same of the lines typed at the prompts.
+        let listeners = self.plugins.listeners(plugins::LINE_CHANGED);
+        if listeners != self.line_listeners {
+            self.line_listeners = listeners;
+            for pane in self.workspace.panes_mut() {
+                pane.tell_line_again();
+            }
+            self.request_frames(platform);
+        }
         // What the windows show changed only through the calls' writes; a
         // turn whose plugins wrote nothing, as the start's, whose events
         // they only take, draws no frame more.
@@ -5022,7 +5173,7 @@ impl<B: Backend> App<B> {
         let held = self.windows.get(&window).is_some_and(|state| {
             !state.pane_has_focus() || state.pressing() || state.preedit.is_some()
         });
-        held || self.asks_on(window)
+        held || self.drags_out(window) || self.asks_on(window)
     }
 
     /// Does `act`, a command's run or a key's press that `plugin` asked of
@@ -5283,6 +5434,7 @@ impl<B: Backend> App<B> {
         self.take_packages(platform);
         // The saves' files written, for their plugins.
         self.take_written(platform);
+        self.settle_history(platform);
         let served = if self.plugins.waiting() {
             self.with_plugins(platform, Plugins::serve)
         } else {
@@ -5338,6 +5490,7 @@ impl<B: Backend> App<B> {
             }
         }
         self.after_plugins(platform);
+        self.settle_menu_selection(platform);
         // What the calls' writes changed of the workspace shows now, and
         // waits for the next delivery, which a turn of its own brings, as
         // no event of the platform's may come soon.
@@ -5395,6 +5548,7 @@ impl<B: Backend> App<B> {
                     pane,
                     event: vt::Event::CommandStarted(command),
                 } => {
+                    self.keep_started(pane);
                     self.plugins.post(plugins::Event::CommandStarted {
                         pane: host::PaneId(pane.get()),
                         command,
@@ -5407,6 +5561,7 @@ impl<B: Backend> App<B> {
                     status,
                     took,
                 } => {
+                    self.keep_ended(pane, command, status);
                     self.plugins.post(plugins::Event::CommandEnded {
                         pane: host::PaneId(pane.get()),
                         command,
@@ -5426,12 +5581,14 @@ impl<B: Backend> App<B> {
                 Event::Reopened(panes) => self.reopened(platform, &panes),
                 Event::Triggered { pane, matches } => self.triggered(platform, pane, &matches),
                 Event::Gateway(pane) => self.gateway_changed(platform, pane),
+                Event::DragAsked(pane) => self.drag_out_asked(platform, pane),
                 Event::Ended(_) | Event::Terminal { .. } => {}
             }
         }
         if !self.part_asks.is_empty() {
             self.drop_gone_part_asks(platform);
         }
+        self.give_up_gone_drag_out(platform);
     }
 
     /// Follows `change`, of the workspace, as a plugin's write made it,
@@ -6198,6 +6355,7 @@ impl<B: Backend> App<B> {
         self.activate_plugins(platform);
         // The themes before the first window, whose panes take their colors.
         self.load_themes(platform);
+        self.settle_wallpaper(platform);
         // The plugins hear of the keys before the first frame, which the
         // tabs show; the menu bar waits for the launch's end.
         self.tell_keys_changed();
@@ -6237,6 +6395,7 @@ impl<B: Backend> App<B> {
         if let Some(paths) = self.theme_files.waiting.take() {
             self.theme_files.watch(platform, paths);
         }
+        self.watch_wallpaper(platform);
         self.watch_installed_at_launch(platform);
         self.show_icon(platform);
         // The benches leave the user's global keys to the user's Lokyr.
@@ -6341,6 +6500,7 @@ impl<B: Backend> App<B> {
                 if self.inline_images.has_made() {
                     self.request_frames(platform);
                 }
+                self.take_wallpaper(platform);
             }
             AppEvent::Timer(timer)
                 if self
@@ -6427,6 +6587,9 @@ impl<B: Backend> App<B> {
             AppEvent::Timer(timer) if self.told_timer.is_some_and(|(told, _)| told == timer) => {
                 self.told_timer = None;
                 self.collect(platform, &[]);
+            }
+            AppEvent::Timer(timer) if self.wallpaper.takes_timer(timer) => {
+                self.reload_wallpaper(platform);
             }
             AppEvent::Timer(timer) if self.theme_files.reading == Some(timer) => {
                 self.theme_files.reading = None;
@@ -6626,7 +6789,37 @@ impl<B: Backend> App<B> {
                     self.plugins.color_panel_closed(&plugin);
                 }
             }
+            AppEvent::QuickLookClosed => self.quick_look_closed(platform),
+            // To another window or app, while the preview still shows: the
+            // plugins hear of it now, and no more as the preview closes.
+            AppEvent::QuickLookLeft if self.quick_look != platform.focused_window() => {
+                self.quick_look_closed(platform);
+            }
             _ => {}
+        }
+    }
+
+    /// The system's preview closed: the window that it showed over, whose
+    /// loss of the focus to it the plugins were not told, lost it if another
+    /// window or app has it now, as a quick window that hides with it.
+    fn quick_look_closed(&mut self, platform: &mut dyn Platform) {
+        if let Some(window) = self.quick_look.take() {
+            self.tell_focus_lost(platform, window);
+        }
+    }
+
+    /// Tells the plugins that `window`, which the system's preview showed
+    /// over, lost the focus, if another window or app has it.
+    fn tell_focus_lost(&mut self, platform: &mut dyn Platform, window: WindowId) {
+        if platform.focused_window() != Some(window)
+            && !self.shows_settings(window)
+            && let Some(state) = self.windows.get(&window)
+        {
+            self.plugins
+                .post(lokyr_kernel::plugins::Event::WindowFocus {
+                    window: state.window.into(),
+                    focused: false,
+                });
         }
     }
 
@@ -6636,6 +6829,9 @@ impl<B: Backend> App<B> {
         window: WindowId,
         event: WindowEvent,
     ) {
+        if input::goes_on(&event) {
+            self.resolutions.no_preview();
+        }
         // A window of a session that hides, which keeps the keyboard as it
         // animates out of full screen, takes no keys, text, clicks nor
         // scrolls: they would reach the session left.
@@ -6644,7 +6840,9 @@ impl<B: Backend> App<B> {
             WindowEvent::Key(_)
                 | WindowEvent::Ime(_)
                 | WindowEvent::MouseButton { .. }
+                | WindowEvent::ForceClick { .. }
                 | WindowEvent::Scroll { .. }
+                | WindowEvent::DragOver(_)
                 | WindowEvent::Dropped(_)
         );
         if input
@@ -6769,10 +6967,11 @@ impl<B: Backend> App<B> {
                     self.show_broadcast(platform, Some(window));
                 }
                 // The plugins hear it, but of a question on the window, which
-                // takes the focus as a part of it, and of the settings' window
-                // of their own, which is none to them.
+                // takes the focus as a part of it, or of the system's preview,
+                // and of the settings' window of their own, which is none to
+                // them.
                 if let Some(state) = self.windows.get(&window)
-                    && (focused || !self.asks_on(window))
+                    && (focused || !(self.asks_on(window) || self.quick_look == Some(window)))
                     && !settings
                 {
                     let shown = state.window;
@@ -6796,6 +6995,9 @@ impl<B: Backend> App<B> {
                 mods,
                 clicks,
             } => self.mouse_button(platform, window, (button, pressed, clicks), position, mods),
+            WindowEvent::ForceClick { position, mods } => {
+                self.force_click(platform, window, position, mods);
+            }
             WindowEvent::MouseMoved { position, mods } => {
                 self.mouse_moved(platform, window, position, mods);
             }
@@ -6819,7 +7021,10 @@ impl<B: Backend> App<B> {
             WindowEvent::AccessibilityAction(request) => {
                 self.accessibility_action(platform, window, &request);
             }
+            WindowEvent::DragOver(dragged) => self.dragged_over(platform, window, dragged),
+            WindowEvent::DragLeft => self.drag_left(window),
             WindowEvent::Dropped(dropped) => self.dropped(platform, window, dropped),
+            WindowEvent::DragOutEnded(end) => self.drag_out_ended(window, end),
             // A choice of a native menu of a plugin's panel, or of the
             // window's own.
             WindowEvent::ContextCommand(command) => {
@@ -6903,14 +7108,33 @@ fn host_modifier(modifier: lokyr_platform_core::Modifier) -> host::Modifier {
 
 /// The context of the keys in a window of `pane`: its pane has the
 /// keyboard, and holds the pane's contexts, the alternate screen and the
-/// selection; of none, as of a window that shows the settings tab, none.
+/// selection, and its shell's prompt while it edits a line there, and
+/// whether that is fish's; of none, as of a window that shows the settings
+/// tab, none.
 fn context(pane: Option<&Pane>) -> Context {
     let Some(pane) = pane else {
         return Context::new(Vec::<&str>::new());
     };
     let mut names = vec!["pane.focused"];
     names.extend(pane.contexts());
-    Context::new(names)
+    let mut context = Context::new(names);
+    hold_prompt(pane, &mut context);
+    context
+}
+
+/// Holds in `context` the prompt of `pane`, whose shell edits a line there,
+/// as its last frame shows it, and whether it is fish's, or this machine's
+/// zsh's, which tells what completes a word of it.
+fn hold_prompt(pane: &Pane, context: &mut Context) {
+    if pane.shown_line().is_some() {
+        context.hold(PROMPT);
+        if pane.shown_line_suggested() {
+            context.hold("pane.fish");
+        }
+        if pane.shown_line_completed() {
+            context.hold("pane.zsh");
+        }
+    }
 }
 
 /// The clipboard of the platform, for the plugins' host.
@@ -7101,6 +7325,15 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             Category::Panes,
         ),
         (REMOVE_HOST, "pane-remove-host-integration", Category::Panes),
+        (FORGET_COMMAND, "history-forget", Category::Edit),
+        (CLEAR_HISTORY, "history-clear", Category::Edit),
+        (TAKE_SUGGESTION, "pane-take-suggestion", Category::Edit),
+        (
+            TAKE_SUGGESTION_WORD,
+            "pane-take-suggestion-word",
+            Category::Edit,
+        ),
+        (HIDE_SUGGESTION, "pane-hide-suggestion", Category::Edit),
         (CURSOR_GUIDE, "window-toggle-cursor-guide", Category::View),
         (OPACITY, "window-toggle-opacity", Category::View),
         (QUIT, "app-quit", Category::App),
@@ -7134,6 +7367,12 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
                     default: None,
                 })
                 .to_vec()
+        } else if name == FORGET_COMMAND {
+            vec![Param {
+                name: "line".to_owned(),
+                kind: Kind::String,
+                default: None,
+            }]
         } else if name == SWITCH_SESSION || name == OPEN_LAYOUT {
             vec![Param {
                 name: "name".to_owned(),
@@ -7182,6 +7421,8 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
             params,
             when: if name == ANNOTATE {
                 Some("selection && !alternate-screen".to_owned())
+            } else if suggestions::takes(name) {
+                Some(suggestions::CONTEXT.to_owned())
             } else {
                 CONTEXT_ONLY.contains(&name).then(|| "selection".to_owned())
             },
@@ -7209,13 +7450,14 @@ fn commands(texts: &Texts, plugins: &Plugins) -> Registry {
 /// does more than its capabilities allow: the workspace's writes of the
 /// windows, tabs, panes, sessions and the quit; with the programs' input
 /// too, of a layout's commands, a popup's and the broadcast; a pane's and
-/// a window's looks; the appearance; the themes' files; what opens in
+/// a window's looks; the appearance; the themes' files; the history of the
+/// commands, as a plugin that reads it forgets one; what opens in
 /// another app; and the user's own, of the system and the integrations,
 /// which a plugin runs as the user's alone. The user's keys, menus and
 /// palette take none.
 fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
     use lokyr_kernel::commands::Capability::{
-        AppearanceWrite, Config, Open, PaneView, PtyWrite, TerminalRead, UserCommands,
+        AppearanceWrite, Config, HistoryRead, Open, PaneView, PtyWrite, TerminalRead, UserCommands,
         WorkspaceWrite,
     };
     if name == OPEN_LAYOUT
@@ -7240,10 +7482,13 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         SWITCH_SESSION | NEW_FLOATING | TOGGLE_FLOATING | FLOAT_PANE | DOCK_PANE | NEW_WINDOW
         | CLOSE_WINDOW | GOTO_WINDOW | NEXT_WINDOW | PREVIOUS_WINDOW | NEXT_AGENT
         | FLOAT_ON_TOP | SETTINGS_TAB | QUIT | MAN_PAGE | MAN_SEARCH => vec![WorkspaceWrite],
-        SET_TITLE | CURSOR_GUIDE | OPACITY | ANNOTATE | EDIT_NOTE | REMOVE_NOTE => {
+        SET_TITLE | CURSOR_GUIDE | OPACITY | ANNOTATE | EDIT_NOTE | REMOVE_NOTE
+        | HIDE_SUGGESTION => {
             vec![PaneView]
         }
         NEW_THEME | IMPORT_THEMES => vec![Config],
+        FORGET_COMMAND | CLEAR_HISTORY => vec![HistoryRead],
+        TAKE_SUGGESTION | TAKE_SUGGESTION_WORD => vec![PtyWrite],
         SETTINGS | OPEN_THEMES | REPORT_ISSUE => vec![Open],
         SEARCH_WEB => vec![Open, TerminalRead],
         DEFAULT_TERMINAL | INSTALL_TOOLS | INSTALL_CLAUDE_CODE | INSTALL_HOST | REMOVE_HOST

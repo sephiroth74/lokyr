@@ -1,0 +1,261 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="1288" viewBox="0 0 680 1288" role="img" aria-labelledby="ab-title ab-desc">
+<title id="ab-title">A/B: lokyr-b against lokyr-a</title>
+<desc id="ab-desc">Each metric's change of its median from lokyr-a to lokyr-b, in percent of lokyr-a's: motion Frames a second of the motion, kind drag, +1.1 %, its interval from +0.0 to +2.2 %, better; motion Frames a second of the motion, kind resize, +0.1 %, its interval from -0.6 to +0.8 %, within the noise; motion Frames a second of the motion, of blur, kind drag, -0.6 %, its interval from -2.2 to +0.9 %, within the noise; motion Frames a second of the motion, of blur, kind resize, -1.0 %, its interval from -2.1 to +0.0 %, within the noise; motion Frames missed, kind drag, -28.9 %, its interval from -63.2 to +5.3 %, within the noise; motion Frames missed, kind resize, -1.3 %, its interval from -10.7 to +8.0 %, within the noise; motion Frames missed, of blur, kind drag, +18.9 %, its interval from -27.0 to +64.9 %, within the noise; motion Frames missed, of blur, kind resize, +18.3 %, its interval from +0.0 to +36.7 %, within the noise; motion The compositor's delay, kind drag, -0.2 %, its interval from -0.4 to +0.1 %, within the noise; motion The compositor's delay, kind resize, +0.6 %, its interval from -0.6 to +1.8 %, within the noise; motion The compositor's delay, of blur, kind drag, +2.8 %, its interval from +0.1 to +5.8 %, worse; motion The compositor's delay, of blur, kind resize, +0.0 %, its interval from -2.0 to +1.3 %, within the noise; motion Its CPU, kind drag, -2.3 %, its interval from -4.7 to +0.0 %, within the noise; motion Its CPU, kind resize, +0.1 %, its interval from -2.2 to +2.3 %, within the noise; motion Its CPU, of blur, kind drag, -13.2 %, its interval from -25.2 to -1.2 %, better; motion Its CPU, of blur, kind resize, +1.7 %, its interval from +0.9 to +2.5 %, worse; motion WindowServer's CPU, kind drag, -2.4 %, its interval from -7.0 to +2.2 %, within the noise; motion WindowServer's CPU, kind resize, -1.0 %, its interval from -6.4 to +4.4 %, within the noise; motion WindowServer's CPU, of blur, kind drag, -12.4 %, its interval from -23.4 to -1.3 %, better; motion WindowServer's CPU, of blur, kind resize, -0.7 %, its interval from -5.3 to +4.0 %, within the noise; frames A frame's GPU time, of smooth-scroll, +0.0 %, its interval from -0.2 to +0.3 %, within the noise; frames Frames a second on the GPU, of smooth-scroll, -0.0 %, its interval from -0.0 to -0.0 %, lower; frames The gap between two frames, of smooth-scroll, -0.1 %, its interval from -0.4 to +0.1 %, within the noise; frames Refreshes of a new frame, of smooth-scroll, +0.0 %, its interval from +0.0 to +0.0 %, within the noise; frames Frames shown a second, of smooth-scroll, -0.0 %, its interval from -0.0 to -0.0 %, lower.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="1288" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">A/B: lokyr-b against lokyr-a</text>
+<text class="secondary" x="16" y="45" font-size="12">Each metric's change of its median, lokyr-b's less lokyr-a's, in percent of lokyr-a's, a dot, and its 95 %</text>
+<text class="secondary" x="16" y="61" font-size="12">interval, a line: a change whose interval holds 0 is within the noise</text>
+<circle class="better ring" cx="22.0" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="34.0" y="84.0" font-size="12">better</text>
+<circle class="worse ring" cx="88.0" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="100.0" y="84.0" font-size="12">worse</text>
+<circle class="context ring" cx="155.3" cy="80.0" r="5" stroke-width="2"/>
+<text class="secondary" x="167.3" y="84.0" font-size="12">within the noise</text>
+<line class="grid" x1="24.0" y1="98.0" x2="24.0" y2="1248.0" stroke-width="1"/>
+<text class="muted tick" x="24.0" y="1263.0" font-size="11" text-anchor="middle">-75 %</text>
+<line class="grid" x1="101.7" y1="98.0" x2="101.7" y2="1248.0" stroke-width="1"/>
+<text class="muted tick" x="101.7" y="1263.0" font-size="11" text-anchor="middle">-50 %</text>
+<line class="grid" x1="179.3" y1="98.0" x2="179.3" y2="1248.0" stroke-width="1"/>
+<text class="muted tick" x="179.3" y="1263.0" font-size="11" text-anchor="middle">-25 %</text>
+<line class="grid" x1="257.0" y1="98.0" x2="257.0" y2="1248.0" stroke-width="1"/>
+<text class="muted tick" x="257.0" y="1263.0" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="334.7" y1="98.0" x2="334.7" y2="1248.0" stroke-width="1"/>
+<text class="muted tick" x="334.7" y="1263.0" font-size="11" text-anchor="middle">+25 %</text>
+<line class="grid" x1="412.3" y1="98.0" x2="412.3" y2="1248.0" stroke-width="1"/>
+<text class="muted tick" x="412.3" y="1263.0" font-size="11" text-anchor="middle">+50 %</text>
+<line class="grid" x1="490.0" y1="98.0" x2="490.0" y2="1248.0" stroke-width="1"/>
+<text class="muted tick" x="490.0" y="1263.0" font-size="11" text-anchor="middle">+75 %</text>
+<line class="base" x1="257.0" y1="98.0" x2="257.0" y2="1248.0" stroke-width="1"/>
+<text class="secondary halo" x="24.0" y="114.0" font-size="12">motion · Frames a second of the motion, kind drag (frames/s)</text>
+<line class="better-line" x1="257.0" y1="132.0" x2="263.8" y2="132.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="better ring" cx="260.4" cy="132.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="136.0" font-size="12">+1.1 %<tspan class="secondary" font-weight="400"> · better</tspan></text>
+<rect class="hit" x="0" y="104.0" width="680" height="46"><title>motion · Frames a second of the motion, kind drag (frames/s): 57.96791346859118 to 58.606550031879976, +1.1 %, its interval +0.0 to +2.2 %, better</title></rect>
+<text class="secondary halo" x="24.0" y="160.0" font-size="12">motion · Frames a second of the motion, kind resize (frames/s)</text>
+<line class="context-line" x1="255.2" y1="178.0" x2="259.4" y2="178.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.3" cy="178.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="182.0" font-size="12">+0.1 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="150.0" width="680" height="46"><title>motion · Frames a second of the motion, kind resize (frames/s): 56.00036432432567 to 56.05374577069797, +0.1 %, its interval -0.6 to +0.8 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="206.0" font-size="12">motion · Frames a second of the motion, of blur, kind drag (frames/s)</text>
+<line class="context-line" x1="250.2" y1="224.0" x2="259.8" y2="224.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="255.0" cy="224.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="228.0" font-size="12">-0.6 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="196.0" width="680" height="46"><title>motion · Frames a second of the motion, of blur, kind drag (frames/s): 58.02085633807344 to 57.64846498597487, -0.6 %, its interval -2.2 to +0.9 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="252.0" font-size="12">motion · Frames a second of the motion, of blur, kind resize (frames/s)</text>
+<line class="context-line" x1="250.6" y1="270.0" x2="257.0" y2="270.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="253.8" cy="270.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="274.0" font-size="12">-1.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="242.0" width="680" height="46"><title>motion · Frames a second of the motion, of blur, kind resize (frames/s): 56.798403931840454 to 56.217361955571775, -1.0 %, its interval -2.1 to +0.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="298.0" font-size="12">motion · Frames missed, kind drag (frames)</text>
+<line class="context-line" x1="60.8" y1="316.0" x2="273.4" y2="316.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="167.1" cy="316.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="320.0" font-size="12">-28.9 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="288.0" width="680" height="46"><title>motion · Frames missed, kind drag (frames): 19 to 13.5, -28.9 %, its interval -63.2 to +5.3 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="344.0" font-size="12">motion · Frames missed, kind resize (frames)</text>
+<line class="context-line" x1="223.9" y1="362.0" x2="281.9" y2="362.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="252.9" cy="362.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="366.0" font-size="12">-1.3 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="334.0" width="680" height="46"><title>motion · Frames missed, kind resize (frames): 37.5 to 37, -1.3 %, its interval -10.7 to +8.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="390.0" font-size="12">motion · Frames missed, of blur, kind drag (frames)</text>
+<line class="context-line" x1="173.0" y1="408.0" x2="458.5" y2="408.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="315.8" cy="408.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="412.0" font-size="12">+18.9 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="380.0" width="680" height="46"><title>motion · Frames missed, of blur, kind drag (frames): 18.5 to 22, +18.9 %, its interval -27.0 to +64.9 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="436.0" font-size="12">motion · Frames missed, of blur, kind resize (frames)</text>
+<line class="context-line" x1="257.0" y1="454.0" x2="370.9" y2="454.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="314.0" cy="454.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="458.0" font-size="12">+18.3 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="426.0" width="680" height="46"><title>motion · Frames missed, of blur, kind resize (frames): 30 to 35.5, +18.3 %, its interval +0.0 to +36.7 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="482.0" font-size="12">motion · The compositor's delay, kind drag (ms)</text>
+<line class="context-line" x1="255.7" y1="500.0" x2="257.4" y2="500.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="256.5" cy="500.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="504.0" font-size="12">-0.2 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="472.0" width="680" height="46"><title>motion · The compositor's delay, kind drag (ms): 13.1026245 to 13.081354, -0.2 %, its interval -0.4 to +0.1 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="528.0" font-size="12">motion · The compositor's delay, kind resize (ms)</text>
+<line class="context-line" x1="255.1" y1="546.0" x2="262.7" y2="546.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="258.9" cy="546.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="550.0" font-size="12">+0.6 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="518.0" width="680" height="46"><title>motion · The compositor's delay, kind resize (ms): 11.721583 to 11.7926455, +0.6 %, its interval -0.6 to +1.8 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="574.0" font-size="12">motion · The compositor's delay, of blur, kind drag (ms)</text>
+<line class="worse-line" x1="257.4" y1="592.0" x2="274.9" y2="592.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="worse ring" cx="265.6" cy="592.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="596.0" font-size="12" font-weight="600">+2.8 %<tspan class="secondary" font-weight="400"> · worse</tspan></text>
+<rect class="hit" x="0" y="564.0" width="680" height="46"><title>motion · The compositor's delay, of blur, kind drag (ms): 12.755041 to 13.1063545, +2.8 %, its interval +0.1 to +5.8 %, worse</title></rect>
+<text class="secondary halo" x="24.0" y="620.0" font-size="12">motion · The compositor's delay, of blur, kind resize (ms)</text>
+<line class="context-line" x1="250.8" y1="638.0" x2="261.0" y2="638.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.1" cy="638.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="642.0" font-size="12">+0.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="610.0" width="680" height="46"><title>motion · The compositor's delay, of blur, kind resize (ms): 11.497083 to 11.502416, +0.0 %, its interval -2.0 to +1.3 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="666.0" font-size="12">motion · Its CPU, kind drag (%)</text>
+<line class="context-line" x1="242.3" y1="684.0" x2="257.1" y2="684.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="249.7" cy="684.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="688.0" font-size="12">-2.3 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="656.0" width="680" height="46"><title>motion · Its CPU, kind drag (%): 3.847066469832492 to 3.756860922310791, -2.3 %, its interval -4.7 to +0.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="712.0" font-size="12">motion · Its CPU, kind resize (%)</text>
+<line class="context-line" x1="250.2" y1="730.0" x2="264.1" y2="730.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.2" cy="730.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="734.0" font-size="12">+0.1 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="702.0" width="680" height="46"><title>motion · Its CPU, kind resize (%): 30.276429995816656 to 30.292234607088112, +0.1 %, its interval -2.2 to +2.3 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="758.0" font-size="12">motion · Its CPU, of blur, kind drag (%)</text>
+<line class="better-line" x1="178.7" y1="776.0" x2="253.3" y2="776.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="better ring" cx="216.0" cy="776.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="780.0" font-size="12">-13.2 %<tspan class="secondary" font-weight="400"> · better</tspan></text>
+<rect class="hit" x="0" y="748.0" width="680" height="46"><title>motion · Its CPU, of blur, kind drag (%): 3.964596035678322 to 3.441665150436842, -13.2 %, its interval -25.2 to -1.2 %, better</title></rect>
+<text class="secondary halo" x="24.0" y="804.0" font-size="12">motion · Its CPU, of blur, kind resize (%)</text>
+<line class="worse-line" x1="259.6" y1="822.0" x2="264.7" y2="822.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="worse ring" cx="262.2" cy="822.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="826.0" font-size="12" font-weight="600">+1.7 %<tspan class="secondary" font-weight="400"> · worse</tspan></text>
+<rect class="hit" x="0" y="794.0" width="680" height="46"><title>motion · Its CPU, of blur, kind resize (%): 30.188907548075974 to 30.693357647269224, +1.7 %, its interval +0.9 to +2.5 %, worse</title></rect>
+<text class="secondary halo" x="24.0" y="850.0" font-size="12">motion · WindowServer's CPU, kind drag (%)</text>
+<line class="context-line" x1="235.3" y1="868.0" x2="263.8" y2="868.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="249.6" cy="868.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="872.0" font-size="12">-2.4 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="840.0" width="680" height="46"><title>motion · WindowServer's CPU, kind drag (%): 28.88482968739141 to 28.19217987967071, -2.4 %, its interval -7.0 to +2.2 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="896.0" font-size="12">motion · WindowServer's CPU, kind resize (%)</text>
+<line class="context-line" x1="237.2" y1="914.0" x2="270.8" y2="914.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="254.0" cy="914.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="918.0" font-size="12">-1.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="886.0" width="680" height="46"><title>motion · WindowServer's CPU, kind resize (%): 38.24463915566217 to 37.87031866378494, -1.0 %, its interval -6.4 to +4.4 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="942.0" font-size="12">motion · WindowServer's CPU, of blur, kind drag (%)</text>
+<line class="better-line" x1="184.2" y1="960.0" x2="252.9" y2="960.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="better ring" cx="218.5" cy="960.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="964.0" font-size="12">-12.4 %<tspan class="secondary" font-weight="400"> · better</tspan></text>
+<rect class="hit" x="0" y="932.0" width="680" height="46"><title>motion · WindowServer's CPU, of blur, kind drag (%): 31.74922634767304 to 27.818717446865683, -12.4 %, its interval -23.4 to -1.3 %, better</title></rect>
+<text class="secondary halo" x="24.0" y="988.0" font-size="12">motion · WindowServer's CPU, of blur, kind resize (%)</text>
+<line class="context-line" x1="240.6" y1="1006.0" x2="269.3" y2="1006.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="255.0" cy="1006.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="1010.0" font-size="12">-0.7 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="978.0" width="680" height="46"><title>motion · WindowServer's CPU, of blur, kind resize (%): 40.42676801405495 to 40.16110035074058, -0.7 %, its interval -5.3 to +4.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="1034.0" font-size="12">frames · A frame's GPU time, of smooth-scroll (ms)</text>
+<line class="context-line" x1="256.4" y1="1052.0" x2="257.8" y2="1052.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.1" cy="1052.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="1056.0" font-size="12">+0.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="1024.0" width="680" height="46"><title>frames · A frame's GPU time, of smooth-scroll (ms): 0.273709 to 0.273834, +0.0 %, its interval -0.2 to +0.3 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="1080.0" font-size="12">frames · Frames a second on the GPU, of smooth-scroll (frames/s)</text>
+<line class="plain-line" x1="257.0" y1="1098.0" x2="257.0" y2="1098.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="plain ring" cx="257.0" cy="1098.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="1102.0" font-size="12">-0.0 %<tspan class="secondary" font-weight="400"> · lower</tspan></text>
+<rect class="hit" x="0" y="1070.0" width="680" height="46"><title>frames · Frames a second on the GPU, of smooth-scroll (frames/s): 60.445414218026286 to 60.44507525250695, -0.0 %, its interval -0.0 to -0.0 %, lower</title></rect>
+<text class="secondary halo" x="24.0" y="1126.0" font-size="12">frames · The gap between two frames, of smooth-scroll (ms)</text>
+<line class="context-line" x1="255.6" y1="1144.0" x2="257.4" y2="1144.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="256.7" cy="1144.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="1148.0" font-size="12">-0.1 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="1116.0" width="680" height="46"><title>frames · The gap between two frames, of smooth-scroll (ms): 16.428479 to 16.410958, -0.1 %, its interval -0.4 to +0.1 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="1172.0" font-size="12">frames · Refreshes of a new frame, of smooth-scroll (%)</text>
+<line class="context-line" x1="257.0" y1="1190.0" x2="257.0" y2="1190.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="context ring" cx="257.0" cy="1190.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="1194.0" font-size="12">+0.0 %<tspan class="secondary" font-weight="400"> · within the noise</tspan></text>
+<rect class="hit" x="0" y="1162.0" width="680" height="46"><title>frames · Refreshes of a new frame, of smooth-scroll (%): 100 to 100, +0.0 %, its interval +0.0 to +0.0 %, within the noise</title></rect>
+<text class="secondary halo" x="24.0" y="1218.0" font-size="12">frames · Frames shown a second, of smooth-scroll (frames/s)</text>
+<line class="plain-line" x1="257.0" y1="1236.0" x2="257.0" y2="1236.0" stroke-width="2" stroke-linecap="round"/>
+<circle class="plain ring" cx="257.0" cy="1236.0" r="5" stroke-width="2"/>
+<text class="primary tick" x="506.0" y="1240.0" font-size="12">-0.0 %<tspan class="secondary" font-weight="400"> · lower</tspan></text>
+<rect class="hit" x="0" y="1208.0" width="680" height="46"><title>frames · Frames shown a second, of smooth-scroll (frames/s): 60.34616066430211 to 60.345822255376405, -0.0 %, its interval -0.0 to -0.0 %, lower</title></rect>
+</svg>

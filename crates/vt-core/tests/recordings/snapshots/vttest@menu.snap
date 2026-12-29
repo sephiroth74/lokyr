@@ -27,4 +27,4 @@ the primary screen, the cursor shown
 
 
 cursor 40,20
-replies: "\u{1b}[?62;22c\u{1b}[>1;10;0c"
+replies: "\u{1b}[?62;4;22c\u{1b}[>1;10;0c"

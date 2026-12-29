@@ -36,7 +36,7 @@ What it understands:
 - xterm's sequences, as vim, Neovim, tmux, htop, less, fzf and the shells use them, held to vttest and esctest;
 - the kitty keyboard protocol, and xterm's `modifyOtherKeys`;
 - hyperlinks (OSC 8), the shell's marks of prompts and commands (OSC 133), synchronized output (mode 2026), the clipboard (OSC 52), the mouse's reports, bracketed paste and focus;
-- inline images, of a part of the kitty graphics protocol and of iTerm2's;
+- inline images, sixel's, iTerm2's and of the kitty graphics protocol, its animations among them;
 - Unicode 18: grapheme clusters, wide and combining characters, emoji sequences;
 - a resize that rewraps the lines, and a scrollback bounded in bytes, of about 8 bytes a cell.
 
@@ -58,29 +58,29 @@ cargo run --example snapshot -- /tmp/ls.txt ls -C /
 
 ## How it is checked
 
-- **Over 870 tests**, property tests among them, and three fuzz targets, of the parser and of the terminal, run before each release.
-- **`#![forbid(unsafe_code)]`**, and three dependencies: `miniz_oxide`, `thiserror` and `unicode-normalization`.
+- **Over 1,000 tests**, property tests among them, and three fuzz targets, of the parser and of the terminal, run before each release.
+- **`#![forbid(unsafe_code)]`**, and four dependencies: `miniz_oxide`, `png`, `thiserror` and `unicode-normalization`.
 - **No panic of the bytes fed**: whatever a program writes, `Terminal::feed` does not panic, as the fuzz targets hold. The crate's own `expect`s tell its invariants: one that fails is a bug to report.
 
 ## How fast
 
-The bytes fed in reads of 64 KiB, as a PTY hands them over, into a terminal of 120 by 40 of 10 000 lines of scrollback, the feeding alone timed: a file of 1 GiB of source code, as `cat` prints it, and the scenarios of vtebench, a suite of terminals' benchmarks. The median of 5 runs, the mean of two passes of them. Measured on 16 December 2026 on an Apple M5 Pro, macOS 27.3, Rust 1.100.1, a release build, on a machine left alone.
+The bytes fed in reads of 64 KiB, as a PTY hands them over, into a terminal of 120 by 40 of 10 000 lines of scrollback, the feeding alone timed: a file of 1 GiB of source code, as `cat` prints it, and the scenarios of vtebench, a suite of terminals' benchmarks. The median of 5 runs, the mean of two passes of them. Measured of version 0.1.3 on 29 December 2026, on an Apple M5 Pro, macOS 27.3.1, Rust 1.100.1, a release build, on a machine left alone.
 
 | Scenario | Throughput, higher is better |
 |---|---:|
-| `cat` of 1 GiB of source code | 985.1 MiB/s |
-| light_cells | 4,466.3 MiB/s |
-| medium_cells | 338.6 MiB/s |
-| dense_cells | 538.3 MiB/s |
-| sync_medium_cells | 338.6 MiB/s |
-| unicode | 374.5 MiB/s |
-| cursor_motion | 465.6 MiB/s |
-| scrolling | 223.5 MiB/s |
-| scrolling_fullscreen | 4,070.5 MiB/s |
-| scrolling_top_region | 182.3 MiB/s |
-| scrolling_bottom_region | 210.9 MiB/s |
-| scrolling_top_small_region | 150.8 MiB/s |
-| scrolling_bottom_small_region | 147.0 MiB/s |
+| `cat` of 1 GiB of source code | 1,071.9 MiB/s |
+| light_cells | 4,786.1 MiB/s |
+| medium_cells | 367.8 MiB/s |
+| dense_cells | 604.3 MiB/s |
+| sync_medium_cells | 366.5 MiB/s |
+| unicode | 379.9 MiB/s |
+| cursor_motion | 482.4 MiB/s |
+| scrolling | 242.8 MiB/s |
+| scrolling_fullscreen | 4,527.1 MiB/s |
+| scrolling_top_region | 198.2 MiB/s |
+| scrolling_bottom_region | 229.6 MiB/s |
+| scrolling_top_small_region | 164.5 MiB/s |
+| scrolling_bottom_small_region | 159.4 MiB/s |
 
 The tool is [`lokyr-throughput`](https://github.com/sephiroth74/lokyr/tree/main/tools/differential) of Lokyr's repository, and `just bench` runs it.
 

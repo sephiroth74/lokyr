@@ -165,6 +165,10 @@ fn key(combo: &Combo) -> String {
         }
         Press::Named(named) => format!("{symbols}{}", named_key(named)),
         Press::Click => format!("{symbols}-click"),
+        Press::QuadrupleClick if symbols.is_empty() => "Four clicks".to_owned(),
+        Press::QuadrupleClick => format!("{symbols} and four clicks"),
+        Press::ForceClick if symbols.is_empty() => "A force click".to_owned(),
+        Press::ForceClick => format!("{symbols} and a force click"),
         Press::Wheel(direction) => {
             let way = match direction {
                 Direction::Up => "up",

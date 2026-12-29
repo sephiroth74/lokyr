@@ -18,7 +18,7 @@ lokyr_plugin_sdk::export_plugin!(KeymapMacos);
 /// The bindings, each of its keys and of the command that they run, in
 /// their order: a menu's item shows the first of its command's keys that no
 /// later binding takes.
-pub const BINDINGS: [(&str, &str); 57] = [
+pub const BINDINGS: [(&str, &str); 60] = [
     // The application's.
     ("cmd+,", "app.settings"),
     ("cmd+q", "app.quit"),
@@ -78,6 +78,12 @@ pub const BINDINGS: [(&str, &str); 57] = [
     ("cmd+end", "pane.scroll-bottom"),
     // The links'.
     ("cmd+click", "links.open"),
+    // The system's preview of what is under the pointer, as the system's
+    // own gesture and the Finder's key show it.
+    ("force-click", "links.quick-look"),
+    ("cmd+y", "links.quick-look"),
+    // Past a double click's word and a triple click's line.
+    ("quadruple-click", "links.smart-select"),
     // The search's, and its Find in All Tabs.
     ("cmd+f", "search.open"),
     ("cmd+g", "search.next"),
@@ -209,6 +215,69 @@ pub const BLOCK_SELECTED: [(&str, &str); 3] = [
     ("escape", "blocks.deselect"),
 ];
 
+/// The context of the keys of the line suggested at the prompt: while it
+/// shows in the pane that has the keyboard.
+pub const IN_SUGGESTION: &str = "suggestion && pane.focused";
+
+/// The bindings that hold while a line is suggested, after the others: →
+/// takes it, ⌥→ its next word, and Escape hides it.
+pub const SUGGESTION: [(&str, &str); 3] = [
+    ("right", "pane.take-suggestion"),
+    ("alt+right", "pane.take-suggestion-word"),
+    ("escape", "pane.hide-suggestion"),
+];
+
+/// The context of the keys that open the completions' popup: at a prompt
+/// whose line Lokyr completes, as fish has its own; elsewhere they go to
+/// the program.
+pub const AT_PROMPT: &str = "pane.prompt && !pane.fish && !pane.read-only && pane.focused";
+
+/// The context of the keys of that popup, while it shows: the keyboard
+/// stays the pane's.
+pub const IN_COMPLETIONS: &str = "completions.popup.open && pane.focused";
+
+/// The context of those of its selected item.
+pub const ON_COMPLETION: &str = "completions.popup.selected && pane.focused";
+
+/// A binding of the completions': its keys, its command, its argument, if it
+/// has one, and its context.
+pub type OfCompletions = (
+    &'static str,
+    &'static str,
+    Option<(&'static str, Value)>,
+    &'static str,
+);
+
+/// The bindings of the completions' popup, after the others. ⌥Escape opens
+/// it, and ⌃Space, second, as macOS keeps it for the input sources where
+/// there are several; ↓ and ↑ move in it, ↑ and Return only once an item is
+/// selected, as the shell takes them otherwise; Tab inserts the first item
+/// where none is.
+pub const COMPLETIONS: [OfCompletions; 7] = [
+    ("alt+escape", "completions.show", None, AT_PROMPT),
+    ("ctrl+space", "completions.show", None, AT_PROMPT),
+    (
+        "down",
+        "completions.move",
+        Some(("delta", Value::Integer(1))),
+        IN_COMPLETIONS,
+    ),
+    (
+        "up",
+        "completions.move",
+        Some(("delta", Value::Integer(-1))),
+        ON_COMPLETION,
+    ),
+    ("enter", "completions.insert", None, ON_COMPLETION),
+    (
+        "tab",
+        "completions.insert",
+        Some(("goes-on", Value::Boolean(true))),
+        IN_COMPLETIONS,
+    ),
+    ("escape", "completions.close", None, IN_COMPLETIONS),
+];
+
 /// The context of the copy mode's keys: while its badge shows, and the pane
 /// has the keyboard, not a panel's field.
 pub const IN_COPY_MODE: &str = "copy-mode.open && pane.focused";
@@ -329,6 +398,25 @@ impl Plugin for KeymapMacos {
                 command: command.to_owned(),
                 args: Args::new(),
                 when: Some(IN_BLOCK.to_owned()),
+            })?;
+        }
+        for (keys, command) in SUGGESTION {
+            cx.bind(Binding {
+                keys: keys.to_owned(),
+                command: command.to_owned(),
+                args: Args::new(),
+                when: Some(IN_SUGGESTION.to_owned()),
+            })?;
+        }
+        for (keys, command, argument, when) in COMPLETIONS {
+            cx.bind(Binding {
+                keys: keys.to_owned(),
+                command: command.to_owned(),
+                args: argument
+                    .into_iter()
+                    .map(|(name, value)| (name.to_owned(), value))
+                    .collect(),
+                when: Some(when.to_owned()),
             })?;
         }
         for (keys, command, name, value, when) in IN_PANELS {

@@ -41,8 +41,8 @@ use lokyr_plugin_sdk::host::MOST_WRITES;
 pub use lokyr_plugin_sdk::image;
 pub use lokyr_plugin_sdk::message::Event;
 pub use lokyr_plugin_sdk::message::{
-    COMMAND_ENDED, COMMAND_STARTED, Data, KEYS_CHANGED, Mods, POINTER, SAVING, VIEWPORT_CHANGED,
-    WINDOW_FOCUS,
+    COMMAND_ENDED, COMMAND_STARTED, Data, KEYS_CHANGED, LINE_CHANGED, Mods, PAST_COMMANDS, POINTER,
+    SAVING, VIEWPORT_CHANGED, WINDOW_FOCUS,
 };
 use lokyr_plugin_sdk::message::{Call, Effect, Request as Asked, Response, within_depth};
 pub use lokyr_plugin_sdk::plugin::{Catalogs, Cx, Plugin, Registration, built_in};
@@ -120,6 +120,20 @@ pub enum Request {
         chain: Chain,
         /// The plugin that asked it, by its name.
         plugin: String,
+    },
+    /// Type at the prompt of `pane` what completes the line before the
+    /// cursor, `line`, as the user types it: `erase` characters erased and
+    /// `insert` typed, or what the line lacks of it now, as
+    /// [`host::LineCompletion::left`] tells; nothing of another line.
+    CompleteLine {
+        /// The pane.
+        pane: PaneId,
+        /// The text before the cursor.
+        line: String,
+        /// How many of its last characters go.
+        erase: usize,
+        /// What is typed after.
+        insert: String,
     },
     /// Open a window, its pane in `directory`, a path absolute or from `~`,
     /// or in the folder of a file there, if given, its program taking
@@ -234,6 +248,12 @@ pub enum Request {
         /// Its column, from 1, if one is known.
         column: Option<u32>,
     },
+    /// Show the file or the folder `target`, an absolute path or a `file`
+    /// URL, selected in the system's file manager.
+    RevealFile(String),
+    /// Show the file or the folder `target`, an absolute path or a `file`
+    /// URL, or the page of a URL, in the system's preview.
+    QuickLook(String),
     /// Ask the user to confirm a paste of `text` into `panes`, of which
     /// one's program at least takes its line breaks as Return: one question
     /// for all, the first pane's window showing it.
@@ -379,6 +399,21 @@ pub enum Request {
         /// The folder that the panel shows first, from `/` or `~`.
         start: Option<String>,
     },
+    /// Ask the user to choose a file, in the open panel, whose end
+    /// [`Plugins::file_chosen`] tells the plugin.
+    ChooseFile {
+        /// The plugin.
+        plugin: String,
+        /// The question's id.
+        id: u64,
+        /// The window that the panel shows on, as a folder's choice.
+        window: WindowId,
+        /// The folder that the panel shows first, from `/` or `~`.
+        start: Option<String>,
+        /// The extensions of the files that can be chosen, without their
+        /// dots; none, of any file.
+        extensions: Vec<String>,
+    },
     /// Run a call of the packages' service, Sleip's command, whose lines
     /// and end [`Plugins::package_line`] and [`Plugins::packages_ended`]
     /// tell the plugin.
@@ -432,6 +467,17 @@ pub enum Request {
     /// folder to Lokyr's format, and convert it, its name, or none, the
     /// answer that [`Plugins::answer`] gives the plugin.
     ConvertTheme {
+        /// The plugin.
+        plugin: String,
+        /// The question's id.
+        id: u64,
+        /// The theme's name.
+        name: String,
+    },
+    /// Ask the new name of the theme `name` of the user's folder, and rename
+    /// it, its file and what names it, its new name, or none, the answer
+    /// that [`Plugins::answer`] gives the plugin.
+    RenameTheme {
         /// The plugin.
         plugin: String,
         /// The question's id.
@@ -659,6 +705,12 @@ pub struct Context<'a> {
     pub session_folders: &'a crate::session_folders::Cache,
     /// The tailnet's hosts, as a thread of their own looks at them on ask.
     pub tailnet: &'a crate::tailnet::Cache,
+    /// The commands that the panes' shells ran, as a thread of their own
+    /// looks through them.
+    pub history: &'a crate::history::History,
+    /// What may complete the word at a prompt, as a thread of their own
+    /// looks for it.
+    pub completions: &'a crate::completions::Completions,
     /// The user's ssh folder, `~/.ssh`, whose config's hosts a read takes
     /// of [`Context::ssh_hosts`]; none of no home.
     pub ssh_folder: Option<&'a std::path::Path>,
@@ -843,6 +895,8 @@ struct State {
     /// and whether it asked that the keyboard follow the pointer.
     dim: f32,
     follows: bool,
+    /// Whether it asked that the shells' own suggestions rest.
+    replaces_suggestions: bool,
     /// How it asked that the panes of a tab of more than one show.
     look: host::PaneLook,
     /// Its own icons of programs, by their names in lowercase.
@@ -851,6 +905,8 @@ struct State {
     block_looks: host::BlockLooks,
     /// The blocks that it selected, by their panes, of their commands' ids.
     selected_blocks: BTreeMap<host::PaneId, u64>,
+    /// The lines that it suggested, by their panes.
+    suggestions: BTreeMap<host::PaneId, host::Suggestion>,
     /// Where its tab bar goes in windows of a place of their own, as a
     /// window of a single tab shows its title, which goes as the window
     /// closes.
@@ -1376,7 +1432,7 @@ struct Outbox {
     requests: Vec<Request>,
     /// Each event, with the plugin that it goes to alone, if it is one's.
     events: Vec<(Option<String>, Event)>,
-    /// The reads of rows under way, whose rows come as events.
+    /// The reads under way, whose rows or commands come as events.
     reads: Vec<Read>,
     /// Whether a call wrote to the kernel's state since the last look, as
     /// what the windows show may have changed.
@@ -1406,14 +1462,78 @@ impl Outbox {
     }
 }
 
-/// A read of a pane's rows, on a thread of the host's.
+/// A read on a thread of the host's, of a plugin.
 struct Read {
     id: u64,
     plugin: String,
     pane: host::PaneId,
-    rows: mpsc::Receiver<(Vec<host::Line>, bool)>,
-    /// What stops its thread at its next part, as the read goes.
-    _cancel: Cancel,
+    of: Reading,
+}
+
+/// What a read is of, which its thread gives as it ends.
+enum Reading {
+    /// A pane's rows, with what stops its thread at its next part, as the
+    /// read goes.
+    Rows(
+        mpsc::Receiver<(Vec<host::Line>, bool)>,
+        #[expect(dead_code)] Cancel,
+    ),
+    /// The commands run before.
+    Past(crate::history::Asked),
+    /// What completes the word at a pane's prompt.
+    Completions(crate::completions::Asked),
+}
+
+impl Read {
+    /// The event of the read, once its thread gave what it read; none while
+    /// it reads.
+    fn take(&self) -> Option<Event> {
+        let (id, pane) = (self.id, self.pane);
+        match &self.of {
+            Reading::Rows(rows, _) => {
+                let (lines, complete) = match rows.try_recv() {
+                    Ok(read) => read,
+                    Err(mpsc::TryRecvError::Empty) => return None,
+                    // The read's thread did not start, or broke.
+                    Err(mpsc::TryRecvError::Disconnected) => (Vec::new(), false),
+                };
+                Some(Event::Lines {
+                    id,
+                    pane,
+                    lines,
+                    complete,
+                })
+            }
+            Reading::Past(asked) => {
+                asked
+                    .take()
+                    .map(|commands| Event::PastCommands { id, pane, commands })
+            }
+            Reading::Completions(asked) => asked.take().map(|found| Event::Completions {
+                id,
+                pane,
+                line: found.line,
+                command: found.command,
+                start: found.start,
+                cell: found.cell,
+                completions: found.completions,
+                complete: found.complete,
+                pending: found.pending,
+            }),
+        }
+    }
+
+    /// Whether `later`, a read that its plugin asked for after it, takes its
+    /// place: of the commands run before, or of what completes a word, as
+    /// it is, in the same pane.
+    fn gives_way_to(&self, later: &Read) -> bool {
+        let alike = matches!(
+            (&self.of, &later.of),
+            (Reading::Past(_), Reading::Past(_))
+                | (Reading::Completions(_), Reading::Completions(_))
+        );
+        alike && self.pane == later.pane && self.plugin == later.plugin
+    }
 }
 
 /// What stops a read's thread at its next part once dropped, as its plugin
@@ -2007,10 +2127,12 @@ impl Plugins {
                 window_places: BTreeMap::new(),
                 dim: 0.0,
                 follows: false,
+                replaces_suggestions: false,
                 look: host::PaneLook::default(),
                 program_icons: BTreeMap::new(),
                 block_looks: host::BlockLooks::default(),
                 selected_blocks: BTreeMap::new(),
+                suggestions: BTreeMap::new(),
                 told_tabs: BTreeMap::new(),
                 told_panes: BTreeMap::new(),
                 searches: Vec::new(),
@@ -2914,6 +3036,34 @@ impl Plugins {
         ended
     }
 
+    /// The line that an active plugin suggests for the one whose text
+    /// before the cursor is `typed` at `pane`'s prompt, and its namespace:
+    /// the first that starts with it and goes on; none of an empty line.
+    pub fn suggestion(&self, pane: host::PaneId, typed: &str) -> Option<(&str, &host::Suggestion)> {
+        if typed.is_empty() {
+            return None;
+        }
+        self.entries
+            .iter()
+            .filter(|entry| entry.state.status == Status::Active)
+            .find_map(|entry| {
+                let suggestion = entry.state.suggestions.get(&pane)?;
+                let goes_on = suggestion.line.len() > typed.len();
+                (goes_on && suggestion.line.starts_with(typed)).then(|| {
+                    let namespace = entry.state.name.rsplit('/').next();
+                    (namespace.unwrap_or_default(), suggestion)
+                })
+            })
+    }
+
+    /// Lets go the lines that the plugins suggested at `pane`'s prompt, as
+    /// its line ended or was emptied, or the user forgot what they gave.
+    pub fn end_suggestions(&mut self, pane: host::PaneId) {
+        for entry in &mut self.entries {
+            entry.state.suggestions.remove(&pane);
+        }
+    }
+
     /// How the panes draw the commands' blocks: each look that an active
     /// plugin asked for.
     pub fn block_looks(&self) -> host::BlockLooks {
@@ -2931,6 +3081,14 @@ impl Plugins {
         self.entries
             .iter()
             .any(|entry| entry.state.status == Status::Active && entry.state.follows)
+    }
+
+    /// Whether the shells' own suggestions rest, as an active plugin, whose
+    /// suggestions show in their place, asked.
+    pub fn replaces_shell_suggestions(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.state.status == Status::Active && entry.state.replaces_suggestions)
     }
 
     /// The side of the status bar where the view of `plugin` goes: the one
@@ -3311,6 +3469,22 @@ impl Plugins {
         ));
     }
 
+    /// Tells `plugin` the end of its file's choice `id`: the file that the
+    /// user chose, none as the user cancelled, or what kept its panel from
+    /// showing; for the next delivery, to it alone.
+    pub fn file_chosen(
+        &mut self,
+        plugin: &str,
+        id: u64,
+        path: Option<String>,
+        error: Option<String>,
+    ) {
+        self.out.events.push((
+            Some(plugin.to_owned()),
+            Event::FileChosen { id, path, error },
+        ));
+    }
+
     /// Tells `plugin` a line of its job `id` of the packages' service,
     /// Sleip's event of JSON, for the next delivery, to it alone.
     pub fn package_line(&mut self, plugin: &str, id: u64, line: &serde_json::Value) {
@@ -3511,6 +3685,7 @@ impl Plugins {
                     entry.state.searches.retain(|search| search.pane != *pane);
                     entry.state.lingering.retain(|search| search.pane != *pane);
                     entry.state.replaced.retain(|search| search.pane != *pane);
+                    entry.state.suggestions.remove(pane);
                     if let Some(status) = entry.state.popups.remove(pane) {
                         self.out.events.push((
                             Some(entry.state.name.clone()),
@@ -3521,6 +3696,11 @@ impl Plugins {
                         ));
                     }
                 }
+            }
+            // What was suggested for a line that ended or was emptied goes
+            // before the next one shows.
+            Event::LineChanged { pane, line } if !host::keeps_suggestion(line.as_ref()) => {
+                self.end_suggestions(*pane);
             }
             _ => {}
         }
@@ -3873,9 +4053,10 @@ impl Plugins {
             .push((Some(name.to_owned()), Event::PanelClosed(id.clone())));
     }
 
-    /// Takes the reads of rows that ended, and the searches' parts that
-    /// came, as events to their plugins.
-    fn take_reads(&mut self) {
+    /// Takes the reads that ended, or that told a part of what they read,
+    /// and the searches' parts that came, as events to their plugins;
+    /// whether a read did.
+    fn take_reads(&mut self) -> bool {
         // The searches' parts that came, to their plugins.
         for entry in &mut self.entries {
             let name = &entry.state.name;
@@ -3909,22 +4090,28 @@ impl Plugins {
             .collect();
         let Outbox { reads, events, .. } = &mut self.out;
         reads.retain(|read| active.contains(read.plugin.as_str()));
+        // Of the asks of the commands run before in a pane, the last of its
+        // plugin alone has an answer.
+        for at in (0..reads.len()).rev() {
+            if reads[at + 1..]
+                .iter()
+                .any(|later| reads[at].gives_way_to(later))
+            {
+                reads.remove(at);
+            }
+        }
+        let mut told = false;
         reads.retain(|read| {
-            let (lines, complete) = match read.rows.try_recv() {
-                Ok(read) => read,
-                Err(mpsc::TryRecvError::Empty) => return true,
-                // The read's thread did not start, or broke.
-                Err(mpsc::TryRecvError::Disconnected) => (Vec::new(), false),
+            let Some(event) = read.take() else {
+                return true;
             };
-            let event = Event::Lines {
-                id: read.id,
-                pane: read.pane,
-                lines,
-                complete,
-            };
+            // What the shell completes a word with comes after.
+            let goes_on = matches!(event, Event::Completions { pending: true, .. });
             events.push((Some(read.plugin.clone()), event));
-            false
+            told = true;
+            goes_on
         });
+        told
     }
 
     /// Delivers the events posted and emitted since the last delivery, in
@@ -4189,10 +4376,10 @@ impl Plugins {
     /// for its plugin begun. A call that panicked disables its plugin,
     /// whose thread ends, and its writes go.
     pub fn serve(&mut self, context: &mut Context<'_>) -> Served {
-        let mut served = Served::default();
-        let reads = self.out.reads.len();
-        self.take_reads();
-        served.any = self.out.reads.len() < reads;
+        let mut served = Served {
+            any: self.take_reads(),
+            ..Served::default()
+        };
         self.serve_messages(context, &mut served);
         // A read that a call began and that ended before the call did woke
         // the main thread before the call's end brought it here: it comes
@@ -5057,6 +5244,7 @@ fn stop(
     state.window_places.clear();
     state.dim = 0.0;
     state.follows = false;
+    state.replaces_suggestions = false;
     if let Runner::Worker(_) = entry.runner {
         entry.runner = Runner::Stopped;
     }
@@ -5083,6 +5271,7 @@ fn clear_leftovers(state: &mut State, context: &mut Context<'_>, out: &mut Outbo
         }
     }
     release_cursors(state, context.workspace);
+    state.suggestions.clear();
     state.awake = host::Awake::Off;
     state.double_tap = None;
     for id in std::mem::take(&mut state.panels).into_keys() {
@@ -5721,6 +5910,7 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
             Asked::SetPaneLook(look) => state.look = look,
             Asked::SetProgramIcons(icons) => state.program_icons = icons,
             Asked::SetFocusFollowsMouse(on) => state.follows = on,
+            Asked::ReplaceShellSuggestions(on) => state.replaces_suggestions = on,
             Asked::SetBlockLooks(looks) => state.block_looks = looks,
             Asked::SelectBlock { pane, command } => match command {
                 Some(command) => {
@@ -5728,6 +5918,14 @@ fn apply(writes: Vec<Write>, context: &mut Context<'_>, out: &mut Outbox, state:
                 }
                 None => {
                     state.selected_blocks.remove(&pane);
+                }
+            },
+            Asked::SuggestLine { pane, suggestion } => match suggestion {
+                Some(suggestion) => {
+                    state.suggestions.insert(pane, suggestion);
+                }
+                None => {
+                    state.suggestions.remove(&pane);
                 }
             },
             Asked::SetWindowTabBarPlace { window, place } => {
@@ -6699,7 +6897,9 @@ impl Host<'_, '_> {
         let queued = self.out.requests.iter().any(|request| {
             matches!(
                 request,
-                Request::SaveFile { window: asked, .. } | Request::ChooseFolder { window: asked, .. }
+                Request::SaveFile { window: asked, .. }
+                    | Request::ChooseFolder { window: asked, .. }
+                    | Request::ChooseFile { window: asked, .. }
                     if *asked == window
             )
         });
@@ -6713,6 +6913,41 @@ impl Host<'_, '_> {
             ));
         }
         Ok(act)
+    }
+
+    /// The window that an open panel shows on, as the plugin gives it,
+    /// `window`, or the focused one: of the terminals', or the settings' of
+    /// a plugin of `config`; why not otherwise.
+    fn panel_window(&self, window: Option<host::WindowId>) -> Result<WindowId, Error> {
+        let settings = self.holds_config();
+        let workspace = &self.context.workspace;
+        match window {
+            Some(window) => {
+                let window = WindowId::of(window.0);
+                if workspace.window(window).is_none() {
+                    return Err(Error::new(
+                        Code::NotFound,
+                        format!("there is no window {}", window.get()),
+                    ));
+                }
+                if !settings {
+                    self.not_settings_window(window)?;
+                }
+                Ok(window)
+            }
+            None => self
+                .context
+                .focused
+                .or_else(|| {
+                    workspace.settings_window().filter(|&window| {
+                        settings
+                            && workspace
+                                .window(window)
+                                .is_some_and(crate::workspace::Window::is_focused)
+                    })
+                })
+                .ok_or_else(|| Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)),
+        }
     }
 
     /// Whether the window `window` is not the settings' window of their
@@ -6987,8 +7222,42 @@ impl Host<'_, '_> {
                     id,
                     plugin: self.state.name.clone(),
                     pane,
-                    rows,
-                    _cancel: Cancel(cancel),
+                    of: Reading::Rows(rows, Cancel(cancel)),
+                });
+                Response::Reading(id)
+            }
+            Asked::PastCommands { pane, start, limit } => {
+                let place = self.pane(pane)?.history_place();
+                let id = new_id();
+                let plugin = self.state.name.clone();
+                let asked = self.context.history.ask(place, &start, limit);
+                self.out.reads.push(Read {
+                    id,
+                    plugin,
+                    pane,
+                    of: Reading::Past(asked),
+                });
+                Response::Reading(id)
+            }
+            Asked::Completions { pane, limit, shell } => {
+                let found = self.pane(pane)?;
+                let place = found.completion_place();
+                let completer = match shell {
+                    host::AskShell::Never => None,
+                    shell => place
+                        .as_ref()
+                        .filter(|place| place.completes)
+                        .and_then(|_| found.completer(shell)),
+                };
+                // What the shell alone tells is nothing of none.
+                let place = place.filter(|_| shell != host::AskShell::Alone || completer.is_some());
+                let asked = self.context.completions.ask(place, limit, completer);
+                let id = new_id();
+                self.out.reads.push(Read {
+                    id,
+                    plugin: self.state.name.clone(),
+                    pane,
+                    of: Reading::Completions(asked),
                 });
                 Response::Reading(id)
             }
@@ -7240,6 +7509,9 @@ impl Host<'_, '_> {
                 Response::ShellCommand(command.map(|command| Box::new(folder_for(command, reads))))
             }
             Asked::EditedLine(pane) => Response::Text(self.pane(pane)?.edited_command_line()),
+            Asked::TypedLine(pane) => {
+                Response::TypedLine(self.pane(pane)?.typed_line().map(Box::new))
+            }
             Asked::SelectedBlock(pane) => {
                 let reads = self.state.reads_processes();
                 let found = self.pane(pane)?;
@@ -7554,6 +7826,14 @@ impl Host<'_, '_> {
                         Code::NotFound,
                         host::no_command(*pane, *command),
                     ));
+                }
+            }
+            Asked::SuggestLine { pane, suggestion } => {
+                self.pane(*pane)?;
+                if let Some(suggestion) = suggestion {
+                    suggestion
+                        .check()
+                        .map_err(|message| Error::new(Code::Failed, message))?;
                 }
             }
             // A line runs at the shell's prompt alone, as it edits an empty
@@ -8082,11 +8362,7 @@ impl Host<'_, '_> {
                 line,
                 column,
             } => {
-                let file = target.starts_with('/')
-                    || target == "~"
-                    || target.starts_with("~/")
-                    || host::file_host(&target).is_some();
-                if !file || line == 0 {
+                if !host::is_file_target(&target) || line == 0 {
                     return Err(Error::new(
                         Code::Failed,
                         format!("`{target}` at line {line} is no file's line, which counts from 1"),
@@ -8098,6 +8374,20 @@ impl Host<'_, '_> {
                     line,
                     column,
                 }
+            }
+            Asked::RevealFile(target) => {
+                if !host::is_file_target(&target) {
+                    return Err(Error::new(Code::Failed, format!("`{target}` is no file")));
+                }
+                Request::RevealFile(
+                    opening(&target).map_err(|message| Error::new(Code::Failed, message))?,
+                )
+            }
+            Asked::QuickLook(target) => {
+                host::check_quick_look(&target, is_lokyrs_own(self.state))?;
+                Request::QuickLook(
+                    opening(&target).map_err(|message| Error::new(Code::Failed, message))?,
+                )
             }
             Asked::OpenRemoteAt {
                 pane,
@@ -8275,37 +8565,7 @@ impl Host<'_, '_> {
                 if let Some(start) = &start {
                     host::check_start_folder(start)?;
                 }
-                let settings = self.holds_config();
-                let window = match window {
-                    Some(window) => {
-                        let window = WindowId::of(window.0);
-                        if self.context.workspace.window(window).is_none() {
-                            return Err(Error::new(
-                                Code::NotFound,
-                                format!("there is no window {}", window.get()),
-                            ));
-                        }
-                        if !settings {
-                            self.not_settings_window(window)?;
-                        }
-                        window
-                    }
-                    None => self
-                        .context
-                        .focused
-                        .or_else(|| {
-                            let workspace = &self.context.workspace;
-                            workspace.settings_window().filter(|&window| {
-                                settings
-                                    && workspace
-                                        .window(window)
-                                        .is_some_and(crate::workspace::Window::is_focused)
-                            })
-                        })
-                        .ok_or_else(|| {
-                            Error::new(Code::Unavailable, lokyr_plugin_sdk::message::NO_WINDOW)
-                        })?,
-                };
+                let window = self.panel_window(window)?;
                 self.state.saved_of = Some(self.panel_act(window)?);
                 let id = new_id();
                 self.out.requests.push(Request::ChooseFolder {
@@ -8313,6 +8573,28 @@ impl Host<'_, '_> {
                     id,
                     window,
                     start,
+                });
+                return Ok(Response::Asking(id));
+            }
+            // A file that the user chooses, on a window alike.
+            Asked::ChooseFile {
+                window,
+                start,
+                extensions,
+            } => {
+                if let Some(start) = &start {
+                    host::check_start_folder(start)?;
+                }
+                host::check_extensions(&extensions)?;
+                let window = self.panel_window(window)?;
+                self.state.saved_of = Some(self.panel_act(window)?);
+                let id = new_id();
+                self.out.requests.push(Request::ChooseFile {
+                    plugin: self.state.name.clone(),
+                    id,
+                    window,
+                    start,
+                    extensions,
                 });
                 return Ok(Response::Asking(id));
             }
@@ -8379,6 +8661,16 @@ impl Host<'_, '_> {
                 host::converted_theme(&(self.context.themes)(), &name)?;
                 let id = new_id();
                 self.out.requests.push(Request::ConvertTheme {
+                    plugin: self.state.name.clone(),
+                    id,
+                    name,
+                });
+                return Ok(Response::Asking(id));
+            }
+            Asked::RenameTheme(name) => {
+                host::renamed_theme(&(self.context.themes)(), &name)?;
+                let id = new_id();
+                self.out.requests.push(Request::RenameTheme {
                     plugin: self.state.name.clone(),
                     id,
                     name,
@@ -8483,6 +8775,31 @@ impl Host<'_, '_> {
                     combo,
                     chain: Chain::default(),
                     plugin: self.state.name.clone(),
+                }
+            }
+            Asked::CompleteLine {
+                pane,
+                line,
+                erase,
+                insert,
+            } => {
+                let completion = host::LineCompletion {
+                    line: &line,
+                    erase,
+                    insert: &insert,
+                };
+                completion
+                    .check()
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                self.writable_pane(pane)?;
+                let typed = self.pane(pane)?.typed_line();
+                host::check_completion(pane, typed.as_ref(), &completion)
+                    .map_err(|why| Error::new(Code::Unavailable, why))?;
+                Request::CompleteLine {
+                    pane: PaneId::of(pane.0),
+                    line,
+                    erase,
+                    insert,
                 }
             }
             Asked::SetText {
@@ -8868,6 +9185,7 @@ impl Host<'_, '_> {
                 | Asked::StartTimer { .. }
                 | Asked::CancelTimer(_)
                 | Asked::WatchDoubleTap(_)
+                | Asked::Unbind(_)
         ) {
             self.within_declared()?;
         }
@@ -8952,6 +9270,21 @@ impl Host<'_, '_> {
                 };
                 if !self.state.bindings.contains(&binding) {
                     self.state.bindings.push(binding);
+                    *self.declarations_changed = true;
+                }
+            }
+            Asked::Unbind(keys) => {
+                let (global, keys) = keymap::keys_of(&keys)
+                    .map_err(|message| Error::new(Code::InvalidBinding, message))?;
+                let (bindings, globals) =
+                    (&mut self.state.bindings, &mut self.state.global_bindings);
+                let made = bindings.len() + globals.len();
+                if global {
+                    globals.retain(|(combo, _)| combo.canonical() != keys[0]);
+                } else {
+                    bindings.retain(|binding| !keymap::same_keys(&binding.keys, &keys));
+                }
+                if bindings.len() + globals.len() != made {
                     *self.declarations_changed = true;
                 }
             }

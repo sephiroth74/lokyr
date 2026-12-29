@@ -10,11 +10,15 @@ use lokyr_render_core::{
 use lokyr_text_core::CellMetrics;
 use lokyr_vt_core::page::{self, Content, Rgb, Style, Width};
 use lokyr_vt_core::terminal::{Colors, Snapshot};
-use lokyr_vt_core::unicode::{Mode, Segmenter, Widths};
+use lokyr_vt_core::unicode::{IMAGE_PLACEHOLDER, Mode, Segmenter, Widths};
 
 use crate::paint;
 use crate::text::TextConfig;
 use crate::theme::{self, LabelColors, MatchColors, SelectionColors};
+
+mod suggestion;
+
+pub use suggestion::{Suggested, key_caps, key_width, suggest};
 
 /// A glyph as the atlas holds it: its pixels, and where they go from the pen
 /// on the baseline.
@@ -909,7 +913,11 @@ fn cells_of(
             // A space draws nothing, and ends a run, as no ligature takes
             // one: most of a screen is spaces.
             let grapheme = line.grapheme(column);
-            let blank = character == '\0' || (character == ' ' && grapheme.is_empty());
+            // A cell of an image, which draws under the text, shows no
+            // character.
+            let blank = character == '\0'
+                || (character == ' ' && grapheme.is_empty())
+                || character == IMAGE_PLACEHOLDER;
             if blank || hidden || width == Width::SpacerHead {
                 run.flush(&mut batch, row, cell, glyphs);
                 continue;
@@ -1240,11 +1248,11 @@ fn readable(text: Color, background: Color, (fg, bg): (Color, Color)) -> Color {
     }
 }
 
-/// The bits of `color`'s components, which compare as one.
 /// How many pairs of a text's color and its background a frame keeps the
 /// colors of the least contrast of: the palette's sixteen, and the default.
 const CONTRASTED: usize = 17;
 
+/// The bits of `color`'s components, which compare as one.
 fn bits(color: Color) -> [u32; 4] {
     [
         color.red.to_bits(),
@@ -3223,27 +3231,33 @@ mod tests {
         }
         let mut shown = Snapshot::default();
         terminal.snapshot(&mut shown);
-        let mut asked = Vec::new();
-        let mut batch = cells(&shown, &cell(), 0, 0, None, None, &mut atlas(&mut asked));
-        decorate(&mut batch, &shown, &cell());
         let colors = LabelColors {
             background: Color::from_rgb8(0, 0x7a, 0xff),
             foreground: Color::from_rgb8(0xff, 0xff, 0xff),
         };
-        let start = std::time::Instant::now();
-        labels(&mut batch, &shown, &cell(), colors, &mut atlas(&mut asked));
-        let took = start.elapsed();
-        let lettered = batch
-            .glyphs
-            .iter()
-            .filter(|glyph| glyph.color == colors.foreground)
-            .count();
-        assert_eq!(lettered, 676 * 2);
-        assert_eq!(batch.glyphs.len(), 200 * 60 - 1);
-        // Within a millisecond of an optimized build, and a debug build's
-        // slack.
-        let most = if cfg!(debug_assertions) { 60 } else { 1 };
-        assert!(took.as_millis() < most, "{took:?}");
+        // About as long as the screen's text takes, whatever the machine's
+        // speed, where a look at every glyph a label would take tens of
+        // times that: the quickest of a few of each, as another thread may
+        // take the processor in the middle of one.
+        let (mut text, mut quickest) = (std::time::Duration::MAX, std::time::Duration::MAX);
+        for _ in 0..20 {
+            let mut asked = Vec::new();
+            let start = std::time::Instant::now();
+            let mut batch = cells(&shown, &cell(), 0, 0, None, None, &mut atlas(&mut asked));
+            text = text.min(start.elapsed());
+            decorate(&mut batch, &shown, &cell());
+            let start = std::time::Instant::now();
+            labels(&mut batch, &shown, &cell(), colors, &mut atlas(&mut asked));
+            quickest = quickest.min(start.elapsed());
+            let lettered = batch
+                .glyphs
+                .iter()
+                .filter(|glyph| glyph.color == colors.foreground)
+                .count();
+            assert_eq!(lettered, 676 * 2);
+            assert_eq!(batch.glyphs.len(), 200 * 60 - 1);
+        }
+        assert!(quickest < text * 5, "{quickest:?}, the text {text:?}");
     }
 
     #[test]

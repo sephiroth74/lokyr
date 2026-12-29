@@ -35,6 +35,13 @@ fn shows(terminal: &Terminal, text: &str) -> bool {
     (0..terminal.rows()).any(|y| terminal.row_text(y).contains(text))
 }
 
+/// The rows that a snapshot of now copied, or none while it is held.
+fn copied(session: &Session, snapshot: &mut Snapshot) -> Option<usize> {
+    session
+        .snapshot(snapshot, Instant::now())
+        .map(|copied| copied.rows)
+}
+
 #[test]
 fn under_a_flood_another_thread_takes_the_lock_between_slices() {
     let session = Session::spawn(&options("yes", &[]), || {}).unwrap();
@@ -62,11 +69,100 @@ fn under_a_flood_another_thread_takes_the_lock_between_slices() {
 #[test]
 fn the_program_gets_the_reply_to_its_query() {
     // In raw mode, the reply comes without a newline; ESC shows as E.
-    let script = r#"stty raw -echo; printf '\033[c'; reply=$(dd bs=1 count=9 2>/dev/null); stty sane; printf 'reply:%s\n' "$reply" | tr '\033' E"#;
+    let script = r#"stty raw -echo; printf '\033[c'; reply=$(dd bs=1 count=11 2>/dev/null); stty sane; printf 'reply:%s\n' "$reply" | tr '\033' E"#;
     let session = Session::spawn(&sh(script), || {}).unwrap();
     wait_for(&session, "the reply", |terminal| {
-        shows(terminal, "reply:E[?62;22c")
+        shows(terminal, "reply:E[?62;4;22c")
     });
+}
+
+/// A PNG of `width` by `height` pixels, as far as its header tells.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend(width.to_be_bytes());
+    png.extend(height.to_be_bytes());
+    png.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    png
+}
+
+/// A script that shows the image of the file `$1`, transmitted by it as
+/// `keys` tell, then the text `after`, and prints the terminal's reply on
+/// the row below, ESC as E.
+fn shows_a_file(keys: &str) -> String {
+    format!(
+        r#"stty -icanon -echo min 1 time 2
+name=$(printf %s "$1" | base64 | tr -d '\n')
+printf '\033_Ga=T,i=1,{keys};%s\033\\after' "$name"
+reply=$(dd bs=200 count=1 2>/dev/null | tr '\033' E)
+printf '\r\n%s\r\n' "$reply""#
+    )
+}
+
+#[test]
+fn a_program_s_image_is_read_from_the_file_that_it_names_before_what_follows() {
+    let folder = std::env::temp_dir().join(format!("lokyr-image-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let image = folder.join("image.png");
+    let pixels = folder.join("tty-graphics-protocol-pixels");
+    std::fs::write(&image, png(16, 16)).unwrap();
+    std::fs::write(&pixels, [9; 8 * 16 * 3]).unwrap();
+    for (keys, path, columns) in [("t=f,f=100", &image, 2), ("t=t,f=24,s=8,v=16", &pixels, 1)] {
+        let script = shows_a_file(keys);
+        let path = path.to_str().unwrap();
+        let session =
+            Session::spawn(&options("/bin/sh", &["-c", &script, "sh", path]), || {}).unwrap();
+        wait_for(&session, "the reply", |terminal| {
+            shows(terminal, "E_Gi=1;OKE")
+        });
+        let terminal = session.lock();
+        assert_eq!(terminal.kept_images().0, [1], "{keys}");
+        assert_eq!(
+            terminal.row_text(0),
+            format!("{}after", " ".repeat(columns)),
+            "{keys}"
+        );
+    }
+    // The temporary one went, the other stayed.
+    assert!(image.exists() && !pixels.exists());
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_file_s_image_is_refused_while_a_program_may_reach_another_machine() {
+    let folder = std::env::temp_dir().join(format!("lokyr-relayed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let (image, missing) = (folder.join("image.png"), folder.join("missing.png"));
+    std::fs::write(&image, png(16, 16)).unwrap();
+    // A shell of ssh's name, which writes what a host at its other end
+    // could: a copy, as macOS names a process of its file, signed anew, as
+    // the system's own signature has it killed out of its place; or a link,
+    // as Linux names it of what started it.
+    let ssh = folder.join("ssh");
+    if cfg!(target_os = "macos") {
+        std::fs::copy("/bin/dash", &ssh).unwrap();
+        let mut codesign = std::process::Command::new("/usr/bin/codesign");
+        let signed = codesign.args(["-f", "-s", "-"]).arg(&ssh).output().unwrap();
+        assert!(signed.status.success(), "{signed:?}");
+    } else {
+        std::os::unix::fs::symlink("/bin/dash", &ssh).unwrap();
+    }
+    let script = shows_a_file("t=f,f=100");
+    let ssh = ssh.to_str().unwrap();
+    let replies = [(ssh, &image), ("/bin/dash", &missing)].map(|(shell, path)| {
+        let path = path.to_str().unwrap();
+        let session = Session::spawn(&options(shell, &["-c", &script, "sh", path]), || {}).unwrap();
+        wait_for(&session, "the reply", |terminal| shows(terminal, "readE"));
+        let terminal = session.lock();
+        assert!(terminal.kept_images().0.is_empty());
+        let rows = (0..terminal.rows()).map(|y| terminal.row_text(y));
+        rows.filter(|row| row.contains("E_Gi=1;"))
+            .collect::<Vec<_>>()
+    });
+    // As a file that is not there.
+    assert!(replies[0][0].contains("EBADF:"), "{replies:?}");
+    assert_eq!(replies[0], replies[1]);
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]
@@ -141,6 +237,26 @@ fn the_main_thread_is_woken_once_until_it_looks() {
         assert!(start.elapsed() < Duration::from_secs(10));
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn another_thread_writes_to_the_program_for_as_long_as_the_session_is_there() {
+    let session = Session::spawn(&sh("read line; echo \"got $line\"; read line"), || {}).unwrap();
+    // No shell of the integration, so of no token.
+    assert_eq!(session.shell_token(), None);
+    let input = session.input();
+    let writes = input.clone();
+    thread::spawn(move || writes.write("it\n")).join().unwrap();
+    wait_for(&session, "the line", |terminal| shows(terminal, "got it"));
+    drop(session);
+    // Its threads end a moment after it.
+    let start = Instant::now();
+    while input.0.upgrade().is_some() {
+        assert!(start.elapsed() < Duration::from_secs(10), "it goes on");
+        input.write("nobody\n");
+        thread::sleep(Duration::from_millis(1));
+    }
+    input.write("nobody\n");
 }
 
 #[test]
@@ -298,6 +414,27 @@ fn the_echo_of_input_and_the_answer_to_a_new_size_are_not_the_program_s_own() {
     assert_eq!(session.printed_at(), Some(late));
 }
 
+#[test]
+fn what_comes_soon_after_input_or_a_new_size_answers_it() {
+    let session = Session::spawn(&sh("read line; sleep 30"), || {}).unwrap();
+    // Nothing asked yet.
+    let before = Instant::now();
+    assert!(!session.answers(before));
+    session.write("hello\n");
+    wait_for(&session, "the input's time", |_| session.answers(before));
+    // It went no sooner than that.
+    assert!(session.answers(before + ECHO - Duration::from_millis(1)));
+    assert!(!session.answers(before + Duration::from_secs(3600)));
+    // Until its time to the nanosecond, of a session that nothing asks
+    // meanwhile.
+    let quiet = Session::spawn(&sh("sleep 30"), || {}).unwrap();
+    quiet.shared.asked_now();
+    let asked = quiet.shared.asked.load(Ordering::SeqCst);
+    let asked = quiet.shared.instant(asked).unwrap();
+    assert!(quiet.answers(asked + ECHO - Duration::from_nanos(1)));
+    assert!(!quiet.answers(asked + ECHO));
+}
+
 /// A session whose program prints 60 lines, then `ready`, and waits for a
 /// line before it prints `more`; its terminal has 80 columns and 24 rows.
 fn scrolled_back(scroll_on_output: bool) -> Session {
@@ -383,6 +520,70 @@ fn output_that_never_stops_does_not_put_off_an_updates_deadline() {
         !terminal.synchronized_output()
     });
     assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+/// The first pixel of the image that `snapshot` shows alone.
+fn pixel(snapshot: &Snapshot) -> [u8; 3] {
+    let [placed] = snapshot.images() else {
+        panic!("{} images", snapshot.images().len());
+    };
+    placed.image.data[..3].try_into().unwrap()
+}
+
+/// A program that shows a pixel, red for 100 ms, then green for 50,
+/// without end, which stops as a line comes, and shows another line as the
+/// next one does, in an update that it does not end.
+const ANIMATED: &str = r#"printf '\033_Ga=T,i=1,q=2,f=24,s=1,v=1;/wAA\033\\'
+printf '\033_Ga=f,i=1,q=2,f=24,s=1,v=1,z=50;AP8A\033\\'
+printf '\033_Ga=a,i=1,q=2,r=1,z=100,s=3\033\\ready'
+read line; printf '\033_Ga=a,i=1,q=2,s=1\033\\stopped'
+read line; printf '\033_Ga=a,i=1,q=2,s=3\033\\\033[?2026h'
+read line"#;
+
+#[test]
+fn a_snapshot_shows_the_animated_images_at_their_frames_and_tells_the_next() {
+    let session = Session::spawn(&sh(ANIMATED), || {}).unwrap();
+    wait_for(&session, "the image", |terminal| shows(terminal, "ready"));
+    let mut snapshot = Snapshot::default();
+    let start = Instant::now();
+    let ms = Duration::from_millis;
+    // The first to show it starts it.
+    let copied = session.snapshot(&mut snapshot, start).unwrap();
+    assert!(copied.rows > 0);
+    assert_eq!(pixel(&snapshot), [255, 0, 0]);
+    assert_eq!(copied.images_due, Some(start + ms(100)));
+    // Before its time, the same frame of the same image.
+    let shown = Arc::clone(&snapshot.images()[0].image);
+    let copied = session.snapshot(&mut snapshot, start + ms(99)).unwrap();
+    assert_eq!((copied.rows, copied.images_due), (0, Some(start + ms(100))));
+    assert!(Arc::ptr_eq(&shown, &snapshot.images()[0].image));
+    // At its time, the next, of no row that changed.
+    let copied = session.snapshot(&mut snapshot, start + ms(100)).unwrap();
+    assert_eq!((copied.rows, copied.images_due), (0, Some(start + ms(150))));
+    assert_eq!(pixel(&snapshot), [0, 255, 0]);
+    // Stopped, it is at the frame that it was at, and none is due.
+    session.write("\n");
+    wait_for(&session, "the stop", |terminal| shows(terminal, "stopped"));
+    let copied = session.snapshot(&mut snapshot, start + ms(900)).unwrap();
+    assert_eq!(copied.images_due, None);
+    assert_eq!(pixel(&snapshot), [0, 255, 0]);
+}
+
+#[test]
+fn a_screen_held_by_an_update_moves_no_animated_image() {
+    let mut options = sh(ANIMATED);
+    options.sync_timeout = Duration::from_secs(60);
+    let session = Session::spawn(&options, || {}).unwrap();
+    wait_for(&session, "the image", |terminal| shows(terminal, "ready"));
+    let mut snapshot = Snapshot::default();
+    let start = Instant::now();
+    session.snapshot(&mut snapshot, start).unwrap();
+    session.write("\n\n");
+    wait_for(&session, "the update", Terminal::synchronized_output);
+    let shown = snapshot.images().to_vec();
+    let later = start + Duration::from_millis(100);
+    assert_eq!(session.snapshot(&mut snapshot, later), None);
+    assert_eq!(snapshot.images(), shown);
 }
 
 #[test]
@@ -586,7 +787,7 @@ fn slow_renderer(
         let mut snapshot = Snapshot::default();
         let mut seen: Vec<Vec<String>> = Vec::new();
         while seen.len() < frames && woken.recv_timeout(Duration::from_secs(10)).is_ok() {
-            if session.snapshot(&mut snapshot).is_some() {
+            if copied(&session, &mut snapshot).is_some() {
                 let rows = (0..snapshot.rows())
                     .map(|y| line_text(snapshot.line(y)))
                     .collect();
@@ -693,17 +894,17 @@ fn a_snapshot_waits_for_a_synchronized_update_and_copies_only_changes() {
     wait_for(&session, "before", |terminal| shows(terminal, "before"));
     let mut snapshot = Snapshot::default();
     assert_eq!(
-        session.snapshot(&mut snapshot),
+        copied(&session, &mut snapshot),
         Some(24),
         "every row, at first"
     );
-    assert_eq!(session.snapshot(&mut snapshot), Some(0), "nothing changed");
+    assert_eq!(copied(&session, &mut snapshot), Some(0), "nothing changed");
     session.write("\n");
     wait_for(&session, "the update", |terminal| {
         terminal.synchronized_output()
     });
     wait_for(&session, "hidden", |terminal| shows(terminal, "hidden"));
-    assert_eq!(session.snapshot(&mut snapshot), None, "held");
+    assert_eq!(copied(&session, &mut snapshot), None, "held");
     assert!((0..snapshot.rows()).all(|y| line_text(snapshot.line(y)) != "hidden"));
     session.write("\n");
     wait_for(&session, "the end of the update", |terminal| {
@@ -711,7 +912,7 @@ fn a_snapshot_waits_for_a_synchronized_update_and_copies_only_changes() {
     });
     // The echo of the line break only moved the cursor.
     assert_eq!(
-        session.snapshot(&mut snapshot),
+        copied(&session, &mut snapshot),
         Some(1),
         "the row that changed"
     );
@@ -767,7 +968,7 @@ fn a_snapshot_lets_the_next_change_wake_the_main_thread() {
     };
     wait_for(&session, "one", |terminal| shows(terminal, "one"));
     let mut snapshot = Snapshot::default();
-    session.snapshot(&mut snapshot);
+    copied(&session, &mut snapshot);
     assert_eq!(wakes.load(Ordering::SeqCst), 1);
     session.write("\n");
     let start = Instant::now();
@@ -1245,6 +1446,20 @@ fn a_line_is_matched_as_a_line_feed_ends_it_again_of_other_text_alone() {
 }
 
 #[test]
+fn the_first_lines_of_a_take_are_matched_whatever_the_time() {
+    let taken = |start: Instant| {
+        let mut budget = RowsBudget::from(start);
+        (0..200).take_while(|_| budget.takes_one()).count()
+    };
+    // A take whose time is over as it starts, as of a thread set aside.
+    let over = Instant::now().checked_sub(ROWS_MATCHING * 2).unwrap();
+    assert_eq!(taken(over), LEAST_ROWS_MATCHED);
+    // One whose time is not over: of an hour from now, whatever the load.
+    let ahead = Instant::now() + Duration::from_secs(3600);
+    assert_eq!(taken(ahead), 200);
+}
+
+#[test]
 fn the_lines_of_a_scroll_region_and_after_a_clear_are_matched() {
     // A region of the screen's top rows, as a program of a status line at
     // the bottom keeps: its lines end at the region's bottom, each, as long
@@ -1309,17 +1524,41 @@ fn line_feeds_through_a_line_wrapped_over_the_scrollback_hold_the_terminal_no_lo
 #[test]
 fn the_triggers_queue_of_a_matcher_that_lags_stays_bounded() {
     // The matcher's thread held, as a slow one, under a flood of lines in
-    // many slices: past the queue's batches, the others go unmatched and
-    // counted, the session going on; let go, it matches what it holds.
-    let script = r"read go; i=0; while [ $i -lt 400 ]; do printf 'error: %04d\n' $i; sleep 0.002; i=$((i+1)); done; printf 'end\n'; sleep 5";
-    let session = triggered(script, 80, triggers(&["error"]));
+    // many slices, which goes on until some go unmatched: past the queue's
+    // batches, the others are counted, the session going on; let go, it
+    // matches what it holds.
+    let stop = std::env::temp_dir().join(format!("lokyr-session-flood-{}", std::process::id()));
+    let _ = std::fs::remove_file(&stop);
+    let script = format!(
+        r"read go; i=0; until [ -e '{}' ]; do printf 'error: %04d\n' $i; i=$((i+1)); done; printf 'lines:%d end\n' $i; sleep 5",
+        stop.display()
+    );
+    let session = triggered(&script, 80, triggers(&["error"]));
     session.shared.matcher_held.store(true, Ordering::Release);
     session.write(b"\r".to_vec());
-    wait_for(&session, "end", |terminal| shows(terminal, "end"));
-    assert!(session.unmatched_batches() > 0);
+    wait_for(&session, "a batch unmatched", |_| {
+        session.unmatched_batches() > 0
+    });
+    std::fs::write(&stop, "").unwrap();
+    wait_for(&session, "end", |terminal| shows(terminal, " end"));
     session.shared.matcher_held.store(false, Ordering::Release);
-    let found = matched_by(&session, "end");
-    assert!(!found.is_empty() && found.len() < 400, "{}", found.len());
+    let found = matched_by(&session, " end");
+    let _ = std::fs::remove_file(&stop);
+    let terminal = session.lock();
+    let lines: usize = (0..terminal.rows())
+        .find_map(|y| {
+            let row = terminal.row_text(y);
+            row.strip_prefix("lines:")?
+                .strip_suffix(" end")?
+                .parse()
+                .ok()
+        })
+        .unwrap();
+    assert!(
+        !found.is_empty() && found.len() < lines,
+        "{} of {lines}",
+        found.len()
+    );
 }
 
 #[test]
@@ -2026,6 +2265,28 @@ fn written_until(written: &mpsc::Receiver<Vec<u8>>, wanted: &[u8]) -> Vec<u8> {
         }
     }
     taken
+}
+
+#[test]
+fn long_work_on_an_animation_hands_the_lock_over_within_a_slice() {
+    let (session, source, _written, _told) = of_source(&sh(""));
+    // An image of 128 by 128 pixels, and a second frame of it.
+    let pixels = "////".repeat(128 * 128);
+    let image = format!("\x1b_Ga=T,i=1,q=2,f=24,s=128,v=128,C=1;{pixels}\x1b\\");
+    assert!(source.push(image.as_bytes()));
+    assert!(source.push(b"\x1b_Ga=f,i=1,q=2,f=24,s=1,v=1,c=1;AAAA\x1b\\ready"));
+    wait_for(&session, "the image", |terminal| shows(terminal, "ready"));
+    // Each command goes over every pixel, and the lock is let go after 64
+    // of them at most, however few bytes they are.
+    let before = session.slices();
+    let mut output = b"\x1b_Ga=c,i=1,q=2,r=1,c=2\x1b\\".repeat(70);
+    output.extend_from_slice(b"done");
+    assert!(output.len() < SLICE);
+    assert!(source.push(&output));
+    wait_for(&session, "the text after", |terminal| {
+        shows(terminal, "readydone")
+    });
+    assert!(session.slices() - before >= 2);
 }
 
 #[test]

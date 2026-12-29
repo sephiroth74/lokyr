@@ -3,6 +3,7 @@
 
 mod ahead;
 mod closing;
+mod held;
 mod io;
 mod keys;
 mod wake;
@@ -19,8 +20,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 pub use ahead::{Batch, Next, Pusher, ReadAhead, Waker};
+pub use held::HeldFile;
 pub use io::{PtyReader, PtyWriter};
-pub use keys::{Keys, output_size};
+pub use keys::{INTERRUPT, Keys, ask_terminal, output_size};
 
 use crate::{Error, Exit, Options, Program, Size};
 
@@ -90,6 +92,8 @@ impl Found {
 /// Opens a pseudo-terminal and starts the program of `options` in it.
 pub fn spawn(options: &Options) -> Result<Pty, Error> {
     let (master, slave, tty) = open(options.size).map_err(Error::Open)?;
+    // The account, read before the fork below, which must stay so on macOS:
+    // see `Account::read`.
     let account = Account::current();
     let mut env = environment(options, std::env::vars_os());
     // A shell of the user's, which loads the shells' integration.
@@ -110,6 +114,21 @@ pub fn spawn(options: &Options) -> Result<Pty, Error> {
         .and_then(|_| shell_token());
     if let Some(token) = &shell_token {
         env.insert(SHELL_TOKEN.into(), token.into());
+        // Each after the shell's own terminal, by which a shell of another
+        // terminal inside this one, as tmux's, finds that it is none of its
+        // own.
+        let files = [
+            (SHELL_SUGGESTIONS, &options.shell_suggestions),
+            (SHELL_COMPLETIONS, &options.shell_completions),
+        ];
+        for (name, file) in files {
+            if let Some(file) = file {
+                let mut told = tty.clone().into_os_string();
+                told.push(":");
+                told.push(file);
+                env.insert(name.into(), told);
+            }
+        }
     }
     let (program, args, arg0) = command_line(&options.program, &account, &injection.args);
     let spawn_error = |source| Error::Spawn {
@@ -815,6 +834,78 @@ fn terminal_processes(tty: &Path) -> Vec<Process> {
             })
         })
         .collect()
+}
+
+/// `proc_listpids`'s choice of a process's children, which libc lacks:
+/// `PROC_PPID_ONLY` of `<sys/proc_info.h>`.
+#[cfg(target_os = "macos")]
+const PROC_PPID_ONLY: u32 = 6;
+
+/// The most processes that [`descendants`] looks at the children of.
+#[cfg(target_os = "macos")]
+const MOST_PARENTS: usize = 512;
+
+/// The processes that the processes `of` started, and those that they
+/// started in turn, whatever their terminals, `of` left out.
+#[cfg(target_os = "macos")]
+fn descendants(of: &[u32]) -> Vec<u32> {
+    let mut found = of.to_vec();
+    let mut at = 0;
+    let mut children: Vec<libc::c_int> = vec![0; 1024];
+    let size = std::mem::size_of_val(&children[..]) as libc::c_int;
+    while at < found.len().min(MOST_PARENTS) {
+        // SAFETY: `proc_listpids` writes at most `size` bytes into
+        // `children`, a buffer of that size, and returns how many it wrote.
+        let written = unsafe {
+            libc::proc_listpids(
+                PROC_PPID_ONLY,
+                found[at],
+                children.as_mut_ptr().cast(),
+                size,
+            )
+        };
+        let count = usize::try_from(written).unwrap_or(0) / std::mem::size_of::<libc::c_int>();
+        for &child in &children[..count] {
+            if let Ok(child) = u32::try_from(child)
+                && child != 0
+                && !found.contains(&child)
+            {
+                found.push(child);
+            }
+        }
+        at += 1;
+    }
+    found.split_off(of.len())
+}
+
+/// The processes that the processes `of` started, and those that they
+/// started in turn, whatever their terminals, `of` left out, from `/proc`.
+#[cfg(not(target_os = "macos"))]
+fn descendants(of: &[u32]) -> Vec<u32> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    let parents: Vec<(u32, u32)> = entries
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
+        .filter_map(|id| {
+            let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+            // The parent is the second field after the name, which can hold
+            // spaces and brackets.
+            let fields = &stat[stat.rfind(')')? + 1..];
+            Some((id, fields.split_whitespace().nth(1)?.parse().ok()?))
+        })
+        .collect();
+    let mut found = of.to_vec();
+    let mut at = 0;
+    while at < found.len() {
+        for &(id, parent) in &parents {
+            if parent == found[at] && !found.contains(&id) {
+                found.push(id);
+            }
+        }
+        at += 1;
+    }
+    found.split_off(of.len())
 }
 
 /// Whether the settings of the terminal of `descriptor` hide what is typed,
@@ -1664,6 +1755,12 @@ impl Account {
     }
 
     /// The account of the process's user, from the user database.
+    ///
+    /// On macOS it also leaves the system's notifications set up, which the
+    /// process's first use of them does, as this one: a fork while another
+    /// thread sets them up gives a child that the system stops before its
+    /// exec, as it finds them half set up. A thread that reads the account
+    /// before it forks has them whole.
     fn read() -> Option<Self> {
         let mut buffer = vec![0 as libc::c_char; 4096];
         loop {
@@ -1743,6 +1840,11 @@ fn integration(shell: &Path, dir: &Path, env: &BTreeMap<OsString, OsString>) -> 
                 pair("ENV", dir.join("bash").join("lokyr.bash").into()),
                 pair("LOKYR_BASH_INJECT", "1".into()),
             ];
+            // POSIX mode gives the history another file of no name of its
+            // own, which the script puts right.
+            if kept("HISTFILE").is_none() {
+                env.push(pair("LOKYR_BASH_HISTFILE", "1".into()));
+            }
             env.extend(kept("ENV").map(|own| pair("LOKYR_BASH_ENV", own)));
             Some(Injection {
                 args: vec!["--posix".into()],
@@ -1988,10 +2090,25 @@ fn quoted(text: &OsStr) -> Vec<u8> {
 /// The variables that describe the terminal that started this one, which
 /// the program must not see: `TERMINFO` would send it to another
 /// terminal's description, `COLUMNS` and `LINES` to another size.
-const LEFT_OUT: [&str; 4] = ["TERMINFO", "COLUMNS", "LINES", SHELL_TOKEN];
+const LEFT_OUT: [&str; 6] = [
+    "TERMINFO",
+    "COLUMNS",
+    "LINES",
+    SHELL_TOKEN,
+    SHELL_SUGGESTIONS,
+    SHELL_COMPLETIONS,
+];
 
 /// The variable of the shell's token, as [`Pty::shell_token`] tells.
 const SHELL_TOKEN: &str = "LOKYR_SHELL_TOKEN";
+
+/// The variable of the shell's terminal and of the file of
+/// [`Options::shell_suggestions`], a colon between them.
+const SHELL_SUGGESTIONS: &str = "LOKYR_SHELL_SUGGESTIONS";
+
+/// The variable of the shell's terminal and of the socket of
+/// [`Options::shell_completions`], a colon between them.
+const SHELL_COMPLETIONS: &str = "LOKYR_SHELL_COMPLETIONS";
 
 /// A new token for a shell, of 16 random bytes of the system's, in
 /// hexadecimal; `None` where the system gives none.
@@ -2082,6 +2199,15 @@ pub struct Foreground {
 }
 
 impl Foreground {
+    /// The process group in the terminal's foreground, as
+    /// [`Pty::foreground_process_group`] tells it.
+    pub fn group(&self) -> Option<u32> {
+        // SAFETY: `tcgetpgrp` only reads the terminal's state, through a
+        // descriptor that `self` owns.
+        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
+        u32::try_from(group).ok().filter(|&group| group != 0)
+    }
+
     /// Whether the terminal's own shell is in its foreground, as at its
     /// prompt: the process group of the terminal's first process, or, of
     /// `login`, of the shell that it started, which leads a group of its
@@ -2092,10 +2218,7 @@ impl Foreground {
     /// Some microseconds; the first look at `login`'s terminal looks at its
     /// processes too, some hundreds.
     pub fn is_own_shell(&mut self) -> bool {
-        // SAFETY: `tcgetpgrp` only reads the terminal's state, through a
-        // descriptor that `self` owns.
-        let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
-        let Some(group) = u32::try_from(group).ok().filter(|&group| group != 0) else {
+        let Some(group) = self.group() else {
             return false;
         };
         let own = if self.login {
@@ -2108,6 +2231,29 @@ impl Foreground {
         own && program_name(group).is_some_and(|name| at_prompt(&name))
     }
 
+    /// Whether a program of the terminal, or one that they started on a
+    /// terminal of its own, as a script's `ssh`, may pass on the output of
+    /// another machine, of a container, or of another terminal's programs,
+    /// as [`is_relay`] tells of its name: what the terminal reads then is
+    /// not surely a program's of this machine that runs in it. A terminal
+    /// of no process that can be read counts as one too. A look at the
+    /// processes and at their children, some hundreds of microseconds.
+    pub fn may_relay(&self) -> bool {
+        any_relays(&terminal_processes(&self.tty))
+    }
+
+    /// Whether [`Foreground::may_relay`] tells so of the programs of the
+    /// terminal's foreground alone, and of those that they started: an
+    /// `ssh` that the shell runs in the background is none of the program
+    /// in front. A process of another user's, whose group cannot be read,
+    /// counts among them.
+    pub fn foreground_may_relay(&self) -> bool {
+        let group = self.group();
+        let mut processes = terminal_processes(&self.tty);
+        processes.retain(|process| Some(process.group) == group || process.group == 0);
+        any_relays(&processes)
+    }
+
     /// The shell that `login` started, as [`shell_of`] finds it among the
     /// terminal's processes, once found; it keeps its process for as long
     /// as the terminal lives, as one that `exec` replaces keeps it.
@@ -2117,6 +2263,21 @@ impl Foreground {
         }
         self.shell
     }
+}
+
+/// Whether one of `processes`, or one that they started, passes on the
+/// output of programs that run elsewhere, as [`is_relay`] tells of its
+/// name; of none, as none can be read, it may.
+fn any_relays(processes: &[Process]) -> bool {
+    if processes.is_empty() {
+        return true;
+    }
+    let ids: Vec<u32> = processes.iter().map(|process| process.id).collect();
+    processes.iter().any(|process| is_relay(&process.name))
+        || descendants(&ids)
+            .into_iter()
+            .filter_map(program_name)
+            .any(|name| is_relay(&name))
 }
 
 /// Whether `program`, by its name, is a shell that may be at its prompt:
@@ -2132,6 +2293,71 @@ fn at_prompt(program: &str) -> bool {
 pub fn is_shell(program: &str) -> bool {
     let program = program.trim_start_matches('-');
     SHELLS.contains(&program) || is_tmux_title(program)
+}
+
+/// The programs that pass on the output of another machine's programs, of
+/// a container's, or of another terminal's: of remote shells, of containers
+/// and virtual machines, of serial lines, and the multiplexers, whose panes
+/// may run any of them out of sight.
+const RELAYS: [&str; 44] = [
+    // Remote shells.
+    "ssh",
+    "slogin",
+    "dbclient",
+    "autossh",
+    "mosh",
+    "mosh-client",
+    "et",
+    "tsh",
+    "plink",
+    "telnet",
+    "rlogin",
+    "rsh",
+    "session-manager-plugin",
+    "tailscale",
+    "Tailscale",
+    "waypipe",
+    // Containers and virtual machines.
+    "docker",
+    "docker-compose",
+    "podman",
+    "nerdctl",
+    "container",
+    "kubectl",
+    "k9s",
+    "oc",
+    "limactl",
+    "colima",
+    "orb",
+    "orbctl",
+    "multipass",
+    "incus",
+    "lxc",
+    "machinectl",
+    "devcontainer",
+    "vagrant",
+    "adb",
+    // Serial lines.
+    "cu",
+    "minicom",
+    "picocom",
+    "tio",
+    // Multiplexers.
+    "tmux",
+    "screen",
+    "zellij",
+    "dtach",
+    "abduco",
+];
+
+/// Whether `program`, by its name, passes on the output of programs that
+/// run elsewhere, as [`RELAYS`] has them; a name cut to 15 bytes, as Linux
+/// keeps it, included.
+fn is_relay(program: &str) -> bool {
+    is_tmux_title(program)
+        || RELAYS
+            .iter()
+            .any(|relay| program == *relay || (program.len() == 15 && relay.starts_with(program)))
 }
 
 /// Whether `program` is tmux by the title that it gives its processes,
@@ -2161,6 +2387,69 @@ pub fn host_name() -> String {
         .position(|&byte| byte == 0)
         .unwrap_or(name.len());
     String::from_utf8_lossy(&name[..end]).into_owned()
+}
+
+/// Opens the regular file at `path`, its real path, to read it: none of
+/// anything else, such as a folder, a link, a device or a named pipe, which
+/// is not opened, as an open alone may wait or change what it opens; nor of
+/// one that became so meanwhile, which is opened without a wait, and closed
+/// unread.
+pub fn open_regular(path: &Path) -> Option<std::fs::File> {
+    open_regular_file(path).ok()
+}
+
+/// Opens the regular file at `path` as [`open_regular`] does, telling why
+/// where it does not: an invalid input for one that is not regular.
+pub fn open_regular_file(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let regular = |metadata: std::fs::Metadata| {
+        if metadata.is_file() {
+            Ok(())
+        } else {
+            Err(std::io::ErrorKind::InvalidInput.into())
+        }
+    };
+    regular(std::fs::symlink_metadata(path)?)?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)?;
+    regular(file.metadata()?).map(|()| file)
+}
+
+/// The id that the system gives this machine, as programs read it: on
+/// macOS, the hardware's UUID, in capitals; elsewhere, `/etc/machine-id`.
+/// None where the system tells none.
+pub fn machine_id() -> Option<String> {
+    #[cfg(target_vendor = "apple")]
+    {
+        use std::fmt::Write as _;
+
+        let mut id = [0u8; 16];
+        let wait = libc::timespec {
+            tv_sec: 1,
+            tv_nsec: 0,
+        };
+        // SAFETY: the buffer is as long as a UUID, which the call writes,
+        // and the time that it waits at most outlives it.
+        if unsafe { libc::gethostuuid(id.as_mut_ptr(), &wait) } != 0 {
+            return None;
+        }
+        let mut text = String::with_capacity(36);
+        for (at, byte) in id.iter().enumerate() {
+            if matches!(at, 4 | 6 | 8 | 10) {
+                text.push('-');
+            }
+            let _ = write!(text, "{byte:02X}");
+        }
+        Some(text)
+    }
+    #[cfg(not(target_vendor = "apple"))]
+    {
+        let id = std::fs::read_to_string("/etc/machine-id").ok()?;
+        Some(id.trim_end().to_owned()).filter(|id| !id.is_empty())
+    }
 }
 
 /// Stops the process group `group` at once, of SIGKILL, as a program that
@@ -2494,6 +2783,8 @@ mod tests {
     /// Whether `sh` kept a descriptor without the mark, at 100 or above,
     /// after `marking` ran in the child between fork and exec.
     fn kept_after(mut marking: impl FnMut() + Send + Sync + 'static) -> bool {
+        // Before the fork, as `spawn` does.
+        Account::current();
         let file = std::fs::File::open("/dev/null").unwrap();
         // SAFETY: `fcntl` duplicates the file's descriptor, which stays
         // open, and the copy has no mark.
@@ -2518,7 +2809,7 @@ mod tests {
         match String::from_utf8_lossy(&output.stdout).trim() {
             "kept" => true,
             "closed" => false,
-            other => panic!("{other:?}"),
+            other => panic!("{other:?}, {output:?}"),
         }
     }
 
@@ -3129,8 +3420,20 @@ mod tests {
             [
                 pair("ENV", "/App/Resources/shell-integration/bash/lokyr.bash"),
                 pair("LOKYR_BASH_INJECT", "1"),
+                pair("LOKYR_BASH_HISTFILE", "1"),
                 pair("LOKYR_BASH_ENV", "/Users/me/.shrc"),
             ]
+        );
+        // Of a history's file that the environment names, that one.
+        let mut named = env.clone();
+        named.extend([pair("HISTFILE", "/Users/me/history")]);
+        let bash = integration(Path::new("/opt/homebrew/bin/bash"), dir, &named).unwrap();
+        assert!(
+            bash.env
+                .iter()
+                .all(|(name, _)| name != "LOKYR_BASH_HISTFILE"),
+            "{:?}",
+            bash.env
         );
         assert_eq!(
             integration(Path::new("/bin/bash"), dir, &env).is_none(),

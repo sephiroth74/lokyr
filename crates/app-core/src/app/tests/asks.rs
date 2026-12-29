@@ -356,6 +356,25 @@ fn a_link_asks_first_and_the_config_keeps_the_answer() {
     assert!(app.links_chosen == (None, None));
 }
 
+#[test]
+fn the_context_menu_s_show_in_finder_opens_nothing_and_asks_nothing() {
+    let (mut fake, mut app, window, _) = pasting("reveal", "", links());
+    // A file, a program and a folder, each at the place that its links
+    // lead to.
+    for col in [22, 33, 46] {
+        right_click(&mut fake, &mut app, window, cell(col, 0), Modifiers::NONE);
+        let id = "links.reveal".to_owned();
+        assert!(!context_menu(&fake, window).2.contains(&id));
+        fake.send(&mut app, window, WindowEvent::ContextCommand(id));
+        resolved(&mut fake, &mut app);
+    }
+    assert_eq!(
+        fake.revealed(),
+        [real("/etc/hosts"), real("/usr/bin/true"), real("/usr")]
+    );
+    assert!(fake.opened().is_empty() && fake.alerts().is_empty());
+}
+
 /// The path that `path`'s links lead to.
 fn real(path: &str) -> String {
     std::fs::canonicalize(path).unwrap().display().to_string()

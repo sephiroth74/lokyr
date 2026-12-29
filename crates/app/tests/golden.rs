@@ -17,7 +17,9 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use lokyr_app_core::{ImageGrid, InlineImages};
 use lokyr_font_coretext::CoreText;
+use lokyr_platform_core::fake::Fake;
 use lokyr_plugin_sdk::host::{Color, GroupId, GroupInfo, PaneId, TabId, TabInfo, WindowId};
 use lokyr_plugin_sdk::message::Data;
 use lokyr_plugin_sdk::view::{
@@ -26,7 +28,7 @@ use lokyr_plugin_sdk::view::{
 };
 use lokyr_render_core::{CellBatch, CursorShape, DisplayList, Item, Rect, Renderer};
 use lokyr_render_metal::{Gpu, MetalRenderer};
-use lokyr_text_core::{FontConfig, Size};
+use lokyr_text_core::{FontBackend, FontConfig, Size, sample};
 use lokyr_ui_core::animation::Animations;
 use lokyr_ui_core::field::Fields;
 use lokyr_ui_core::font::Font;
@@ -39,7 +41,7 @@ use lokyr_ui_core::theme::Theme;
 use lokyr_ui_core::tree::{NodeId, Tree};
 use lokyr_vt_core::parser::Parser;
 use lokyr_vt_core::terminal::{
-    MatchCells, Options, Scroll, SelectionShape, SelectionUnit, Snapshot, Terminal,
+    MatchCells, Options, Placed, Scroll, SelectionShape, SelectionUnit, Snapshot, Terminal,
 };
 
 /// The pixels around the cells, as a window's padding.
@@ -139,14 +141,27 @@ impl Drawing {
     fn batch(
         &mut self,
         scene: &Scene,
-        (x, y): (i32, i32),
+        origin: (i32, i32),
     ) -> (CellBatch, lokyr_render_core::Color) {
+        let (batch, background, _) = self.batch_and_images(scene, origin);
+        (batch, background)
+    }
+
+    /// [`Drawing::batch`], and the images that the screen shows, placed
+    /// in cells of the font's cell.
+    fn batch_and_images(
+        &mut self,
+        scene: &Scene,
+        (x, y): (i32, i32),
+    ) -> (CellBatch, lokyr_render_core::Color, Vec<Placed>) {
         let theme = Theme::builtin();
         let light = scene.highlights.as_ref().is_some_and(|shown| shown.light)
             || scene.blocks.is_some_and(|(_, light)| light);
         let variant = theme.variant(!light);
         let mut terminal = Terminal::new(scene.columns, scene.rows, Options::default());
         terminal.set_default_colors(variant.colors.clone());
+        let cell = *self.font.cell();
+        terminal.set_cell_size(cell.width as u16, cell.height as u16);
         Parser::new().advance(&mut terminal, scene.text.as_bytes());
         if let Some((from, to)) = scene.selection {
             terminal.select(from, to, SelectionShape::Cells, SelectionUnit::Cell, "");
@@ -191,7 +206,11 @@ impl Drawing {
             &mut self.font,
         );
         cells::highlight(&mut batch, &snapshot, variant.match_colors());
-        (batch, cells::background(&snapshot))
+        (
+            batch,
+            cells::background(&snapshot),
+            snapshot.images().to_vec(),
+        )
     }
 
     /// `scenes`, one under the other, drawn offscreen: the image's width,
@@ -930,6 +949,25 @@ fn widgets_tree() -> Node {
         pop_up("unset", &["Menlo"], None, ControlSize::Small),
         held,
     ]);
+    let slider = |key: &str, value: f64, size: ControlSize, disabled: bool| {
+        Node::new(Kind::Slider(view::Slider {
+            value,
+            size,
+            disabled,
+            ..view::Slider::default()
+        }))
+        .key(key)
+        .layout(Box {
+            width: Length::Points(90.0),
+            ..Box::default()
+        })
+    };
+    let sliders = row(vec![
+        slider("large", 0.3, ControlSize::Large, false),
+        slider("regular", 0.0, ControlSize::Regular, false),
+        slider("small", 1.0, ControlSize::Small, false),
+        slider("dimmed", 0.6, ControlSize::Mini, true),
+    ]);
     let panel = Node::container(vec![
         buttons,
         actions,
@@ -937,6 +975,7 @@ fn widgets_tree() -> Node {
         checks,
         row(vec![every]),
         pop_ups,
+        sliders,
         searches,
         toggles,
         Node::separator(),
@@ -1253,6 +1292,7 @@ fn check_tree_of(
             fields: &fields,
             hovered,
             pressed,
+            slid: None,
             lists: &lists,
             motion: None,
             fills: Fills::All,
@@ -1777,6 +1817,360 @@ fn an_image_under_the_text_draws_over_the_cells_backgrounds_as_its_golden_images
     }
 }
 
+/// A picture as a photo's: a sky that fades down to a sea, a sun and two
+/// hills, of 96 by 60 pixels.
+fn landscape() -> (u32, u32, Vec<u8>) {
+    let (width, height) = (96, 60);
+    let mut pixels = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            let (across, down) = (x as f32, y as f32);
+            let hill = |top: f32, middle: f32, steep: f32| {
+                down > top + (across - middle).powi(2) * steep && down < 42.0
+            };
+            let sun = (across - 70.0).hypot(down - 14.0) < 8.0;
+            let color = if down >= 42.0 {
+                [30, 90, 140 + (y as u8 - 42) * 3]
+            } else if hill(20.0, 24.0, 0.03) {
+                [60, 120, 70]
+            } else if hill(28.0, 58.0, 0.02) {
+                [90, 150, 90]
+            } else if sun {
+                [255, 210, 90]
+            } else {
+                [120 + y as u8 * 3, 170 + y as u8, 230]
+            };
+            pixels.extend(color);
+            pixels.push(255);
+        }
+    }
+    (width, height, pixels)
+}
+
+#[test]
+fn a_background_image_draws_under_the_cells_as_its_golden_images_of_each_fit() {
+    use lokyr_ui_core::wallpaper::{Fit, Wallpaper};
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        let scene = Scene {
+            name: "background-image",
+            columns: 34,
+            rows: 9,
+            text: "$ ls\r\n\x1b[34mcrates\x1b[0m  Cargo.toml  README.md\r\n$ \x1b[7m git log \x1b[0m\r\n\x1b[33m264eb2a\x1b[0m A budget\r\n\x1b[33m579feca\x1b[0m A check\r\n\x1b[42;30m done \x1b[0m\r\n$ ".to_owned(),
+            cursor: Some(CursorShape::Block),
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (batch, background) = drawing.batch(&scene, origin);
+        let width = u32::from(scene.columns) * batch.cell_width + 2 * MARGIN;
+        let height = u32::from(scene.rows) * batch.cell_height + 2 * MARGIN;
+        let (own_width, own_height, pixels) = landscape();
+        let picture = drawing
+            .renderer
+            .picture_of_pixels(&pixels, own_width, own_height)
+            .unwrap()
+            .expect("a picture");
+        let updates = drawing.font.texture_updates();
+        drawing.renderer.update_textures(&updates).unwrap();
+        for (name, fit) in [
+            ("cover", Fit::Cover),
+            ("contain", Fit::Contain),
+            ("tile", Fit::Tile),
+            ("center", Fit::Center),
+        ] {
+            let image = Wallpaper {
+                picture,
+                copy: fit
+                    .copy((own_width, own_height), (width, height), f64::from(scale))
+                    .unwrap(),
+                repeats: fit == Fit::Tile,
+                opacity: 0.3,
+            };
+            let window = lokyr_render_core::Rect {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            };
+            let list = DisplayList {
+                background,
+                items: vec![image.over(window).unwrap(), Item::Cells(batch.clone())],
+                frame: drawing.font.atlas_frame(),
+            };
+            let pixels = drawing
+                .renderer
+                .draw_offscreen(&list, width, height)
+                .unwrap();
+            let most = (f64::from(width * height) * SHARE) as usize;
+            compare(
+                &format!("{}-{name}-{scale}x", scene.name),
+                (width, height, &pixels),
+                most,
+            );
+        }
+    }
+}
+
+/// A sixel string of an image of `cell`'s 8 columns by a row and a half,
+/// of a transparent background: bands of two columns each, red, green and
+/// blue of RGB registers, and yellow of an HLS register drawn on every
+/// other row of pixels, so that the cells' background shows through.
+fn sixel_bands((cell_width, cell_height): (u32, u32)) -> String {
+    let (width, height) = (8 * cell_width, cell_height * 3 / 2);
+    let mut sixel = format!(
+        "\x1bP0;1q\"1;1;{width};{height}#1;2;100;0;0#2;2;0;100;0#3;2;0;0;100#4;1;180;50;100"
+    );
+    let bands = height.div_ceil(6);
+    for band in 0..bands {
+        // The rows of pixels of the last band that the image takes.
+        let rows = (height - band * 6).min(6);
+        let full = (1_u8 << rows) - 1;
+        for color in 1..=4_u32 {
+            let bits = if color == 4 { full & 0b01_0101 } else { full };
+            let skip = (color - 1) * 2 * cell_width;
+            sixel.push_str(&format!(
+                "#{color}!{skip}?!{}{}$",
+                2 * cell_width,
+                char::from(b'?' + bits)
+            ));
+        }
+        sixel.push('-');
+    }
+    sixel.push_str("\x1b\\");
+    sixel
+}
+
+#[test]
+fn a_sixel_image_draws_under_the_text_that_carves_it_as_its_golden_images() {
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        let cell = *drawing.font.cell();
+        // The first row of a blue background, the image after `ab` on it,
+        // text written over its second row, then a row after it.
+        let text = format!(
+            "\x1b[44m\x1b[Kab\x1b[0m{}\x1b[2;5Hxy\x1b[3;1Hafter",
+            sixel_bands((cell.width, cell.height))
+        );
+        let scene = Scene {
+            name: "sixel",
+            columns: 12,
+            rows: 3,
+            text,
+            cursor: None,
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (batch, background, placed) = drawing.batch_and_images(&scene, origin);
+        // The image, and the pieces around the two cells that the text
+        // took out of it.
+        assert_eq!(
+            placed
+                .iter()
+                .map(|placed| (placed.column, placed.row, placed.columns, placed.rows))
+                .collect::<Vec<_>>(),
+            [(2, 0, 8, 1), (2, 1, 2, 1), (6, 1, 4, 1)]
+        );
+        compare_images(&mut drawing, &scene, scale, (batch, background), &placed);
+    }
+}
+
+/// Compares `scene`, of its `batch` and its background, with its golden
+/// image at `scale`, its images as `placed` tells them drawn as the app
+/// draws them: over the cells' backgrounds, and under the text or over it.
+fn compare_images(
+    drawing: &mut Drawing,
+    scene: &Scene,
+    scale: u32,
+    (mut batch, background): (CellBatch, lokyr_render_core::Color),
+    placed: &[Placed],
+) {
+    let (cell_width, cell_height) = (batch.cell_width, batch.cell_height);
+    let mut layers = InlineImages::default().items(
+        &mut drawing.renderer,
+        &Fake::default(),
+        placed,
+        ImageGrid {
+            pane: 1,
+            corner: (batch.x, batch.y),
+            up: 0,
+            cell: (cell_width, cell_height),
+            size: (scene.columns, scene.rows),
+        },
+        Instant::now(),
+    );
+    assert!(layers.below.is_empty());
+    let backgrounds = lokyr_render_core::CellBatch {
+        backgrounds: std::mem::take(&mut batch.backgrounds),
+        glyphs: Vec::new(),
+        lines: Vec::new(),
+        cursor: None,
+        ..batch
+    };
+    let width = u32::from(scene.columns) * cell_width + 2 * MARGIN;
+    let height = u32::from(scene.rows) * cell_height + 2 * MARGIN;
+    let mut items = vec![Item::Cells(backgrounds)];
+    items.append(&mut layers.under);
+    items.push(Item::Cells(batch));
+    items.append(&mut layers.over);
+    let list = DisplayList {
+        background,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let name = format!("{}-{scale}x", scene.name);
+    compare(&name, (width, height, &pixels), most);
+}
+
+/// kitty's command that keeps the image `id`, of `columns` by `rows` cells
+/// of `cell` pixels, each half of its columns of a color, in base64.
+fn halves(id: u32, (columns, rows): (u32, u32), cell: (u32, u32), colors: [&str; 2]) -> String {
+    let (width, height) = (columns * cell.0, rows * cell.1);
+    let half = width as usize / 2;
+    let row = format!(
+        "{}{}",
+        colors[0].repeat(half),
+        colors[1].repeat(width as usize - half)
+    );
+    format!(
+        "\x1b_Ga=t,q=2,f=24,i={id},s={width},v={height};{}\x1b\\",
+        row.repeat(height as usize)
+    )
+}
+
+#[test]
+fn an_image_beside_the_one_it_is_relative_to_draws_as_its_golden_images() {
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        let cell = (drawing.font.cell().width, drawing.font.cell().height);
+        // An image of 4 cells by 2, red and blue, under the text; a green
+        // and yellow one on its lower right corner, over the text; and one
+        // whose left half is left of the screen, of which the right, cyan,
+        // shows.
+        let text = format!(
+            "{}{}{}\x1b[1;3H\x1b_Ga=p,q=2,i=1,z=-1,C=1\x1b\\\
+             \x1b_Ga=p,q=2,i=2,P=1,H=3,V=1\x1b\\\
+             \x1b_Ga=p,q=2,i=3,P=1,H=-4,V=1\x1b\\\
+             \x1b[Hrelative\x1b[2Hto another\x1b[3Hafter",
+            halves(1, (4, 2), cell, ["/wAA", "AAD/"]),
+            halves(2, (2, 1), cell, ["AP8A", "//8A"]),
+            halves(3, (4, 1), cell, ["/wD/", "AP//"]),
+        );
+        let scene = Scene {
+            name: "relative-images",
+            columns: 12,
+            rows: 3,
+            text,
+            cursor: None,
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (batch, background, placed) = drawing.batch_and_images(&scene, origin);
+        assert_eq!(
+            placed
+                .iter()
+                .map(|placed| (placed.column, placed.row, placed.columns, placed.rows))
+                .collect::<Vec<_>>(),
+            [(2, 0, 4, 2), (5, 1, 2, 1), (0, 1, 2, 1)]
+        );
+        compare_images(&mut drawing, &scene, scale, (batch, background), &placed);
+    }
+}
+
+#[test]
+fn the_images_that_the_text_shows_draw_as_their_golden_images() {
+    // A cell of an image, of its row and its column in it.
+    let shown = |row: usize, column: usize| {
+        let number = [
+            '\u{305}', '\u{30D}', '\u{30E}', '\u{310}', '\u{312}', '\u{33D}', '\u{33E}',
+        ];
+        format!("\u{10EEEE}{}{}", number[row], number[column])
+    };
+    let row = |row: usize, columns: std::ops::Range<usize>| -> String {
+        columns.map(|column| shown(row, column)).collect()
+    };
+    for scale in [1, 2] {
+        let Some(mut drawing) = Drawing::new(scale as f32) else {
+            return;
+        };
+        let cell = (drawing.font.cell().width, drawing.font.cell().height);
+        // An image of 4 cells by 2, red and blue: its first row after `ab`,
+        // of a letter over a cell of it, and the second row's last three
+        // cells, elsewhere. Then one of 2 cells by 1, green and yellow,
+        // twice as large in the middle of 7 cells by 2 of a gray
+        // background, a cell and a half each side of it, and text over two
+        // cells of its second row.
+        let text = format!(
+            "{}{}\x1b_Ga=p,q=2,U=1,i=1,c=4,r=2\x1b\\\x1b_Ga=p,q=2,U=1,i=2,c=7,r=2\x1b\\\
+             \x1b[Hab\x1b[38;5;1m{}\x1b[0mx\x1b[38;5;1m{}\x1b[2;8H{}\
+             \x1b[3H\x1b[38;5;2;48;5;240m{}\x1b[4H{}\x1b[39mok\x1b[38;5;2m{}\x1b[0mend",
+            halves(1, (4, 2), cell, ["/wAA", "AAD/"]),
+            halves(2, (2, 1), cell, ["AP8A", "//8A"]),
+            row(0, 0..1),
+            row(0, 2..4),
+            row(1, 1..4),
+            row(0, 0..7),
+            row(1, 0..3),
+            row(1, 5..7),
+        );
+        let scene = Scene {
+            name: "text-images",
+            columns: 12,
+            rows: 4,
+            text,
+            cursor: None,
+            selection: None,
+            shapes: false,
+            fade: None,
+            blocks: None,
+            highlights: None,
+        };
+        let origin = (MARGIN as i32, MARGIN as i32);
+        let (batch, background, placed) = drawing.batch_and_images(&scene, origin);
+        assert_eq!(
+            placed
+                .iter()
+                .map(|placed| (placed.column, placed.row, placed.columns, placed.rows))
+                .collect::<Vec<_>>(),
+            [
+                (2, 0, 1, 1),
+                (4, 0, 2, 1),
+                (7, 1, 3, 1),
+                (0, 2, 7, 1),
+                (0, 3, 3, 1),
+                (5, 3, 2, 1),
+            ]
+        );
+        // The placeholders' own glyphs are none.
+        assert_eq!(batch.glyphs.len(), "abxokend".len());
+        compare_images(&mut drawing, &scene, scale, (batch, background), &placed);
+    }
+}
+
 /// The pane of a scene of the commands' blocks, 16 columns by 4 rows, in
 /// the built-in theme's dark variant: `seq 1 6`, which failed, then the
 /// prompt's row, a selection over `6` and the prompt; scrolled as `scroll`
@@ -2135,6 +2529,102 @@ fn the_find_bar_draws_as_its_golden_images() {
 }
 
 #[test]
+fn the_completions_popup_draws_as_its_golden_images() {
+    use lokyr_plugin_sdk::host::{Completion, CompletionKind, PastCommand};
+    let of = |kind, name: &str| Completion {
+        kind,
+        name: name.to_owned(),
+        erase: 0,
+        insert: name[1..].to_owned(),
+        goes_on: kind == CompletionKind::Folder,
+        description: None,
+    };
+    let completions = [
+        of(CompletionKind::Folder, "make"),
+        of(CompletionKind::Command, "makewhatis"),
+        of(CompletionKind::File, "my file.txt"),
+    ];
+    let past = [PastCommand {
+        line: "make test --all".to_owned(),
+        here: true,
+        time: None,
+    }];
+    // Its first item selected, as its key opens it, and none, as typing
+    // does.
+    let popup = |selected| {
+        let texts = ("Completions", "History");
+        let popup =
+            lokyr_completions::popup_view("m", &completions, &past, selected, texts, POINTS as f32);
+        Node::container(vec![popup]).layout(Box {
+            padding: Edges::all(16.0),
+            ..Box::default()
+        })
+    };
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            for (name, selected) in [("completions", Some(0)), ("completions-typed", None)] {
+                check_tree(name, &popup(selected), (dark, scale), |_| {
+                    (None, None, None, None)
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn the_completions_of_a_shell_draw_their_descriptions_as_their_golden_images() {
+    use lokyr_plugin_sdk::host::{Completion, CompletionKind, PastCommand};
+    let of = |kind, name: &str, description: &str| Completion {
+        kind,
+        name: name.to_owned(),
+        erase: 0,
+        insert: name.to_owned(),
+        goes_on: false,
+        description: Some(description.to_owned()).filter(|text| !text.is_empty()),
+    };
+    use CompletionKind::{Argument, Option as Flag};
+    let completions = [
+        of(Argument, "checkout", "switch branches or restore files"),
+        of(
+            Argument,
+            "cherry-pick",
+            "apply the changes that some commits made",
+        ),
+        of(Argument, "clone", ""),
+        of(
+            Flag,
+            "--exec-path",
+            "the folder of git's own programs, or where they are kept, whatever it is that calls",
+        ),
+        of(Flag, "-C", "run as if git was started in a folder"),
+    ];
+    let past = [PastCommand {
+        line: "git commit --all --message 'A message that goes over both of the columns'"
+            .to_owned(),
+        here: true,
+        time: None,
+    }];
+    let texts = ("Completions", "History");
+    let popup =
+        lokyr_completions::popup_view("git ", &completions, &past, Some(0), texts, POINTS as f32);
+    let popup = Node::container(vec![popup]).layout(Box {
+        padding: Edges::all(16.0),
+        ..Box::default()
+    });
+    for dark in [false, true] {
+        for scale in [1, 2] {
+            check_tree_of(
+                "completions-described",
+                &popup,
+                (dark, scale, 680.0),
+                |_| (None, None, None, None),
+                &lokyr_ui_core::paint::NO_PREVIEWS,
+            );
+        }
+    }
+}
+
+#[test]
 fn a_selection_draws_as_its_golden_image() {
     for scale in [1, 2] {
         check(&selection(), scale);
@@ -2361,9 +2851,10 @@ fn the_theme_editor_s_previews_draw_in_the_theme_shown_as_their_golden_images() 
 fn the_themes_page_s_cards_flow_narrow_and_wide_as_their_golden_images() {
     use lokyr_plugin_sdk::theme::ThemeColor;
     use lokyr_ui_core::paint::{PreviewColors, Previews};
-    // Five themes of their own backgrounds, the third the one in force;
-    // two to a row in a narrow page, four in a wide one, the last row of
-    // one card as wide as the others.
+    // Five themes of their own backgrounds, the third the one in force, the
+    // last one lacking the theme that it extends; two to a row in a narrow
+    // page, four in a wide one, the last row of one card as wide as the
+    // others.
     let themes = [
         ("Lokyr Light", false, None),
         ("Lokyr Dark", true, None),
@@ -2388,7 +2879,13 @@ fn the_themes_page_s_cards_flow_narrow_and_wide_as_their_golden_images() {
             .collect(),
         ..Previews::new()
     };
-    let names: Vec<&str> = themes.iter().map(|&(name, ..)| name).collect();
+    let names: Vec<(&str, Option<String>)> = themes
+        .iter()
+        .map(|&(name, ..)| {
+            let lacks = "Extends “Harbor at Night”, which Lokyr doesn't have";
+            (name, (name == "Moss").then(|| lacks.to_owned()))
+        })
+        .collect();
     let root = Node::container(vec![lokyr_settings::theme_cards(
         "dark",
         &names,
@@ -3335,6 +3832,7 @@ fn check_tab_bar((name, style, position, (width, height), shown): Bar, (dark, sc
             fields: &Fields::new(),
             hovered: tree.by_key(&hovered),
             pressed: None,
+            slid: None,
             lists: &Lists::new(),
             motion: Some((&animations, now)),
             fills: Fills::All,
@@ -3595,6 +4093,75 @@ fn check_image(name: &str, image: &lokyr_plugin_sdk::image::ImageSpec, dark: boo
     let most = (f64::from(info.width * info.height) * SHARE) as usize;
     let name = format!("{name}-{}x", scale as u32);
     compare(&name, (info.width, info.height, &pixels), most);
+}
+
+#[test]
+fn an_icon_and_a_text_draw_in_the_middle_of_their_card() {
+    use lokyr_plugin_sdk::image::{CellRow, ImageBackground, ImageSpec};
+    let Ok(mut drawing) = lokyr_app_core::Drawing::<Images>::new(FontConfig::default()) else {
+        eprintln!("no Metal device: the card is not looked at");
+        return;
+    };
+    let theme = Theme::builtin();
+    let window = lokyr_kernel::config::WindowConfig::default();
+    // A file's icon and a folder's, a letter, a wide character, a name.
+    for (text, scale, alone) in [
+        ("\u{f0219}", 4.0, true),
+        ("\u{f115}", 8.0, true),
+        ("A", 4.0, true),
+        ("漢", 4.0, true),
+        ("una nota.txt", 3.0, false),
+    ] {
+        let (mut kept, mut last) = (std::collections::BTreeMap::new(), 0);
+        let mut painter = lokyr_app_core::ImagePainter {
+            drawing: Some(&mut drawing),
+            kept: (&mut kept, &mut last),
+            colors: &theme.variant(true).colors,
+            widths: lokyr_vt_core::unicode::Widths::default(),
+            look: TextLook::default(),
+            padding: (window.padding_x, window.padding_y),
+            scale,
+        };
+        let card = ImageSpec {
+            rows: vec![CellRow {
+                text: text.to_owned(),
+                runs: Vec::new(),
+            }],
+            background: ImageBackground::Clear,
+            ..ImageSpec::default()
+        };
+        let pixels = painter.draw_centered(&card).unwrap().pixels;
+        let (width, height) = (pixels.width as usize, pixels.height as usize);
+        // Within the card's border, what is not of its color.
+        let inset = (scale as usize) * 2;
+        let rgba = pixels.rgba.as_chunks::<4>().0;
+        let card = rgba[inset * width + inset];
+        let shows = |x: usize, y: usize| {
+            let pixel = rgba[y * width + x];
+            pixel.iter().zip(card).any(|(&a, b)| a.abs_diff(b) > 16)
+        };
+        let (across, down) = (inset..width - inset, inset..height - inset);
+        let columns: Vec<_> = across
+            .clone()
+            .filter(|&x| down.clone().any(|y| shows(x, y)))
+            .collect();
+        let rows: Vec<_> = down
+            .clone()
+            .filter(|&y| across.clone().any(|x| shows(x, y)))
+            .collect();
+        let sides = |shown: &[usize], size: usize| {
+            let (first, last) = (shown[0], shown[shown.len() - 1]);
+            (first, size - 1 - last)
+        };
+        // Of a pixel or two, as a glyph's edges fade.
+        let (left, right) = sides(&columns, width);
+        assert!(left.abs_diff(right) <= 3, "{text:?}: {left} and {right}");
+        let (over, under) = sides(&rows, height);
+        assert!(
+            !alone || over.abs_diff(under) <= 3,
+            "{text:?}: {over} over and {under} under"
+        );
+    }
 }
 
 #[test]
@@ -3900,6 +4467,89 @@ fn check_read_only(dark: bool, scale: u32) {
     let variant = if dark { "dark" } else { "light" };
     compare(
         &format!("read-only-{variant}-{scale}x"),
+        (width, height, &pixels),
+        most,
+    );
+}
+
+/// The line suggested at three prompts, one under the other, in the dark
+/// theme or the light one, each faint after the cursor: one that its row
+/// holds, with the caps of the keys that take it; one that goes on to the
+/// next row; and one that a right prompt and the screen's end cut short.
+fn check_suggestion(dark: bool, scale: u32) {
+    let Some(mut drawing) = Drawing::new(scale as f32) else {
+        return;
+    };
+    let theme = Theme::builtin();
+    let variant = theme.variant(dark);
+    let prompt = |typed: &str| format!("\x1b[32m~/lokyr\x1b[0m $ {typed}");
+    let scenes = [
+        (1, prompt("git com"), "mit -m \"Fix the build\"", "→"),
+        (
+            2,
+            prompt("rsync"),
+            " --archive --verbose ./target/site/ lokyr.dev:site",
+            "⌃F",
+        ),
+        (
+            1,
+            format!("{}\x1b[s\x1b[1;40H\x1b[36mmain\x1b[0m\x1b[u", prompt("car")),
+            "go test --workspace --no-fail-fast",
+            "→",
+        ),
+    ];
+    let (columns, cell) = (44, *drawing.font.cell());
+    drawing.font.begin_frame();
+    let (mut items, mut y) = (Vec::new(), MARGIN);
+    let mut background = lokyr_render_core::Color::CLEAR;
+    for (rows, text, rest, keys) in scenes {
+        let mut terminal = Terminal::new(columns, rows, Options::default());
+        terminal.set_default_colors(variant.colors.clone());
+        Parser::new().advance(&mut terminal, text.as_bytes());
+        let mut snapshot = Snapshot::default();
+        terminal.snapshot(&mut snapshot);
+        let cursor = CursorLook {
+            shape: CursorShape::Block,
+            thickness: cell.underline_thickness.max(1),
+            length: 1.0,
+        };
+        let corner = (MARGIN as i32, y as i32);
+        let look = TextLook::default();
+        let font = &mut drawing.font;
+        let mut batch = cells::cells_with(&snapshot, &cell, corner, None, Some(cursor), look, font);
+        let width = cells::key_width(font, keys, scale as f32);
+        let key = (width / cell.width as f32).ceil() as u16;
+        let faint = (look.config.faint_opacity.value(), key);
+        let drew = cells::suggest(&mut batch, &snapshot, &cell, rest, faint, font);
+        let drew = drew.expect("a suggestion with room");
+        assert_eq!(drew.cut, rows == 1 && text.contains("main"));
+        background = cells::background(&snapshot);
+        items.push(Item::Cells(batch));
+        if let Some((column, row)) = drew.key {
+            let left = MARGIN + u32::from(column) * cell.width;
+            let top = y + u32::from(row) * cell.height;
+            let place = (left as i32, top as i32, cell.height);
+            let look = (scale as f32, dark);
+            items.extend(cells::key_caps(font, &variant.tokens, keys, place, look).0);
+        }
+        y += u32::from(rows) * cell.height;
+    }
+    let (width, height) = (u32::from(columns) * cell.width + 2 * MARGIN, y + MARGIN);
+    let list = DisplayList {
+        background,
+        items,
+        frame: drawing.font.atlas_frame(),
+    };
+    let updates = drawing.font.texture_updates();
+    drawing.renderer.update_textures(&updates).unwrap();
+    let pixels = drawing
+        .renderer
+        .draw_offscreen(&list, width, height)
+        .unwrap();
+    let most = (f64::from(width * height) * SHARE) as usize;
+    let variant = if dark { "dark" } else { "light" };
+    compare(
+        &format!("suggestion-{variant}-{scale}x"),
         (width, height, &pixels),
         most,
     );
@@ -4447,6 +5097,15 @@ fn a_split_half_way_through_its_slide_draws_as_its_golden_images() {
 }
 
 #[test]
+fn a_suggestion_draws_faint_after_the_cursor_as_its_golden_images() {
+    for dark in [true, false] {
+        for scale in [1, 2] {
+            check_suggestion(dark, scale);
+        }
+    }
+}
+
+#[test]
 fn a_read_only_pane_s_lock_draws_as_its_golden_images() {
     for dark in [false, true] {
         for scale in [1, 2] {
@@ -4617,5 +5276,53 @@ fn floating_panes_bars_draw_within_their_boxes_as_their_golden_images() {
         for scale in [1, 2] {
             check_floating_bars(dark, scale);
         }
+    }
+}
+
+#[test]
+fn a_font_s_samples_draw_as_their_golden_images() {
+    // A line of each face that the system has on every Mac: of a fixed
+    // width, bold and slanted, of a proportional one, of one whose ink goes
+    // far past its line, smaller, and of another script's letters.
+    const FACES: &[(&str, &str)] = &[
+        ("Menlo", "Regular"),
+        ("Menlo", "Bold Italic"),
+        ("Times New Roman", "Regular"),
+        ("Zapfino", "Regular"),
+        ("Geeza Pro", "Regular"),
+    ];
+    for scale in [1, 2] {
+        let mut fonts = CoreText::with_font_smoothing(true);
+        let (width, height) = (560 * scale, 32 * scale);
+        let mut pixels = Vec::new();
+        for &(family, style) in FACES {
+            let faces = fonts.family(family).unwrap();
+            let face = faces.iter().find(|face| face.style == style).unwrap().id;
+            let text = sample::text_of(&mut fonts, face);
+            let color = [0x20, 0x40, 0x80];
+            let size = 20.0 * scale as f32;
+            let line =
+                sample::draw(&mut fonts, face, (&text, size), color, (width, height)).unwrap();
+            assert_eq!(line.height, height);
+            assert!(line.width <= width, "{family}: {}", line.width);
+            // On white, as a terminal's background shows through it.
+            for row in line.pixels.chunks_exact(line.width as usize) {
+                for &[red, green, blue, alpha] in row {
+                    let over = |part: u8| {
+                        let alpha = u32::from(alpha);
+                        ((u32::from(part) * alpha + 255 * (255 - alpha)) / 255) as u8
+                    };
+                    pixels.extend([over(red), over(green), over(blue), 255]);
+                }
+                pixels.resize(pixels.len() + 4 * (width - line.width) as usize, 255);
+            }
+        }
+        let height = height * FACES.len() as u32;
+        let most = (f64::from(width * height) * SHARE) as usize;
+        compare(
+            &format!("font-samples-{scale}x"),
+            (width, height, &pixels),
+            most,
+        );
     }
 }

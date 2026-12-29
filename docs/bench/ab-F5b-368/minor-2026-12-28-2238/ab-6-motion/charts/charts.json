@@ -1,0 +1,242 @@
+[
+  {
+    "file": "ab.svg",
+    "title": "A/B: lokyr-b against lokyr-a",
+    "kind": "ab",
+    "groups": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24
+    ]
+  },
+  {
+    "file": "motion-frames-per-s-kind-drag.svg",
+    "title": "Frames a second of the motion, kind drag",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "motion-frames-per-s-kind-resize.svg",
+    "title": "Frames a second of the motion, kind resize",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "motion-frames-per-s-blur-kind-drag.svg",
+    "title": "Frames a second of the motion, of blur, kind drag",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "motion-frames-per-s-blur-kind-resize.svg",
+    "title": "Frames a second of the motion, of blur, kind resize",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  },
+  {
+    "file": "motion-missed-frames-kind-drag.svg",
+    "title": "Frames missed, kind drag",
+    "kind": "bars",
+    "groups": [
+      4
+    ]
+  },
+  {
+    "file": "motion-missed-frames-kind-resize.svg",
+    "title": "Frames missed, kind resize",
+    "kind": "bars",
+    "groups": [
+      5
+    ]
+  },
+  {
+    "file": "motion-missed-frames-blur-kind-drag.svg",
+    "title": "Frames missed, of blur, kind drag",
+    "kind": "bars",
+    "groups": [
+      6
+    ]
+  },
+  {
+    "file": "motion-missed-frames-blur-kind-resize.svg",
+    "title": "Frames missed, of blur, kind resize",
+    "kind": "bars",
+    "groups": [
+      7
+    ]
+  },
+  {
+    "file": "motion-compositor-delay-ms-kind-drag.svg",
+    "title": "The compositor's delay, kind drag",
+    "kind": "bars",
+    "groups": [
+      8
+    ]
+  },
+  {
+    "file": "motion-compositor-delay-ms-kind-resize.svg",
+    "title": "The compositor's delay, kind resize",
+    "kind": "bars",
+    "groups": [
+      9
+    ]
+  },
+  {
+    "file": "motion-compositor-delay-ms-blur-kind-drag.svg",
+    "title": "The compositor's delay, of blur, kind drag",
+    "kind": "bars",
+    "groups": [
+      10
+    ]
+  },
+  {
+    "file": "motion-compositor-delay-ms-blur-kind-resize.svg",
+    "title": "The compositor's delay, of blur, kind resize",
+    "kind": "bars",
+    "groups": [
+      11
+    ]
+  },
+  {
+    "file": "motion-terminal-cpu-percent-kind-drag.svg",
+    "title": "Its CPU, kind drag",
+    "kind": "bars",
+    "groups": [
+      12
+    ]
+  },
+  {
+    "file": "motion-terminal-cpu-percent-kind-resize.svg",
+    "title": "Its CPU, kind resize",
+    "kind": "bars",
+    "groups": [
+      13
+    ]
+  },
+  {
+    "file": "motion-terminal-cpu-percent-blur-kind-drag.svg",
+    "title": "Its CPU, of blur, kind drag",
+    "kind": "bars",
+    "groups": [
+      14
+    ]
+  },
+  {
+    "file": "motion-terminal-cpu-percent-blur-kind-resize.svg",
+    "title": "Its CPU, of blur, kind resize",
+    "kind": "bars",
+    "groups": [
+      15
+    ]
+  },
+  {
+    "file": "motion-window-server-cpu-percent-kind-drag.svg",
+    "title": "WindowServer's CPU, kind drag",
+    "kind": "bars",
+    "groups": [
+      16
+    ]
+  },
+  {
+    "file": "motion-window-server-cpu-percent-kind-resize.svg",
+    "title": "WindowServer's CPU, kind resize",
+    "kind": "bars",
+    "groups": [
+      17
+    ]
+  },
+  {
+    "file": "motion-window-server-cpu-percent-blur-kind-drag.svg",
+    "title": "WindowServer's CPU, of blur, kind drag",
+    "kind": "bars",
+    "groups": [
+      18
+    ]
+  },
+  {
+    "file": "motion-window-server-cpu-percent-blur-kind-resize.svg",
+    "title": "WindowServer's CPU, of blur, kind resize",
+    "kind": "bars",
+    "groups": [
+      19
+    ]
+  },
+  {
+    "file": "frames-frame-gpu-ms-smooth-scroll.svg",
+    "title": "A frame's GPU time, of smooth-scroll",
+    "kind": "bars",
+    "groups": [
+      20
+    ]
+  },
+  {
+    "file": "frames-frames-per-s-smooth-scroll.svg",
+    "title": "Frames a second on the GPU, of smooth-scroll",
+    "kind": "bars",
+    "groups": [
+      21
+    ]
+  },
+  {
+    "file": "frames-frame-gap-ms-smooth-scroll-time.svg",
+    "title": "The gap between two frames, of smooth-scroll in time",
+    "kind": "intervals",
+    "groups": [
+      22
+    ]
+  },
+  {
+    "file": "frames-refreshes-with-frame-smooth-scroll.svg",
+    "title": "Refreshes of a new frame, of smooth-scroll",
+    "kind": "bars",
+    "groups": [
+      23
+    ]
+  },
+  {
+    "file": "frames-frames-shown-per-s-smooth-scroll.svg",
+    "title": "Frames shown a second, of smooth-scroll",
+    "kind": "bars",
+    "groups": [
+      24
+    ]
+  },
+  {
+    "file": "frames-frames-dropped-smooth-scroll.svg",
+    "title": "Frames dropped, of smooth-scroll",
+    "kind": "bars",
+    "groups": [
+      25
+    ]
+  }
+]

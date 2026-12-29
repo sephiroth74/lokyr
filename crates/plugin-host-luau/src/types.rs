@@ -19,7 +19,7 @@ use lokyr_plugin_sdk::view::{Node, UiEventKind};
 
 use self::sample::describe;
 use self::trace::{Field, Format, Id, Payload, Shape, Tracer};
-use crate::{events, tree};
+use crate::{events, shape, tree};
 
 /// The types of one name that the API's types hold, each of a name of its
 /// own in Luau, by its name and its first member.
@@ -34,7 +34,7 @@ const RENAMES: [(&str, &str, &str); 6] = [
 
 /// The names of the parameters of the requests of a value, or of values,
 /// which have no fields' names, where their types' do not tell them.
-const PARAMS: [(&str, &[&str]); 22] = [
+const PARAMS: [(&str, &[&str]); 24] = [
     ("subscribe", &["names"]),
     ("show_page", &["page"]),
     ("keep_awake", &["awake"]),
@@ -50,6 +50,8 @@ const PARAMS: [(&str, &[&str]); 22] = [
     ("current_match", &["search"]),
     ("open", &["target"]),
     ("opens", &["target"]),
+    ("reveal_file", &["target"]),
+    ("quick_look", &["target"]),
     ("set_font_size", &["size"]),
     ("set_tab_bar_place", &["place"]),
     ("set_status_bar_side", &["side"]),
@@ -449,13 +451,20 @@ impl Writer {
         for kind in ui_kinds() {
             let described =
                 describe(&kind, tracer).unwrap_or_else(|error| panic!("{kind:?}: {error}"));
+            let left_out = defaulted(&kind);
             let mut parts = head.to_vec();
             for (name, field) in &described.fields {
                 if *name == "kind" {
                     let tag = field.text.clone().unwrap_or_default();
                     parts.push(format!("kind: \"{tag}\""));
                 } else {
-                    parts.push(format!("{}: {}", field_name(name), self.ty(&field.format)));
+                    let ty = self.ty(&field.format);
+                    let ty = if left_out.contains(*name) {
+                        optional(&ty)
+                    } else {
+                        ty
+                    };
+                    parts.push(format!("{}: {ty}", field_name(name)));
                 }
             }
             let _ = writeln!(out, "    | {{ {} }}", parts.join(", "));
@@ -607,7 +616,42 @@ fn variant_of(request: &Request) -> String {
 }
 
 /// The number of the views' events' kinds.
-const UI_KINDS: usize = 28;
+const UI_KINDS: usize = 29;
+
+/// The fields of `kind` that the host takes of their defaults where they
+/// are left out, as a test gives a view's event of fewer fields than a
+/// newer host tells: each left out of its table in turn, as a plugin's
+/// table is read, the event taken still. The tag, `kind`, is never left
+/// out.
+fn defaulted(kind: &UiEventKind) -> BTreeSet<String> {
+    let lua = mlua::Lua::new();
+    let table = |value: mlua::Value| match value {
+        mlua::Value::Table(table) => table,
+        other => panic!("{kind:?} is {other:?}, not a table"),
+    };
+    let whole =
+        table(shape::to_lua(&lua, kind).unwrap_or_else(|error| panic!("{kind:?}: {error}")));
+    let names: Vec<String> = whole
+        .pairs::<String, mlua::Value>()
+        .map(|pair| pair.unwrap_or_else(|error| panic!("{kind:?}: {error}")).0)
+        .filter(|name| name != "kind")
+        .collect();
+    names
+        .into_iter()
+        .filter(|name| {
+            let fewer = lua.create_table().unwrap_or_else(|error| panic!("{error}"));
+            for pair in whole.pairs::<String, mlua::Value>() {
+                let (key, value) = pair.unwrap_or_else(|error| panic!("{kind:?}: {error}"));
+                if key != *name {
+                    fewer
+                        .raw_set(key, value)
+                        .unwrap_or_else(|error| panic!("{error}"));
+                }
+            }
+            shape::from_lua::<UiEventKind>(mlua::Value::Table(fewer)).is_ok()
+        })
+        .collect()
+}
 
 /// A value of each kind of the views' events, which serde serializes
 /// tagged inside, as no deserializer traces.
@@ -656,6 +700,10 @@ fn ui_kinds() -> Vec<UiEventKind> {
         UiEventKind::Step { up: false },
         UiEventKind::Recorded { keys: None },
         UiEventKind::Highlight { item: None },
+        UiEventKind::Slide {
+            value: 0.0,
+            ended: false,
+        },
     ];
     let mut seen = [false; UI_KINDS];
     for kind in &kinds {
@@ -697,6 +745,7 @@ fn ui_index(kind: &UiEventKind) -> usize {
         UiEventKind::Step { .. } => 25,
         UiEventKind::Recorded { .. } => 26,
         UiEventKind::Highlight { .. } => 27,
+        UiEventKind::Slide { .. } => 28,
     }
 }
 
@@ -759,6 +808,24 @@ export type TestHost = {
     -- first, as the reads of the commands tell them, their rows the
     -- screen's from 0, as `set_screen` gives them.
     set_commands: (commands: { ShellCommand }) -> (),
+    -- Gives the pane the line `line` typed at its prompt, as a read of it
+    -- gives it, or none, and tells it as `line-changed`.
+    set_typed_line: (line: TypedLine?) -> (),
+    -- Gives the history of the pane's shell the commands `commands`, in the
+    -- order that `past_commands` gives those that match, each of its line
+    -- as a whole.
+    set_past_commands: (commands: { PastCommand }) -> (),
+    -- Gives the word before the cursor of the line that `set_typed_line`
+    -- gives the completions `completions`, as `completions` gives them.
+    set_completions: (completions: { Completion }) -> (),
+    -- Gives that word the completions `completions` of the pane's own
+    -- shell, which an ask that asks the shell too gives in place of those
+    -- of `set_completions`; none of a shell that tells none.
+    set_shell_completions: (completions: { Completion }) -> (),
+    -- The line that the plugin suggests at the pane's prompt, if it
+    -- suggested one: none once the line that `set_typed_line` gives ended
+    -- or was emptied.
+    suggestion: () -> Suggestion?,
     -- The PNG on the clipboard, if the plugin put one there.
     clipboard_image: () -> string?,
     -- The saves whose panels show, in the order of their ids.
@@ -773,6 +840,13 @@ export type TestHost = {
     -- Closes the panel of the folder's choice `id` as the user chose the
     -- folder `path`, or cancelled, of none; the plugin hears of it.
     answer_folder: (id: number, path: string?) -> (),
+    -- The files' choices whose panels show, in the order of their ids, each
+    -- of the folder that it shows first and of the extensions of the files
+    -- that can be chosen.
+    file_choices: () -> { { id: number, start: string?, extensions: { string } } },
+    -- Closes the panel of the file's choice `id` as the user chose the file
+    -- `path`, or cancelled, of none; the plugin hears of it.
+    answer_file: (id: number, path: string?) -> (),
     -- The bytes of the file that a save wrote at `path`, if one did.
     saved_file: (path: string) -> string?,
     -- The bytes of the plugin's temporary file `name`, as it wrote them

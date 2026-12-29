@@ -35,7 +35,7 @@
 </p>
 
 > [!NOTE]
-> **Lokyr 1.9.1 is out**, of 1.9.0's tmux control mode, tmux's windows and panes as tabs and splits that you detach and attach again, of the settings' lists as tables, and of fixes: [install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
+> **Lokyr 1.10.0 is out**: commands suggested as you type and a popup of what completes them, sixel images, animations and images inside tmux, drag and drop with the program in a pane, Quick Look, and a background image. [Install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
 
 <p align="center">
   <img src="docs/images/lokyr-floating-pane.png" alt="A Lokyr window of two panes, Rust source by bat beside a system monitor, and a floating pane over them running lazygit" width="760">
@@ -78,8 +78,8 @@ Lokyr is built in phases, each with exit criteria that are measured, not assumed
 | F4 | Third-party plugins in Luau, Sleip and its registry | ✔ |
 | F3b | The settings window, then themes made in the app and the Keys page | ✔ |
 | F5a | As 1.3 and 1.4: the programs' and agents' status of OSC 7501, a click at the prompt, the tabs' groups, hints; blocks of commands, smooth scrolling | ✔ |
-| F5b | As 1.5 to 1.9: the scrollback restored, named sessions and layouts, broadcast, floating panes and popups; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; remote hosts over ssh and Tailscale and the context menu's items; tmux -CC; profiles, put off to 1.10, and the command line's suggestions, proposed for it | 1.5, 1.6, 1.7, 1.8, 1.9 ✔ |
-| F5c | As 1.10: all of kitty's graphics and sixel, the cursor's trail, drag and drop | |
+| F5b | As 1.5 to 1.10: the scrollback restored, named sessions and layouts, broadcast, floating panes and popups; Shortcuts, AppleScript and the search's filter; triggers and the panes as cards; remote hosts over ssh and Tailscale and the context menu's items; tmux -CC; the command line's suggestions and completions; profiles, put off to 1.11 | 1.5, 1.6, 1.7, 1.8, 1.9, 1.10 ✔ |
+| F5c | As 1.10: all of kitty's graphics and sixel, the cursor's trail, drag and drop, a background image, smart selection and Quick Look | ✔ |
 | F6 | Plugin API 1.0 and hardening | |
 | F7 | After 1.0: Linux, a mux daemon, Windows | |
 
@@ -112,12 +112,14 @@ Lokyr against Ghostty, kitty, iTerm2, Warp and Terminal.app, under the same cond
 - ✔ Fonts through CoreText: fallback, ligatures, bold and italic faces or their synthesis, emoji, box drawing and powerline symbols drawn to the cell.
 - ✔ xterm's sequences, the kitty keyboard protocol, synchronized output, OSC 8 links, OSC 52 with consent, Unicode 18's grapheme clusters and widths.
 - ✔ Input methods, Secure Keyboard Entry, Option as Meta, chords and leaders in the keys.
-- ✔ Inline images, of iTerm2's protocol and of kitty's graphics protocol, as `imgcat`, `kitten icat`, `chafa`, `timg` and `yazi` send them, within 64 MiB a pane.
+- ✔ [Images](docs/images.md) in the terminal, such as `imgcat`, `kitten icat`, `chafa`, `timg` and `yazi` show them, within 64 MiB a pane; sixel images, such as `img2sixel` and `lsix` print, animated GIFs, and images inside tmux · Since 1.10.
+- ✔ [Command suggestions](docs/suggestions.md) as you type, from the commands that you ran before, this folder's first, and a [popup of completions](docs/completions.md) at the prompt · Since 1.10.
 - ✔ AI agents on their tabs, working, waiting for you or done, Claude Code's of its hooks, and ⌘-click on a path's line in your editor.
-- ✔ Selection, copy on select, a copy mode of vi's keys through the scrollback, paste with a check of what it holds, drag and drop of files.
+- ✔ Selection, copy on select, a copy mode of vi's keys through the scrollback, paste with a check of what it holds, drag and drop of files, onto the programs that ask for them too, and out of those that offer them, such as `yazi` · Since 1.10.
 - ✔ A quick terminal on a global key, from any edge of the screen.
 - ✔ Windows, tabs and splits that open again as Lokyr starts, each pane in its folder; New Lokyr Window Here and New Lokyr Tab Here in the Finder, and a folder dropped on the Dock's icon; Lokyr as the default terminal of scripts, `ssh` and man pages' links.
-- ✔ Notifications, the bell, smooth cursor blinking that the window server draws.
+- ✔ Notifications, the bell, smooth cursor blinking that the window server draws, and a [trail](docs/fonts-and-cursor.md#leave-a-trail-as-the-cursor-jumps) as the cursor jumps · Since 1.10.
+- ✔ [Themes](docs/themes/authoring.md): 280 of them included, made and edited in the app, or [in your browser](https://lokyr.dev/theme-editor/) · Since 1.10; and an [image of yours behind the text](docs/windows-and-tabs.md#show-an-image-behind-the-text) · Since 1.10.
 - ✔ A config in TOML, applied as it is saved, its errors shown in the window.
 - ✔ English and Italian, as the system's language is, or as the config says.
 
@@ -139,6 +141,8 @@ Every feature beyond the terminal itself is a plugin, and these come with the ap
 | [`command-header`](docs/plugins/command-header.md) | The command whose output you are looking at, at the pane's top, which a click scrolls to, while `blocks` is off |
 | [`blocks`](docs/blocks.md) | Off by default: each command and its output a block, its prompt rows pinned at the pane's top, which a click scrolls to, and its parts copied, its details shown or its command run again from the context menu · Since 1.4 |
 | [`copy-mode`](docs/plugins/copy-mode.md) | The copy mode: ⇧⌘C, then vi's keys move a cursor through the scrollback, select and copy, without the mouse |
+| [`suggestions`](docs/suggestions.md) | The rest of a command that you ran before, in faint text after what you type at the prompt, which → accepts · Since 1.10 |
+| [`completions`](docs/completions.md) | A popup of what completes the word at the prompt: files, folders, commands and the commands that you ran before, with ⌥Escape · Since 1.10 |
 | [`quick-tips`](docs/plugins/quick-tips.md) | A tip at the start, once a week at most: a shortcut as your keymap binds it, or a feature that shows in no menu |
 | [`settings`](docs/plugins/settings.md) | The settings window's Settings page: every key of the config and of the plugins, by section, of its value in force |
 | [`plugin-manager`](docs/plugins/plugin-manager.md) | The settings window's Plugins page: every plugin, its state and its capabilities, to disable, enable or remove |

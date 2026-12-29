@@ -40,8 +40,24 @@ pub enum WindowEvent {
     /// [`WindowEvent::ContextCommand`] where one was chosen, or without a
     /// choice.
     ContextMenuClosed,
-    /// Files or text were dropped on the window's content.
+    /// Something is dragged over the window's content, as it comes and at
+    /// each of its moves, and now and then while it stays: the app answers
+    /// what a drop there would do, with
+    /// [`Platform::answer_drag`](crate::Platform::answer_drag).
+    DragOver(Dragged),
+    /// What was dragged over the window's content left it, or its drag
+    /// ended with no drop.
+    DragLeft,
+    /// What was dragged over the window's content was dropped there, after
+    /// a [`WindowEvent::DragOver`] of its last place. What it holds is read
+    /// with [`Platform::dragged_data`](crate::Platform::dragged_data) as
+    /// the event is handled.
     Dropped(Dropped),
+    /// What the app dragged out of the window, with
+    /// [`Platform::start_drag_out`](crate::Platform::start_drag_out), was
+    /// let go: what became of it. The window learnt of no release of the
+    /// mouse's button.
+    DragOutEnded(DragOutEnd),
     /// The window is ready for the frame that the app asked for, with
     /// [`Platform::request_frame`](crate::Platform::request_frame): the app
     /// draws it now.
@@ -63,6 +79,16 @@ pub enum WindowEvent {
         /// The clicks in a row that this one makes, as the system's double
         /// click interval counts them: 2 for a double click.
         clicks: u32,
+    },
+    /// The left button, down and still, was pressed harder, as a trackpad
+    /// that feels the force has it, once a press; or three fingers tapped
+    /// the trackpad, as the user's settings have the system look something
+    /// up. On the Mac, a force click, where the settings have it on.
+    ForceClick {
+        /// Where the pointer is.
+        position: Point,
+        /// The modifiers held.
+        mods: Modifiers,
     },
     /// The pointer moved over the content, with buttons held or not.
     MouseMoved {
@@ -197,6 +223,14 @@ pub enum AppEvent {
     ColorPicked(crate::PanelColor),
     /// The user closed the color panel.
     ColorPanelClosed,
+    /// The preview that [`Platform::quick_look`](crate::Platform::quick_look)
+    /// showed closed, after the event of the window that took the keyboard
+    /// back.
+    QuickLookClosed,
+    /// The window that the preview shows over, which had taken the keyboard
+    /// back, lost it to another window or app rather than to the preview,
+    /// after the window's own event of it.
+    QuickLookLeft,
     /// The user asked for a window, or a tab, at each of `folders`, as
     /// from the file manager's services on folders that it selected.
     OpenFolders {
@@ -225,6 +259,63 @@ pub enum Dropped {
     Files(Vec<std::path::PathBuf>),
     /// Text.
     Text(String),
+    /// Neither: what a program that asked for its type alone takes.
+    Other,
+}
+
+/// The type of plain text, of those of a [`Dragged`].
+pub const PLAIN_TEXT: &str = "text/plain";
+
+/// What is dragged over a window's content.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dragged {
+    /// Where it is, in points from the content's top left corner.
+    pub position: Point,
+    /// The modifiers held.
+    pub mods: Modifiers,
+    /// Whether it holds files.
+    pub files: bool,
+    /// The types of what it holds beside the files, as MIME types, from the
+    /// one that its source likes most: `text/uri-list` of the URLs that are
+    /// no file's.
+    pub types: Vec<String>,
+    /// Whether its source lets it be copied.
+    pub copies: bool,
+    /// Whether its source lets it be moved.
+    pub moves: bool,
+}
+
+impl Dragged {
+    /// Whether a drop of it is files or text, which any window takes, as a
+    /// paste of them.
+    pub fn pastes(&self) -> bool {
+        self.files || self.types.iter().any(|kind| kind == PLAIN_TEXT)
+    }
+}
+
+/// What a drop of what is dragged over a window would do, as the app
+/// answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragAnswer {
+    /// Nothing: there it is not taken.
+    Refuse,
+    /// It copies it.
+    Copy,
+    /// It moves it.
+    Move,
+}
+
+/// What became of what the app dragged out of a window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragOutEnd {
+    /// Nothing: it was let go where nothing takes it, or cancelled.
+    Nothing,
+    /// It was copied, or linked to.
+    Copied,
+    /// It was moved.
+    Moved,
+    /// It was taken, and the system tells no more.
+    Taken,
 }
 
 /// The system's appearance.

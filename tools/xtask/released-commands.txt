@@ -33,6 +33,18 @@ command-palette.open	cmd+shift+p
 command-palette.sessions
 command-palette.sessions	cmd+ctrl+s		
 command-palette.theme
+completions.close
+completions.close	escape		completions.popup.open && pane.focused
+completions.complete
+completions.insert
+completions.insert	enter		completions.popup.selected && pane.focused
+completions.insert	tab	goes-on=true	completions.popup.open && pane.focused
+completions.move
+completions.move	down	delta=1	completions.popup.open && pane.focused
+completions.move	up	delta=-1	completions.popup.selected && pane.focused
+completions.show
+completions.show	alt+escape		pane.prompt && !pane.fish && !pane.read-only && pane.focused
+completions.show	ctrl+space		pane.prompt && !pane.fish && !pane.read-only && pane.focused
 copy-mode.act
 copy-mode.act	ctrl+c	action="exit"	copy-mode.open && pane.focused
 copy-mode.act	enter	action="copy"	copy-mode.open && pane.focused
@@ -97,6 +109,8 @@ font.reset
 font.reset	cmd+0		
 font.smaller
 font.smaller	cmd+-		
+history.clear
+history.forget
 links.copy
 links.hints
 links.hints	cmd+shift+e		
@@ -107,6 +121,12 @@ links.new-tab
 links.new-window
 links.open
 links.open	cmd+click		
+links.quick-look
+links.quick-look	cmd+y		
+links.quick-look	force-click		
+links.reveal
+links.smart-select
+links.smart-select	quadruple-click		
 pane.annotate
 pane.clear
 pane.clear	cmd+k		
@@ -116,6 +136,8 @@ pane.copy-output
 pane.copy-output	cmd+alt+shift+c		
 pane.edit-annotation
 pane.float
+pane.hide-suggestion
+pane.hide-suggestion	escape		suggestion && pane.focused
 pane.install-host-integration
 pane.join-broadcast
 pane.leave-broadcast
@@ -154,6 +176,10 @@ pane.select-all	cmd+a
 pane.select-output
 pane.select-output	cmd+shift+a		
 pane.send-text
+pane.take-suggestion
+pane.take-suggestion	right		suggestion && pane.focused
+pane.take-suggestion-word
+pane.take-suggestion-word	alt+right		suggestion && pane.focused
 pane.toggle-floating
 pane.toggle-floating	cmd+alt+f		
 pane.toggle-read-only

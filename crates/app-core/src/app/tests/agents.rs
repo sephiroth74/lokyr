@@ -155,8 +155,10 @@ fn behind(
 
 #[test]
 fn an_agent_that_a_shell_s_exec_starts_counts_its_first_request() {
-    // The shell looked at first, as it sleeps; then the agent of the same
-    // group, whose first output asks for the user.
+    // The shell looked at first, as it waits for a file; then the agent of
+    // the same group, whose first output asks for the user.
+    let go = std::env::temp_dir().join(format!("lokyr-app-agent-exec-{}", std::process::id()));
+    let _ = std::fs::remove_file(&go);
     let (mut fake, mut app, window) = configured(
         "[agents]\nprograms = [\"perl\"]\n",
         shell("echo ready; read line"),
@@ -164,7 +166,10 @@ fn an_agent_that_a_shell_s_exec_starts_counts_its_first_request() {
     let (_, agent) = behind(
         &mut app,
         window,
-        r#"sleep 1; exec perl -e '$| = 1; print "\e]9;need you\a"; sleep 30'"#,
+        &format!(
+            r#"until [ -e "{}" ]; do sleep 0.05; done; exec perl -e '$| = 1; print "\e]9;need you\aasked"; sleep 30'"#,
+            go.display()
+        ),
     );
     let deadline = Instant::now() + Duration::from_secs(10);
     while app
@@ -178,7 +183,27 @@ fn an_agent_that_a_shell_s_exec_starts_counts_its_first_request() {
     }
     app.collect(&mut fake, &[agent]);
     // The agent started and asked, between two looks.
-    std::thread::sleep(Duration::from_secs(2));
+    std::fs::write(&go, "").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    // On any row, as perl may warn of the locale first, read of the
+    // terminal, as the app does not look again yet.
+    let shown = |app: &App| {
+        let pane = app.workspace.pane(agent).unwrap();
+        let rows = (0..24).filter_map(|row| pane.line_text(row, 0));
+        rows.map(|(text, _)| text).collect::<Vec<String>>()
+    };
+    let asked = |app: &App| shown(app).iter().any(|row| row.contains("asked"));
+    while !asked(&app) {
+        assert!(
+            Instant::now() < deadline,
+            "the agent does not ask: {:?}",
+            shown(&app)
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::fs::remove_file(&go).unwrap();
+    // The pane's turn, a pace after the first look.
+    std::thread::sleep(TOLD_PACE);
     app.collect(&mut fake, &[agent]);
     assert_eq!(
         app.workspace

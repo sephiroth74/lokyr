@@ -10,6 +10,7 @@
 use std::io::Cursor;
 use std::path::Path;
 
+use lokyr_plugin_sdk::theme::rules::{Rgba, contrast};
 use lokyr_plugin_sdk::theme::{TerminalColors, Theme, ThemeColor, ThemeVariant, TokenValue};
 use plist::stream::{Event, Reader};
 use plist::{Dictionary, Value};
@@ -20,6 +21,14 @@ use crate::Error;
 /// and the themes' that they make.
 const LIGHT: &str = " (Light)";
 const DARK: &str = " (Dark)";
+
+/// The least contrast of the text and an opaque cursor guide that the text
+/// reads on, WCAG 2's of text.
+const READS: f32 = 4.5;
+
+/// The opacity of an opaque cursor guide that the text does not read on: a
+/// quarter, as iTerm2's own guide has.
+const GUIDE: u8 = 0x40;
 
 /// The most levels that a preset's property list nests: its dictionary
 /// of colors, each a dictionary of components, takes two.
@@ -76,6 +85,7 @@ pub fn read(bytes: &[u8], name: &str, path: &Path) -> Result<Vec<Theme>, Error> 
         path: path.to_owned(),
         position: None,
         message,
+        missing: None,
     };
     within_bounds(bytes)
         .map_err(|reason| error(format!("it is no property list of colors: {reason}")))?;
@@ -167,7 +177,12 @@ fn theme(
             .tokens
             .insert("search.match".to_owned(), TokenValue::Color(matched));
     }
-    if let Some(guide) = color("Cursor Guide Color")? {
+    if let Some(mut guide) = color("Cursor Guide Color")? {
+        // Many presets give the text's own color, opaque, which would hide
+        // the row's text; an opaque band that the text reads on stays.
+        if guide.alpha == u8::MAX && contrast(Rgba::of(guide), Rgba::of(foreground)) < READS {
+            guide.alpha = GUIDE;
+        }
         theme
             .tokens
             .insert("cursor.guide".to_owned(), TokenValue::Color(guide));

@@ -60,6 +60,7 @@ themes-light = Light
 themes-dark = Dark
 themes-loading = Reading the themes…
 themes-import = Import…
+themes-lacks = Extends “{ $name }”, which Lokyr doesn't have
 themes-folder = Show in Finder
 themes-new = New…
 themes-filter = Search Themes
@@ -69,6 +70,7 @@ themes-filter-none-line = Try fewer words, or part of a name, such as “solar�
 theme-use = Use
 theme-edit = Edit
 theme-duplicate = Duplicate…
+theme-rename = Rename…
 theme-both-message = Use “{ $name }” for the { $variant ->
     [light] light
    *[dark] dark
@@ -116,7 +118,9 @@ section-plugin-search = Find
 section-plugin-command-header = Command Header
 section-plugin-blocks = Blocks
 section-plugin-quick-tips = Quick Tips
-section-plugin-links = Hints
+section-plugin-links = Hints and Smart Selection
+section-plugin-suggestions = Command Suggestions
+section-plugin-completions = Completions
 
 # A replaced plugin's section, of the plugin that replaces it.
 settings-replaced = { $plugin } replaces this plugin while it runs: these settings apply while it is off.
@@ -191,6 +195,7 @@ setting-table-new-label = A new value of { $key }
 setting-table-add = Add a value to { $key }
 setting-table-remove = Remove the selected value of { $key }
 setting-table-folder = Choose a folder for { $key }
+setting-image = Choose an image for { $key }
 setting-table-taken = { $text } is in the list already.
 # A map's editor, such as the hints' patterns: each entry's name, its
 # fields, Remove, and the new entry's fields and Add; the names that

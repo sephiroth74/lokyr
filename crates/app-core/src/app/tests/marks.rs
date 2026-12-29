@@ -280,6 +280,89 @@ fn a_plugin_follows_three_commands_and_its_pane_s_view_through_output_and_the_sc
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+/// A plugin that keeps the lines typed at the prompts as it hears them,
+/// from its command `lines.follow` on.
+struct Lines(Rc<RefCell<Vec<Option<String>>>>);
+
+impl Plugin for Lines {
+    fn activate(&mut self, cx: &mut Cx<'_>) -> Result<(), Error> {
+        cx.register_command(Command {
+            name: "lines.follow".to_owned(),
+            title: "Follow".to_owned(),
+            category: Category::View,
+            capabilities: Vec::new(),
+            params: Vec::new(),
+            when: None,
+        })
+    }
+
+    fn on_command(&mut self, cx: &mut Cx<'_>, _: &str, _: Args) -> Result<(), Error> {
+        cx.subscribe(&[plugins::LINE_CHANGED])
+    }
+
+    fn on_event(&mut self, _: &mut Cx<'_>, events: &[plugins::Event]) -> Result<(), Error> {
+        for event in events {
+            if let plugins::Event::LineChanged { line, .. } = event {
+                let before = line.as_ref().map(|line| line.before.clone());
+                self.0.borrow_mut().push(before);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn a_plugin_hears_the_typed_line_once_as_it_changes_and_the_terminal_reads_it_for_it_alone() {
+    let heard = Rc::new(RefCell::new(Vec::new()));
+    // A line editor's: Return is not echoed.
+    let program = shell(concat!(
+        "stty -icanon -echo; ",
+        "printf '\\033]133;A\\007$ \\033]133;B\\007git'; read line; printf ' st'; read line; ",
+        "printf '\\033]133;C\\007\\r\\ndone'; sleep 30",
+    ));
+    let mut fake = Fake::default();
+    let mut app = app(without_suggestions(), program)
+        .with_plugin("lokyr/lines", Box::new(Lines(Rc::clone(&heard))));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    let pane = app.pane(window).id();
+    let shows = |app: &App, text: &str| {
+        app.workspace
+            .pane(pane)
+            .unwrap()
+            .typed_line()
+            .is_some_and(|line| line.before == text)
+    };
+    run_until(&mut fake, &mut app, |_, app| shows(app, "git"));
+    // No plugin follows the lines: the frames read none.
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(
+        app.workspace.pane(pane).unwrap().snapshot().typed_line(),
+        None
+    );
+    assert!(heard.borrow().is_empty());
+    // One that starts to hears the line that shows, once whatever frames
+    // follow.
+    fake.send_app(&mut app, AppEvent::Command("lines.follow".to_owned()));
+    let git = || Some("git".to_owned());
+    run_until(&mut fake, &mut app, |_, _| !heard.borrow().is_empty());
+    for _ in 0..3 {
+        fake.send(&mut app, window, WindowEvent::Frame);
+    }
+    assert_eq!(*heard.borrow(), [git()]);
+    // As it changes, and none as the command runs.
+    let typed = || Some("git st".to_owned());
+    app.workspace.pane(pane).unwrap().text("\n");
+    run_until(&mut fake, &mut app, |_, _| {
+        heard.borrow().last() == Some(&typed())
+    });
+    app.workspace.pane(pane).unwrap().text("\n");
+    run_until(&mut fake, &mut app, |_, _| {
+        heard.borrow().last() == Some(&None)
+    });
+    assert_eq!(*heard.borrow(), [git(), typed(), None]);
+}
+
 /// The frame, in pixels, of the command's header of `window`'s pane, and
 /// its pill's, if it shows.
 fn header(app: &App, window: WindowId) -> Option<(Frame, Frame)> {
@@ -775,7 +858,7 @@ fn a_block_s_details_tell_its_times_and_its_folder_each_copied_of_a_click() {
 }
 
 /// The text of the plugin's notice that `app` shows, if one shows.
-fn plugin_notice(app: &App) -> Option<String> {
+pub(super) fn plugin_notice(app: &App) -> Option<String> {
     match app.diagnostics.shown()? {
         lokyr_kernel::diagnostics::Notice::Plugin { notice, .. } => Some(notice.text.clone()),
         lokyr_kernel::diagnostics::Notice::Diagnostic(_)
@@ -895,7 +978,12 @@ fn a_block_runs_again_at_the_prompt_of_zsh_s_bash_s_and_fish_s_marks_and_is_refu
 
 /// Draws `window`'s frames until `done` holds of its last, for a while at
 /// most.
-fn framed_until(fake: &mut Fake, app: &mut App, window: WindowId, done: impl Fn(&App) -> bool) {
+pub(super) fn framed_until(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    done: impl Fn(&App) -> bool,
+) {
     for _ in 0..500 {
         fake.send(app, window, WindowEvent::Frame);
         if done(app) {
@@ -1254,7 +1342,8 @@ fn a_right_click_on_a_block_s_pinned_rows_opens_its_menu_which_acts_on_it() {
     ));
     let drawing = Drawing::new(FontConfig::default()).unwrap();
     let mut fake = Fake::default();
-    let mut app = App::new(Some(drawing), all_plugins(""), None).with_program(program);
+    let copies = "[clipboard]\ncopy-on-select = true\n";
+    let mut app = App::new(Some(drawing), all_plugins(copies), None).with_program(program);
     fake.start(&mut app);
     let window = fake.windows().next().unwrap();
     app.windows.get_mut(&window).unwrap().surface = Some(fakes::Surface::default());
@@ -1291,14 +1380,36 @@ fn a_right_click_on_a_block_s_pinned_rows_opens_its_menu_which_acts_on_it() {
     );
     assert!(dimmed.is_empty(), "{dimmed:?}");
     assert_eq!(selected_text(&app, window), None);
-    let (_, _, menu) = fake.context_menus().last().unwrap();
-    let item = commands_of(&menu.items)
-        .find_map(|(title, command)| (title == "Copy Command").then(|| command.clone()))
-        .unwrap();
-    fake.send(&mut app, window, WindowEvent::ContextCommand(item));
+    let item = |fake: &Fake, wanted: &str| {
+        let (_, _, menu) = fake.context_menus().last().unwrap();
+        commands_of(&menu.items)
+            .find_map(|(title, command)| (title == wanted).then(|| command.clone()))
+            .unwrap()
+    };
+    let chosen = WindowEvent::ContextCommand(item(&fake, "Copy Command"));
+    fake.send(&mut app, window, chosen);
+    fake.send(&mut app, window, WindowEvent::ContextMenuClosed);
     run_until(&mut fake, &mut app, |fake, _| {
         fake.clipboard_text().as_deref() == Some("seq 80")
     });
+    // What one selects is copied, as `copy-on-select` says.
+    for (title, first) in [
+        ("Select Command Output", "1\n2\n"),
+        ("Select Block", "user ~/dir\n$ seq 80\n1\n"),
+    ] {
+        let menus = fake.context_menus().len();
+        right_click(&mut fake, &mut app, window, cell(1, 0), Modifiers::NONE);
+        run_until(&mut fake, &mut app, |fake, _| {
+            fake.context_menus().len() > menus
+        });
+        let chosen = WindowEvent::ContextCommand(item(&fake, title));
+        fake.send(&mut app, window, chosen);
+        fake.send(&mut app, window, WindowEvent::ContextMenuClosed);
+        run_until(&mut fake, &mut app, |fake, _| {
+            fake.clipboard_text()
+                .is_some_and(|text| text.starts_with(first) && text.trim_end().ends_with("\n80"))
+        });
+    }
 }
 
 #[test]

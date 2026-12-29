@@ -44,6 +44,9 @@ pub enum Step {
     String,
     /// The end of an APC, of which vte gives `alacritty_terminal` none.
     Apc,
+    /// The end of a sixel image's DCS string, which `alacritty_terminal`
+    /// leaves out.
+    Sixel,
 }
 
 /// The VT core's state before a step, which a cause can depend on.
@@ -358,6 +361,7 @@ impl Pair {
     fn step(&mut self, byte: u8) -> Step {
         let mut probe = Probe {
             terminal: &mut self.lokyr,
+            sixel: &mut self.sixel,
             step: Step::Nothing,
         };
         let ground = self.parser.in_ground();
@@ -371,6 +375,8 @@ impl Pair {
 /// The VT core's terminal, which notes what the parser dispatches to it.
 struct Probe<'a> {
     terminal: &'a mut Terminal,
+    /// Whether the DCS string under way is a sixel image's.
+    sixel: &'a mut bool,
     step: Step,
 }
 
@@ -428,6 +434,7 @@ impl Handler for Probe<'_> {
     }
 
     fn dcs_start(&mut self, params: &Params, intermediates: &[u8], final_byte: u8) {
+        *self.sixel = intermediates.is_empty() && final_byte == b'q';
         self.terminal.dcs_start(params, intermediates, final_byte);
     }
 
@@ -436,7 +443,11 @@ impl Handler for Probe<'_> {
     }
 
     fn dcs_end(&mut self, end: StringEnd) {
-        self.step = Step::String;
+        self.step = if std::mem::take(self.sixel) {
+            Step::Sixel
+        } else {
+            Step::String
+        };
         self.terminal.dcs_end(end);
     }
 

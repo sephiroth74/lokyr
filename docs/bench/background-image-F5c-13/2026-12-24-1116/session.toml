@@ -1,0 +1,58 @@
+# The background image's scenario, about 18 minutes: B of no image against
+# B of a photo of the system's, which covers the window: the window after
+# the launch, which waits for no image, 30 seconds of rest, 20 seconds after
+# the launch, the memory, 10 seconds of a wheel's scroll by lines and a
+# frame's time on the CPU, and the GPU's time of the same scroll; four
+# cycles. The image costs nothing at rest, and a frame of it stays within
+# 5 % of one without on the CPU. Leave the mouse and the trackpad alone.
+terminals = ["lokyr-b-background-image-off", "lokyr-b-background-image-on"]
+terminals-file = "../terminals.toml"
+ab = { a = "lokyr-b-background-image-off", b = "lokyr-b-background-image-on" }
+pause = 2
+cycles = 4
+season = 4
+folder = "/tmp/lokyr/ttybench/sessions/scenario-background-image-{date}"
+
+[[run]]
+tool = "startup"
+rounds = 6
+args = ["--floor"]
+
+[[run]]
+tool = "idle"
+args = ["--settle", "20", "--duration", "30", "--interval", "1"]
+rounds = 1
+
+[[run]]
+tool = "memory"
+args = ["--settle", "17"]
+rounds = 1
+
+[[run]]
+tool = "scroll"
+args = ["--by", "lines", "--text", "plain", "--seconds", "10"]
+rounds = 1
+
+[[run]]
+tool = "gpu"
+args = ["--workload", "scroll", "--by", "lines", "--seconds", "10"]
+rounds = 1
+
+[[budget]]
+metric = "interrupt_wakeups_per_s"
+stat = "mean"
+at-most = 0.5
+change-at-most = 0.1
+
+[[budget]]
+metric = "package_idle_wakeups_per_s"
+stat = "mean"
+at-most = 0
+
+[[budget]]
+metric = "window_ms"
+change-at-most = "5%"
+
+[[budget]]
+metric = "frame_cpu_ms"
+change-at-most = "5%"

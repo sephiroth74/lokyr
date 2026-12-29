@@ -1,50 +1,55 @@
 //! Windows, their content view, and the delegate that tells what happens
 //! to them.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
 
 use lokyr_platform_core::{
-    Backdrop, ContentRect, Dropped, Fill, Ime, Layer, LayerPlace, MouseButton, PixelSize, Point,
-    PointerArea, PointerShape, QuickPlace, ScreenPoint, ScreenRect, ScrollDelta, ScrollPhase, Size,
-    Sweep, Titlebar, WindowAttributes, WindowEvent, WindowId, WindowSize,
+    Backdrop, ContentRect, DragAnswer, DragOut, Dragged, Dropped, Fill, Ime, Layer, LayerPlace,
+    MouseButton, PixelSize, Pixels, Point, PointerArea, PointerShape, QuickPlace, ScreenPoint,
+    ScreenRect, ScrollDelta, ScrollPhase, Size, Sweep, Titlebar, Trail, WindowAttributes,
+    WindowEvent, WindowId, WindowSize,
 };
-use std::path::PathBuf;
-
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
-use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{
+    AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
+};
 use objc2_app_kit::{
     NSApplicationPresentationOptions, NSBackingStoreType, NSColor, NSCursor, NSDragOperation,
-    NSDraggingDestination, NSDraggingInfo, NSEvent, NSEventPhase, NSEventType,
-    NSFloatingWindowLevel, NSNormalWindowLevel, NSPasteboard, NSPasteboardTypeFileURL,
-    NSPasteboardTypeString, NSPasteboardURLReadingFileURLsOnlyKey, NSResponder, NSScreen,
-    NSTextInputClient, NSTitlebarSeparatorStyle, NSToolbar, NSTrackingArea, NSTrackingAreaOptions,
-    NSView, NSViewLayerContentsPlacement, NSWindow, NSWindowButton, NSWindowDelegate,
-    NSWindowOcclusionState, NSWindowStyleMask, NSWindowTabbingMode, NSWindowTitleVisibility,
-    NSWindowToolbarStyle,
+    NSDraggingContext, NSDraggingDestination, NSDraggingInfo, NSDraggingItem,
+    NSDraggingItemEnumerationOptions, NSDraggingSession, NSDraggingSource, NSEvent, NSEventPhase,
+    NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel, NSPasteboard, NSPasteboardItem,
+    NSResponder, NSScreen, NSTextInputClient, NSTitlebarSeparatorStyle, NSToolbar, NSTrackingArea,
+    NSTrackingAreaOptions, NSView, NSViewLayerContentsPlacement, NSWindow, NSWindowButton,
+    NSWindowDelegate, NSWindowOcclusionState, NSWindowStyleMask, NSWindowTabbingMode,
+    NSWindowTitleVisibility, NSWindowToolbarStyle,
 };
 use objc2_foundation::{
-    NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSNotFound, NSNotification,
-    NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRangePointer, NSRect, NSSize,
-    NSString, NSUInteger, NSURL, NSUserDefaults,
+    NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSInteger, NSNotFound,
+    NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRangePointer, NSRect, NSSize,
+    NSString, NSUInteger, NSUserDefaults,
 };
 
 use objc2_quartz_core::{CALayer, CAMetalLayer};
 
 use crate::access::Access;
 use crate::accessory::{TitleAccessory, TitleRoom};
+use crate::drag_out;
+use crate::drops;
 use crate::fill::FillsView;
 use crate::frame::Pacer;
 use crate::keys;
 use crate::layer::LayerView;
 use crate::quick::{self, Quick};
+use crate::quick_look::Preview;
 use crate::screens;
 use crate::shared::{Pending, Shared};
 use crate::sweep::SweepsView;
 use crate::text_input::{self, Handled, Step, TextInput};
+use crate::trail::TrailView;
 
 /// A window that the app opened.
 pub(crate) struct Window {
@@ -58,6 +63,9 @@ pub(crate) struct Window {
     fills: Retained<FillsView>,
     blinking_text: Retained<LayerView>,
     cursor: Retained<LayerView>,
+    /// The view of the cursor's trail, right under the cursor's, once the
+    /// cursor left one.
+    trail: OnceCell<Retained<TrailView>>,
     pacer: Pacer,
     /// Whether the window is hidden or covered, as its delegate tells, and
     /// whether it asked for a frame meanwhile.
@@ -197,6 +205,7 @@ impl Window {
             fills,
             blinking_text,
             cursor,
+            trail: OnceCell::new(),
             pacer,
             occluded,
             frame_held: Cell::new(false),
@@ -238,6 +247,17 @@ impl Window {
     pub(crate) fn place_layer(&self, layer: Layer, place: Option<&LayerPlace>) {
         self.layer(layer)
             .place(place, self.view.bounds().size.height);
+    }
+
+    /// Shows `trail`, under the cursor's layer, in place of the one that it
+    /// showed; `None` takes that away. The first makes the view that shows
+    /// it: a window whose cursor leaves none has none.
+    pub(crate) fn show_trail(&self, trail: Option<&Trail>) {
+        if trail.is_some() || self.trail.get().is_some() {
+            self.trail
+                .get_or_init(|| TrailView::new(self.ns_window.mtm(), &self.view, &self.cursor))
+                .show(trail);
+        }
     }
 
     /// Shows `sweeps`, in place of those that it showed.
@@ -668,6 +688,38 @@ impl Window {
         self.ns_window.setAcceptsMouseMovedEvents(track);
     }
 
+    /// What the app answers of what is dragged over the content.
+    pub(crate) fn answer_drag(&self, answer: DragAnswer) {
+        if let Some(drag) = self.view.ivars().drag.borrow_mut().as_mut() {
+            drag.answer = Some(answer);
+        }
+    }
+
+    /// The data of the MIME type `kind` of what was dragged over the
+    /// content, of `most` bytes at most.
+    pub(crate) fn dragged_data(&self, kind: &str, most: usize) -> Option<Vec<u8>> {
+        // Let go before the read, which asks the drag's source for it.
+        let drag = self.view.ivars().drag.borrow();
+        let pasteboard = drag.as_ref()?.pasteboard.clone();
+        drop(drag);
+        drops::data(&pasteboard, kind, most)
+    }
+
+    /// Starts to drag `drag` out of the content, whether it does.
+    pub(crate) fn start_drag_out(&self, drag: &DragOut) -> bool {
+        self.view.start_drag_out(drag)
+    }
+
+    /// Shows `picture` of what is dragged out of the content, or nothing.
+    pub(crate) fn show_drag_out(&self, picture: Option<&Pixels>) {
+        self.view.show_drag_out(picture);
+    }
+
+    /// Gives up what is dragged out of the content.
+    pub(crate) fn cancel_drag_out(&self) {
+        self.view.cancel_drag_out();
+    }
+
     /// Gives the pointer over the content `shape`, through the view's
     /// cursor rectangle, which AppKit asks for again.
     pub(crate) fn set_pointer_shape(&self, shape: PointerShape) {
@@ -1022,6 +1074,40 @@ pub(crate) struct ContentViewIvars {
     move_areas: RefCell<(Vec<ContentRect>, Vec<Retained<NSTrackingArea>>)>,
     /// The view's accessibility, of the window's tree, once the view is.
     access: RefCell<Option<Access>>,
+    /// What was dragged over the view last.
+    drag: RefCell<Option<Drag>>,
+    /// The last event of the left button's press, or of its drag, over the
+    /// content, while it is down: what a drag out of the view starts from.
+    held_down: RefCell<Option<Retained<NSEvent>>>,
+    /// What is dragged out of the view, until it ends.
+    out: RefCell<Option<Out>>,
+    /// Where the left button went down over the content, which a force
+    /// click stays at, and whether that press was told as one already.
+    pressed_at: Cell<Point>,
+    forced: Cell<bool>,
+}
+
+/// What is dragged out of a view.
+struct Out {
+    /// Its session, once it started.
+    session: Option<Retained<NSDraggingSession>>,
+    /// What the source lets what it is dropped on do; none once the app
+    /// gave it up.
+    operations: NSDragOperation,
+    /// What provides its data.
+    _provider: Option<Retained<drag_out::Provider>>,
+}
+
+/// What is dragged over a view, or was, as its drop's data is read after.
+struct Drag {
+    pasteboard: Retained<NSPasteboard>,
+    /// Whether it holds files, and the MIME types of what else it holds.
+    files: bool,
+    types: Vec<String>,
+    /// Whether it is over the view still.
+    over: bool,
+    /// What the app answered of it last.
+    answer: Option<DragAnswer>,
 }
 
 define_class!(
@@ -1225,6 +1311,47 @@ define_class!(
             self.drag(event);
         }
 
+        // SAFETY: AppKit's signature, for each change of the force on a
+        // trackpad that feels it.
+        #[unsafe(method(pressureChangeWithEvent:))]
+        fn pressure_changed(&self, event: &NSEvent) {
+            self.press_harder(event);
+        }
+
+        // SAFETY: AppKit's signature, for a tap of three fingers where the
+        // user's settings look things up with it.
+        #[unsafe(method(quickLookWithEvent:))]
+        fn quick_look(&self, event: &NSEvent) {
+            self.look_up(event);
+        }
+
+        // SAFETY: the signatures of `NSObject (QLPreviewPanelController)`,
+        // of Quick Look's panel, which asks the views from the first
+        // responder of the window with the keyboard who gives it its items.
+        #[unsafe(method(acceptsPreviewPanelControl:))]
+        fn accepts_preview(&self, _panel: Option<&AnyObject>) -> bool {
+            let shared = self.ivars().shared.upgrade();
+            shared.is_some_and(|shared| shared.preview().is_some_and(Preview::has_item))
+        }
+
+        #[unsafe(method(beginPreviewPanelControl:))]
+        fn begin_preview(&self, panel: Option<&AnyObject>) {
+            if let (Some(shared), Some(panel)) = (self.ivars().shared.upgrade(), panel)
+                && let Some(preview) = shared.preview()
+            {
+                preview.begin(panel);
+            }
+        }
+
+        #[unsafe(method(endPreviewPanelControl:))]
+        fn end_preview(&self, panel: Option<&AnyObject>) {
+            if let (Some(shared), Some(panel)) = (self.ivars().shared.upgrade(), panel)
+                && let Some(preview) = shared.preview()
+            {
+                preview.end(panel);
+            }
+        }
+
         // SAFETY: AppKit's signature.
         #[unsafe(method(scrollWheel:))]
         fn scroll_wheel(&self, event: &NSEvent) {
@@ -1281,24 +1408,80 @@ define_class!(
     // SAFETY: `NSDraggingDestination` has no requirement; each method has
     // AppKit's signature.
     unsafe impl NSDraggingDestination for ContentView {
-        // Files and text copy, as the paste of their text.
         #[unsafe(method(draggingEntered:))]
         fn dragging_entered(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
-            if dropped(&sender.draggingPasteboard()).is_some() {
-                NSDragOperation::Copy
-            } else {
-                NSDragOperation::None
-            }
+            let pasteboard = sender.draggingPasteboard();
+            let (files, types) = drops::held(&pasteboard);
+            self.ivars().drag.replace(Some(Drag {
+                pasteboard,
+                files,
+                types,
+                over: true,
+                answer: None,
+            }));
+            self.drag_over(sender)
+        }
+
+        #[unsafe(method(draggingUpdated:))]
+        fn dragging_updated(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+            self.drag_over(sender)
+        }
+
+        #[unsafe(method(draggingExited:))]
+        fn dragging_exited(&self, _sender: Option<&ProtocolObject<dyn NSDraggingInfo>>) {
+            self.drag_left();
+        }
+
+        // Of a drag cancelled or let go where it was not taken, whether the
+        // system told that it left or not.
+        #[unsafe(method(draggingEnded:))]
+        fn dragging_ended(&self, _sender: &ProtocolObject<dyn NSDraggingInfo>) {
+            self.drag_left();
         }
 
         #[unsafe(method(performDragOperation:))]
         fn perform_drag_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> Bool {
-            match dropped(&sender.draggingPasteboard()) {
-                Some(dropped) => {
-                    self.post(WindowEvent::Dropped(dropped));
-                    Bool::YES
-                }
-                None => Bool::NO,
+            let mut taken = self.drag_over(sender) != NSDragOperation::None;
+            let pasteboard = sender.draggingPasteboard();
+            if let Some(drag) = self.ivars().drag.borrow_mut().as_mut() {
+                taken &= drag.over;
+                drag.over = false;
+            }
+            if taken {
+                let dropped = drops::dropped(&pasteboard).unwrap_or(Dropped::Other);
+                self.post(WindowEvent::Dropped(dropped));
+            } else {
+                self.post(WindowEvent::DragLeft);
+            }
+            Bool::new(taken)
+        }
+    }
+
+    // SAFETY: `NSDraggingSource` has no requirement; each method has
+    // AppKit's signature.
+    unsafe impl NSDraggingSource for ContentView {
+        #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
+        fn operations_out(
+            &self,
+            _session: &NSDraggingSession,
+            _context: NSDraggingContext,
+        ) -> NSDragOperation {
+            let out = self.ivars().out.borrow();
+            out.as_ref()
+                .map_or(NSDragOperation::None, |out| out.operations)
+        }
+
+        #[unsafe(method(draggingSession:endedAtPoint:operation:))]
+        fn drag_out_ended(
+            &self,
+            _session: &NSDraggingSession,
+            _at: NSPoint,
+            operation: NSDragOperation,
+        ) {
+            // Let go before the app learns of it, which may drag again.
+            let out = self.ivars().out.take();
+            if out.is_some() {
+                self.post(WindowEvent::DragOutEnded(drag_out::ended(operation)));
             }
         }
     }
@@ -1439,6 +1622,11 @@ impl ContentView {
             titlebar_areas: RefCell::new(Vec::new()),
             move_areas: RefCell::new((Vec::new(), Vec::new())),
             access: RefCell::new(None),
+            drag: RefCell::new(None),
+            held_down: RefCell::new(None),
+            out: RefCell::new(None),
+            pressed_at: Cell::new(Point { x: 0.0, y: 0.0 }),
+            forced: Cell::new(false),
         });
         // SAFETY: `NSView`'s `initWithFrame:` has this signature.
         let view: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame] };
@@ -1458,10 +1646,7 @@ impl ContentView {
             )
         };
         *view.ivars().access.borrow_mut() = Some(access);
-        // Files and text, which a drop pastes.
-        // SAFETY: AppKit's constants of the pasteboard's types.
-        let types = unsafe { [NSPasteboardTypeFileURL, NSPasteboardTypeString] };
-        view.registerForDraggedTypes(&NSArray::from_slice(&types));
+        view.registerForDraggedTypes(&drops::taken());
         view
     }
 
@@ -1511,10 +1696,186 @@ impl ContentView {
         }
     }
 
+    /// Tells the app that `sender` is over the view, and gives what a drop
+    /// there does, as it answers.
+    fn drag_over(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+        let mask = sender.draggingSourceOperationMask();
+        let (copies, moves) = drops::lets(mask);
+        let Some(dragged) = self.ivars().drag.borrow().as_ref().map(|drag| Dragged {
+            position: self.place(sender.draggingLocation()),
+            mods: keys::modifiers(NSEvent::modifierFlags_class()),
+            files: drag.files,
+            types: drag.types.clone(),
+            copies,
+            moves,
+        }) else {
+            return NSDragOperation::None;
+        };
+        // Files and text copy, as the paste of their text, where the app
+        // says nothing.
+        let unanswered = if dragged.pastes() {
+            DragAnswer::Copy
+        } else {
+            DragAnswer::Refuse
+        };
+        self.post(WindowEvent::DragOver(dragged));
+        let drag = self.ivars().drag.borrow();
+        let answer = drag.as_ref().and_then(|drag| drag.answer);
+        drops::operation(answer.unwrap_or(unanswered), mask)
+    }
+
+    /// Keeps `event`, of the left button over the content, for a drag that
+    /// starts from it.
+    fn hold_down(&self, event: &NSEvent) {
+        let left = [NSEventType::LeftMouseDown, NSEventType::LeftMouseDragged];
+        if left.contains(&event.r#type()) {
+            self.ivars()
+                .held_down
+                .replace(Some(objc2::Message::retain(event)));
+        }
+    }
+
+    /// Starts to drag `drag` out of the view, from where the pointer is, as
+    /// the left button is held: whether it does.
+    fn start_drag_out(&self, drag: &DragOut) -> bool {
+        let ivars = self.ivars();
+        let Some(event) = ivars.held_down.borrow().clone() else {
+            return false;
+        };
+        if ivars.out.borrow().is_some() || NSEvent::pressedMouseButtons() & 1 == 0 {
+            return false;
+        }
+        let (items, provider) = drag_out::items(drag);
+        if items.is_empty() {
+            return false;
+        }
+        let at = self.convertPoint_fromView(event.locationInWindow(), None);
+        let picture = drag
+            .picture
+            .as_ref()
+            .and_then(|picture| drag_out::image(picture, self.scale()))
+            .unwrap_or_else(|| drag_out::icon(drag));
+        let items: Vec<Retained<NSDraggingItem>> = items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let item = NSDraggingItem::initWithPasteboardWriter(
+                    NSDraggingItem::alloc(),
+                    ProtocolObject::from_ref(&**item),
+                );
+                // One picture stands for all of them.
+                if index == 0 {
+                    let frame = drag_out::beside(at, picture.size());
+                    // SAFETY: an image is of the contents that an item takes.
+                    unsafe { item.setDraggingFrame_contents(frame, Some(&picture)) };
+                } else {
+                    let frame = NSRect::new(at, NSSize::new(1.0, 1.0));
+                    // SAFETY: an item takes no contents, and shows none.
+                    unsafe { item.setDraggingFrame_contents(frame, None) };
+                }
+                item
+            })
+            .collect();
+        // AppKit asks what it lets do as it starts.
+        ivars.out.replace(Some(Out {
+            session: None,
+            operations: drag_out::operations(drag.copies, drag.moves),
+            _provider: provider,
+        }));
+        let session = self.beginDraggingSessionWithItems_event_source(
+            &NSArray::from_retained_slice(&items),
+            &event,
+            ProtocolObject::from_ref(self),
+        );
+        // The system has the button from now on.
+        ivars.held_down.replace(None);
+        if let Some(out) = ivars.out.borrow_mut().as_mut() {
+            out.session = Some(session);
+        }
+        true
+    }
+
+    /// Shows `picture` of what is dragged out of the view, or nothing, where
+    /// the one before it was.
+    fn show_drag_out(&self, picture: Option<&Pixels>) {
+        let out = self.ivars().out.borrow();
+        let Some(session) = out.as_ref().and_then(|out| out.session.clone()) else {
+            return;
+        };
+        drop(out);
+        let image = picture.and_then(|picture| drag_out::image(picture, self.scale()));
+        let show = block2::RcBlock::new(
+            move |item: NonNull<NSDraggingItem>, index: NSInteger, stop: NonNull<Bool>| {
+                // SAFETY: AppKit gives an item, alive for the call.
+                let item = unsafe { item.as_ref() };
+                if index == 0 {
+                    let frame = item.draggingFrame();
+                    let frame = image
+                        .as_ref()
+                        .map_or(frame, |image| drag_out::beside_as(frame, image.size()));
+                    let image = image.as_ref().map(|image| &***image as &AnyObject);
+                    // SAFETY: an image is of the contents that an item takes.
+                    unsafe { item.setDraggingFrame_contents(frame, image) };
+                }
+                // SAFETY: AppKit gives where to say that it may stop.
+                unsafe { stop.write(Bool::YES) };
+            },
+        );
+        // SAFETY: the class is of objects that read from a pasteboard, and
+        // no option is given.
+        unsafe {
+            session.enumerateDraggingItemsWithOptions_forView_classes_searchOptions_usingBlock(
+                NSDraggingItemEnumerationOptions(0),
+                Some(self),
+                &NSArray::from_slice(&[NSPasteboardItem::class()]),
+                &NSDictionary::new(),
+                &show,
+            );
+        }
+    }
+
+    /// Gives up what is dragged out of the view, which AppKit ends as the
+    /// user lets go alone: nothing is left of it to drop, nor lets a drop.
+    fn cancel_drag_out(&self) {
+        let session = self.ivars().out.borrow_mut().as_mut().and_then(|out| {
+            out.operations = NSDragOperation::None;
+            out.session.clone()
+        });
+        if let Some(session) = session {
+            session.draggingPasteboard().clearContents();
+        }
+    }
+
+    /// The scale of the display that the view's window is on.
+    fn scale(&self) -> f64 {
+        self.window()
+            .map_or(1.0, |window| window.backingScaleFactor())
+    }
+
+    /// Tells the app that what was dragged over the view left it, if it was
+    /// over it still.
+    fn drag_left(&self) {
+        let left = self
+            .ivars()
+            .drag
+            .borrow_mut()
+            .as_mut()
+            .is_some_and(|drag| std::mem::take(&mut drag.over));
+        if left {
+            self.post(WindowEvent::DragLeft);
+        }
+    }
+
     /// Where `event` happened, from the top left corner of the view, in
     /// points.
     fn position(&self, event: &NSEvent) -> Point {
-        let local = self.convertPoint_fromView(event.locationInWindow(), None);
+        self.place(event.locationInWindow())
+    }
+
+    /// Where `in_window`, a point of the window's base coordinates, is from
+    /// the top left corner of the view, in points.
+    fn place(&self, in_window: NSPoint) -> Point {
+        let local = self.convertPoint_fromView(in_window, None);
         Point {
             x: local.x,
             // The view's own coordinates go up from its bottom edge.
@@ -1609,7 +1970,12 @@ impl ContentView {
     fn press(&self, event: &NSEvent) {
         let over = self.is_over_bar(event) && !self.is_over_titlebar_area(event);
         self.ivars().over_bar.set(over);
+        if event.r#type() == NSEventType::LeftMouseDown {
+            self.ivars().pressed_at.set(self.position(event));
+            self.ivars().forced.set(false);
+        }
         if !over {
+            self.hold_down(event);
             self.post_button(event, true);
             return;
         }
@@ -1631,10 +1997,45 @@ impl ContentView {
         }
     }
 
+    /// The force of the left button's press changed: a force click, once it
+    /// is in the second stage, once a press, over the content, unless the
+    /// pointer moved, as a selection dragged with a heavy hand.
+    fn press_harder(&self, event: &NSEvent) {
+        let ivars = self.ivars();
+        if event.stage() < 2 || ivars.over_bar.get() || ivars.forced.replace(true) {
+            return;
+        }
+        let (from, at) = (ivars.pressed_at.get(), self.position(event));
+        let still = (at.x - from.x).hypot(at.y - from.y) <= FORCE_CLICK_STAYS;
+        if still && takes_force_clicks() {
+            self.post_force_click(event);
+        }
+    }
+
+    /// Three fingers tapped the trackpad: a force click where the pointer
+    /// is, over the content, unless one of the press under way was told.
+    fn look_up(&self, event: &NSEvent) {
+        let over = self.is_over_bar(event) && !self.is_over_titlebar_area(event);
+        let pressed = NSEvent::pressedMouseButtons() & 1 != 0;
+        if !over && !(pressed && self.ivars().forced.replace(true)) {
+            self.post_force_click(event);
+        }
+    }
+
+    fn post_force_click(&self, event: &NSEvent) {
+        self.post(WindowEvent::ForceClick {
+            position: self.position(event),
+            mods: keys::modifiers(event.modifierFlags()),
+        });
+    }
+
     /// A button went up: the content's, unless the buttons went down over
     /// the titlebar, which they no longer are once every one is up.
     fn release(&self, event: &NSEvent) {
         let ivars = self.ivars();
+        if event.r#type() == NSEventType::LeftMouseUp {
+            ivars.held_down.replace(None);
+        }
         if ivars.over_bar.get() {
             if NSEvent::pressedMouseButtons() == 0 {
                 ivars.over_bar.set(false);
@@ -1648,6 +2049,7 @@ impl ContentView {
     /// down over the titlebar.
     fn drag(&self, event: &NSEvent) {
         if !self.ivars().over_bar.get() {
+            self.hold_down(event);
             self.post_moved(event);
         }
     }
@@ -2002,6 +2404,12 @@ define_class!(
                 access_focused_of(&window, false);
             }
             self.post(WindowEvent::Focused(false));
+            let ivars = self.ivars();
+            if let Some(shared) = ivars.shared.upgrade()
+                && let Some(preview) = shared.preview()
+            {
+                preview.lost_by(ivars.id);
+            }
         }
 
         #[unsafe(method(windowDidChangeOcclusionState:))]
@@ -2303,35 +2711,16 @@ fn invalidate_text_area_of(window: &NSWindow) {
     }
 }
 
-/// What a drop of `pasteboard` gives: its files, by their paths, if it
-/// holds any, else its text; `None` for neither.
-pub(crate) fn dropped(pasteboard: &NSPasteboard) -> Option<Dropped> {
-    let classes = NSArray::from_slice(&[NSURL::class()]);
-    // SAFETY: the framework's constant, a key that it keeps.
-    let files_only = unsafe { NSPasteboardURLReadingFileURLsOnlyKey };
-    let yes: Retained<AnyObject> = Retained::into_super(Retained::into_super(
-        Retained::into_super(NSNumber::new_bool(true)),
-    ));
-    let options = NSDictionary::from_slices(&[files_only], &[&*yes]);
-    // SAFETY: the classes are of objects that can read from a pasteboard,
-    // and the options' values are of the types that the keys take.
-    let objects = unsafe { pasteboard.readObjectsForClasses_options(&classes, Some(&options)) };
-    let objects = objects.map_or_else(Vec::new, |objects| {
-        (0..objects.count())
-            .map(|index| objects.objectAtIndex(index))
-            .collect()
-    });
-    let paths: Vec<PathBuf> = objects
-        .into_iter()
-        .filter_map(|object| object.downcast::<NSURL>().ok())
-        .filter_map(|url| url.path().map(|path| PathBuf::from(path.to_string())))
-        .collect();
-    if !paths.is_empty() {
-        return Some(Dropped::Files(paths));
-    }
-    // SAFETY: the framework's constant of the text's type.
-    let text = pasteboard.stringForType(unsafe { NSPasteboardTypeString })?;
-    Some(Dropped::Text(text.to_string()))
+/// How far from its press the pointer can be for a force click, in points:
+/// what a finger that pushes harder moves it by.
+const FORCE_CLICK_STAYS: f64 = 4.0;
+
+/// Whether a harder press is a force click, as the system's settings say,
+/// in Trackpad: it is unless they turn it off.
+fn takes_force_clicks() -> bool {
+    let defaults = NSUserDefaults::standardUserDefaults();
+    let key = NSString::from_str("com.apple.trackpad.forceClick");
+    defaults.objectForKey(&key).is_none() || defaults.boolForKey(&key)
 }
 
 /// What a double click on a window's titlebar does.

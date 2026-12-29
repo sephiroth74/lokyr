@@ -9,7 +9,7 @@
 use serde::de;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::command::{Args, Category, Param};
+use crate::command::{Args, Category, Code, Error, Param};
 use crate::message::{Call, Data, Response};
 
 mod programs;
@@ -1153,6 +1153,275 @@ pub struct Found {
 /// oldest going first.
 pub const MOST_COMMANDS: usize = 10_000;
 
+/// The line that a pane's shell edits at its prompt, as its cells show it,
+/// around the cursor: what a suggestion follows, and what a completion
+/// takes the word of. Of the line's first line alone, whose cursor is in it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TypedLine {
+    /// Its text before the cursor, the spaces before it too; empty of
+    /// nothing typed.
+    pub before: String,
+    /// Its text from the cursor on, without the spaces that end it, but one
+    /// where zsh tells that spaces alone follow: of the line, or of a
+    /// suggestion that the shell shows after it.
+    pub after: String,
+    /// Whether that text is such a suggestion, none of it typed, as zsh
+    /// tells it of zsh-autosuggestions'.
+    #[serde(default)]
+    pub suggested: bool,
+    /// Whether the shell shows more lines under it: a completions' list, a
+    /// search of its history, or the rest of a command of several lines.
+    pub below: bool,
+    /// The machine that the shell runs on, as over `ssh`, by its name; none
+    /// of this one.
+    #[serde(default)]
+    pub host: Option<String>,
+}
+
+impl TypedLine {
+    /// Whether the cursor is at the line's end, whatever the shell suggests
+    /// after it.
+    pub fn at_end(&self) -> bool {
+        self.after.is_empty() || self.suggested
+    }
+}
+
+/// Whether a pane whose shell edits `line`, or none, keeps the line that a
+/// plugin suggested before: not once the line ended or was emptied, as
+/// what was suggested was for the one before.
+pub fn keeps_suggestion(line: Option<&TypedLine>) -> bool {
+    line.is_some_and(|line| !line.before.is_empty())
+}
+
+/// The most commands that a read of the commands run before gives.
+pub const MOST_PAST_COMMANDS: usize = 256;
+
+/// A command that was run before, of this run of Lokyr's or of an earlier
+/// one, or that the shell's own history holds: a line to run again.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PastCommand {
+    /// Its line, of no line break nor control character.
+    pub line: String,
+    /// Whether it ran in the folder that the pane's shell is in; false of
+    /// the shell's own history, which tells no folder.
+    #[serde(default)]
+    pub here: bool,
+    /// When it started last, in seconds since 1970-01-01, in UTC; none of
+    /// the shell's own history.
+    #[serde(default)]
+    pub time: Option<u64>,
+}
+
+/// The most completions that a read of them gives.
+pub const MOST_COMPLETIONS: usize = 256;
+
+/// What completes the word at the cursor of a pane's prompt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Completion {
+    /// What it is.
+    pub kind: CompletionKind,
+    /// Its name, as a person reads it: of a file or a folder, without those
+    /// that hold it; a control character, or one that hides, by its code.
+    pub name: String,
+    /// How many of the characters before the cursor go, erased one at a
+    /// time, as where the name is of another case than what was typed: none
+    /// for most.
+    #[serde(default)]
+    pub erase: usize,
+    /// What is typed after, as the shell reads it, quoted, of the quote
+    /// that was open: a folder's ends with a `/`, its quote open still. It
+    /// holds no control character, nor one that hides.
+    pub insert: String,
+    /// Whether the word goes on after it, of no space: a folder's, or that
+    /// of an option that takes a value, as `--color=`.
+    #[serde(default)]
+    pub goes_on: bool,
+    /// What the shell tells of it, as an option's use, in a line; none of
+    /// the host's own.
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+/// Whether a read of the completions asks the pane's own shell too, as its
+/// key does: zsh, of the shells' integration, whose completion functions
+/// know what a command takes, and may run programs to find it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AskShell {
+    /// It does not: what the host finds alone, as while the user types.
+    #[default]
+    Never,
+    /// It asks now, as the user's key asks for the completions.
+    Now,
+    /// It narrows what the shell told last, as the user typed on, and asks
+    /// again where that tells nothing of the line, as of its next word.
+    Again,
+    /// It asks now, for what the shell alone tells: none of the host's own
+    /// where it tells nothing, and one answer, once it told. As for a key
+    /// that goes to the shell where nothing completes the word.
+    Alone,
+}
+
+/// What completes a line typed at a prompt, as
+/// [`Request::CompleteLine`](crate::message::Request::CompleteLine) asks
+/// for it: the text before the cursor that it was found for, and, as a
+/// [`Completion`] has them, the characters erased of it and the text typed
+/// after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineCompletion<'a> {
+    /// The text before the cursor.
+    pub line: &'a str,
+    /// How many of its last characters go.
+    pub erase: usize,
+    /// What is typed after.
+    pub insert: &'a str,
+}
+
+impl LineCompletion<'_> {
+    /// Whether the host takes it; why not otherwise, as both hosts tell it:
+    /// what is typed for the user holds nothing that runs the line or that
+    /// the pane does not show.
+    pub fn check(&self) -> Result<(), String> {
+        if self.insert.len() > MOST_SUGGESTION || self.line.len() > MOST_SUGGESTION {
+            return Err(format!(
+                "a completed line, and what completes it, are of {MOST_SUGGESTION} bytes at most"
+            ));
+        }
+        if self.erase > self.line.chars().count() {
+            return Err(format!(
+                "a line of {} characters loses no {}",
+                self.line.chars().count(),
+                self.erase
+            ));
+        }
+        if self
+            .insert
+            .chars()
+            .any(|c| c.is_control() || crate::text::is_hidden(c))
+        {
+            return Err(
+                "what completes a line holds no control character, nor one that hides".to_owned(),
+            );
+        }
+        Ok(())
+    }
+
+    /// What is typed where the text before the cursor is `typed` now: the
+    /// characters to erase, and the text after; of a line that the user
+    /// typed on, or erased of, toward the completed one, what it lacks of
+    /// it. None of any other, nor of one that lacks nothing.
+    pub fn left(&self, typed: &str) -> Option<(usize, String)> {
+        let kept = match self.erase {
+            0 => self.line,
+            erase => {
+                let (at, _) = self.line.char_indices().rev().nth(erase - 1)?;
+                &self.line[..at]
+            }
+        };
+        if typed == self.line {
+            let types = self.erase > 0 || !self.insert.is_empty();
+            return types.then(|| (self.erase, self.insert.to_owned()));
+        }
+        let rest = typed.strip_prefix(kept)?;
+        let lacks = self.insert.strip_prefix(rest)?;
+        (!lacks.is_empty()).then(|| (0, lacks.to_owned()))
+    }
+}
+
+/// Whether `pane`, whose prompt holds `typed`, as a read of the typed line
+/// tells it, takes `completion`; why not otherwise, as both hosts tell it.
+pub fn check_completion(
+    pane: PaneId,
+    typed: Option<&TypedLine>,
+    completion: &LineCompletion<'_>,
+) -> Result<(), String> {
+    let Some(typed) = typed else {
+        return Err(format!(
+            "the shell of the pane {} is not at its prompt",
+            pane.0
+        ));
+    };
+    // What was typed may not show yet, as over a slow connection.
+    if completion.left(&typed.before).is_none() && !completion.line.starts_with(&typed.before) {
+        return Err(format!(
+            "the command line of the pane {} is another now",
+            pane.0
+        ));
+    }
+    Ok(())
+}
+
+/// What a completion is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CompletionKind {
+    /// A command: a program of the shell's `PATH`, or the shell's own.
+    Command,
+    /// A folder.
+    Folder,
+    /// Any other file.
+    File,
+    /// An option of a command, as `--all`.
+    Option,
+    /// Anything else that a command takes, as a git branch.
+    Argument,
+}
+
+/// A command line that a plugin suggests for the one being typed at a
+/// pane's prompt, of which the host draws what the typed text lacks after
+/// the cursor, faint, until the user takes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Suggestion {
+    /// The whole line, the text already typed too, as
+    /// [`TypedLine::before`] has it: of one line, with no control character
+    /// nor one that hides, [`MOST_SUGGESTION`] bytes at most.
+    pub line: String,
+    /// Whether the key that takes it shows after it, whose click opens its
+    /// menu, by default.
+    #[serde(default = "shows")]
+    pub key_cap: bool,
+}
+
+/// What a suggestion's key cap does, by default.
+fn shows() -> bool {
+    true
+}
+
+impl Suggestion {
+    /// A suggestion of `line`, whose key cap shows.
+    pub fn new(line: impl Into<String>) -> Self {
+        Self {
+            line: line.into(),
+            key_cap: true,
+        }
+    }
+
+    /// Whether the host takes it; why not otherwise, as both hosts tell it:
+    /// what the user takes is typed for them, so that it holds nothing that
+    /// runs the line or that the pane does not show.
+    pub fn check(&self) -> Result<(), String> {
+        if self.line.is_empty() || self.line.len() > MOST_SUGGESTION {
+            return Err(format!(
+                "a suggested line is of 1 to {MOST_SUGGESTION} bytes, not {}",
+                self.line.len()
+            ));
+        }
+        if self
+            .line
+            .chars()
+            .any(|c| c.is_control() || crate::text::is_hidden(c))
+        {
+            return Err(
+                "a suggested line holds no control character, nor one that hides".to_owned(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// The most bytes of a suggested line.
+pub const MOST_SUGGESTION: usize = 4096;
+
 /// A command that the shell marked, as its integration tells it (OSC 133),
 /// as a read of a pane's commands gives it: its id, the cell of each of its
 /// marks, by its column and its row's number, if its row is in the pane
@@ -1777,6 +2046,11 @@ pub struct ThemeInfo {
     /// The format of its file, Lokyr's of one of no file.
     #[serde(default)]
     pub format: ThemeFormat,
+    /// The theme that it extends, or that one of those extends, by its
+    /// name, where the app has none of that name: until it does, this one
+    /// cannot be used, nor its preview drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lacks: Option<String>,
 }
 
 impl ThemeInfo {
@@ -1997,6 +2271,24 @@ pub fn converted_theme(themes: &Themes, name: &str) -> Result<(), crate::command
         return Err(crate::command::Error::new(
             crate::command::Code::Failed,
             format!("`{name}` is no `.itermcolors` theme of the themes folder"),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the theme `name` of `themes` can be renamed: one of the user's
+/// folder, or the error that tells it is not.
+pub fn renamed_theme(themes: &Themes, name: &str) -> Result<(), crate::command::Error> {
+    let Some(theme) = themes.themes.iter().find(|theme| theme.name == name) else {
+        return Err(crate::command::Error::new(
+            crate::command::Code::NotFound,
+            format!("there is no theme `{name}`"),
+        ));
+    };
+    if theme.is_read_only() {
+        return Err(crate::command::Error::new(
+            crate::command::Code::Failed,
+            format!("`{name}` is no theme of the themes folder, whose themes alone are renamed"),
         ));
     }
     Ok(())
@@ -2246,6 +2538,45 @@ pub fn file_host(target: &str) -> Option<&str> {
         rest.strip_prefix("//")
             .map_or("", |rest| rest.find('/').map_or(rest, |end| &rest[..end])),
     )
+}
+
+/// Whether `target` names a file, or a folder: a path, absolute or from `~`,
+/// or a `file` URL, of whatever host.
+pub fn is_file_target(target: &str) -> bool {
+    target.starts_with('/')
+        || target == "~"
+        || target.starts_with("~/")
+        || file_host(target).is_some()
+}
+
+/// Whether the system's preview shows `target`: a file or a folder, as
+/// [`is_file_target`] tells, or the page of a URL of `http` or `https`.
+pub fn is_previewed(target: &str) -> bool {
+    is_file_target(target)
+        || url_scheme(target).is_some_and(|scheme| {
+            ["http", "https"]
+                .iter()
+                .any(|shows| shows.eq_ignore_ascii_case(scheme))
+        })
+}
+
+/// Checks that a plugin may show `target` in the system's preview, as a
+/// host takes it: one of Lokyr's own, where `own`, of a target that the
+/// preview shows.
+pub fn check_quick_look(target: &str, own: bool) -> Result<(), Error> {
+    if !own {
+        return Err(Error::new(
+            Code::MissingCapability,
+            "Lokyr's own plugins alone show a preview, as a page's loads from the network",
+        ));
+    }
+    if !is_previewed(target) {
+        return Err(Error::new(
+            Code::Failed,
+            format!("`{target}` has no preview: it is neither a file nor an `http` or `https` URL"),
+        ));
+    }
+    Ok(())
 }
 
 /// Checks `directory`, the folder that a new tab's or a new window's pane
@@ -3102,6 +3433,34 @@ pub fn check_start_folder(start: &str) -> Result<(), crate::command::Error> {
     Ok(())
 }
 
+/// The most extensions of the files that an open panel lets the user choose.
+pub const MOST_EXTENSIONS: usize = 32;
+
+/// The most characters of such an extension.
+pub const LONGEST_EXTENSION: usize = 16;
+
+/// Checks `extensions`, of the files that an open panel lets the user
+/// choose, as a host takes them: [`MOST_EXTENSIONS`] at most, each of 1 to
+/// [`LONGEST_EXTENSION`] letters and digits of ASCII, without its dot;
+/// `failed` otherwise.
+pub fn check_extensions(extensions: &[String]) -> Result<(), crate::command::Error> {
+    let fine = extensions.len() <= MOST_EXTENSIONS
+        && extensions.iter().all(|extension| {
+            (1..=LONGEST_EXTENSION).contains(&extension.len())
+                && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        });
+    if fine {
+        return Ok(());
+    }
+    Err(crate::command::Error::new(
+        crate::command::Code::Failed,
+        format!(
+            "an open panel takes {MOST_EXTENSIONS} extensions at most, each of 1 to \
+             {LONGEST_EXTENSION} letters and digits, without its dot"
+        ),
+    ))
+}
+
 /// Where a plugin's view goes along the status bar, as the interface reads,
 /// from left to right in every language that Lokyr has: from the bar's
 /// start edge, the plugins' first nearest it; together in its middle; or
@@ -3340,6 +3699,35 @@ mod tests {
         }
         let long = format!("/{}", "x".repeat(MOST_PATH));
         assert!(check_start_folder(&long).is_err());
+    }
+
+    #[test]
+    fn an_open_panel_s_extensions_are_few_short_words_without_their_dots() {
+        let check = |extensions: &[&str]| {
+            let extensions: Vec<String> = extensions.iter().map(|&own| own.to_owned()).collect();
+            check_extensions(&extensions).is_ok()
+        };
+        // None is any file.
+        assert!(check(&[]));
+        assert!(check(&[
+            "png",
+            "JPG",
+            "jp2",
+            &"x".repeat(LONGEST_EXTENSION)
+        ]));
+        for wrong in [
+            "",
+            ".png",
+            "tar.gz",
+            "p g",
+            "pñg",
+            "a/b",
+            &"x".repeat(LONGEST_EXTENSION + 1),
+        ] {
+            assert!(!check(&["png", wrong]), "{wrong:?}");
+        }
+        assert!(check(&["png"; MOST_EXTENSIONS]));
+        assert!(!check(&["png"; MOST_EXTENSIONS + 1]));
     }
 
     #[test]
@@ -3650,6 +4038,95 @@ mod tests {
                 left: TEMPORARY_BUDGET as f64,
                 ..files.clone()
             }
+        );
+    }
+
+    #[test]
+    fn a_completion_types_what_the_line_lacks_of_it() {
+        let left = |line, erase, insert, typed: &str| {
+            LineCompletion {
+                line,
+                erase,
+                insert,
+            }
+            .left(typed)
+        };
+        let some = |erase, insert: &str| Some((erase, insert.to_owned()));
+        // The line as it was looked at.
+        assert_eq!(left("ls ab", 0, "c/", "ls ab"), some(0, "c/"));
+        assert_eq!(left("ls ab", 2, "ABC/", "ls ab"), some(2, "ABC/"));
+        assert_eq!(left("ls ab", 1, "", "ls ab"), some(1, ""));
+        // Typed on toward the completed one, or erased of it.
+        assert_eq!(left("ls ab", 0, "c/", "ls abc"), some(0, "/"));
+        assert_eq!(left("ls ab", 2, "ABC/", "ls "), some(0, "ABC/"));
+        assert_eq!(left("ls ab", 2, "ABC/", "ls AB"), some(0, "C/"));
+        // The completed one lacks nothing.
+        assert_eq!(left("ls ab", 0, "c/", "ls abc/"), None);
+        assert_eq!(left("ls ab", 0, "", "ls ab"), None);
+        // Another, or one cut before what stays of it.
+        assert_eq!(left("ls ab", 0, "c/", "ls abx"), None);
+        assert_eq!(left("ls ab", 0, "c/", "ls abc/d"), None);
+        assert_eq!(left("ls ab", 0, "c/", "ls a"), None);
+        assert_eq!(left("ls ab", 2, "ABC/", "ls"), None);
+        assert_eq!(left("ls ab", 0, "c/", "make"), None);
+        // Characters, not bytes; and more of them than the line has.
+        assert_eq!(
+            left("ls \u{e9}\u{e8}", 1, "e", "ls \u{e9}\u{e8}"),
+            some(1, "e")
+        );
+        assert_eq!(left("ls \u{e9}\u{e8}", 1, "e!", "ls \u{e9}e"), some(0, "!"));
+        assert_eq!(left("ab", 3, "x", "ab x"), None);
+    }
+
+    #[test]
+    fn a_completion_that_would_run_or_hide_something_is_refused() {
+        let check = |line, erase, insert| {
+            LineCompletion {
+                line,
+                erase,
+                insert,
+            }
+            .check()
+            .is_ok()
+        };
+        assert!(check("ls ab", 0, "c/"));
+        assert!(check("ls ab", 5, "\u{e9} \u{6f22}"));
+        assert!(!check("ls ab", 6, "c"));
+        for insert in ["\n", "a\rb", "\u{1b}[A", "\u{7f}", "a\u{202e}b", "\t"] {
+            assert!(!check("ls", 0, insert), "{insert:?}");
+        }
+        let long = "a".repeat(MOST_SUGGESTION);
+        let longer = "a".repeat(MOST_SUGGESTION + 1);
+        assert!(check(&long, 0, &long));
+        assert!(!check("", 0, &longer));
+        assert!(!check(&longer, 0, ""));
+    }
+
+    #[test]
+    fn a_prompt_takes_the_completion_of_its_own_line_alone() {
+        let completion = LineCompletion {
+            line: "ls ab",
+            erase: 0,
+            insert: "c/",
+        };
+        let takes = |before: Option<&str>| {
+            let typed = before.map(|before| TypedLine {
+                before: before.to_owned(),
+                ..TypedLine::default()
+            });
+            check_completion(PaneId(4), typed.as_ref(), &completion)
+        };
+        assert_eq!(takes(Some("ls ab")), Ok(()));
+        assert_eq!(takes(Some("ls abc")), Ok(()));
+        // One whose last keys do not show yet.
+        assert_eq!(takes(Some("ls a")), Ok(()));
+        assert_eq!(
+            takes(Some("make")),
+            Err("the command line of the pane 4 is another now".to_owned())
+        );
+        assert_eq!(
+            takes(None),
+            Err("the shell of the pane 4 is not at its prompt".to_owned())
         );
     }
 }

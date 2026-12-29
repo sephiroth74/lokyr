@@ -163,13 +163,21 @@ fn a_when_holds_in_its_contexts() {
         ]))
         .holds_when(&when)
     );
+    // And while it has an item of a list selected.
+    let when = When::parse("search.find-all.selected").unwrap();
+    assert!((context(&["search.find-all.selected"])).holds_when(&when));
+    assert!(!(context(&["search.find-all.open", "search.selected"])).holds_when(&when));
+    // At a prompt, of a shell of its own or not.
+    let when = When::parse("pane.prompt && !pane.fish").unwrap();
+    assert!((context(&["pane.prompt", "pane.focused"])).holds_when(&when));
+    assert!(!(context(&["pane.prompt", "pane.fish"])).holds_when(&when));
     for text in [
         "focus",
         "pane.open",
         "pane.focsued",
         "search.shown",
         "search.open.now",
-        "search.find.selected",
+        "search.find.shown",
         "search.find.open.now",
         "search.Find.open",
         "search..open",
@@ -440,6 +448,24 @@ fn a_click_binds_alone_with_its_modifiers() {
             .contains("a click takes no sequence")
     );
     assert!(parse_keys("cmd+click>a").is_err());
+    // The fourth in a row is a press of its own.
+    let fourth = parse_keys("Quadruple-Click").unwrap();
+    assert_eq!(fourth[0].press, Press::QuadrupleClick);
+    assert_eq!(fourth[0].to_string(), "quadruple-click");
+    assert!(
+        parse_keys("quadruple-click>a")
+            .unwrap_err()
+            .contains("a click takes no sequence")
+    );
+    // The trackpad's harder press too.
+    let harder = parse_keys("Force-Click").unwrap();
+    assert_eq!(harder[0].press, Press::ForceClick);
+    assert_eq!(harder[0].to_string(), "force-click");
+    assert!(
+        parse_keys("force-click>a")
+            .unwrap_err()
+            .contains("a click takes no sequence")
+    );
     // It runs from the keymap, with its modifiers only.
     let keymap = Keymap::new(vec![Binding {
         keys: parse_keys("cmd+click").unwrap(),
@@ -463,6 +489,105 @@ fn a_click_binds_alone_with_its_modifiers() {
         resolver.press(&keymap, Pressed::click(Mods::default()), &context),
         Resolved::Program { .. }
     ));
+    assert!(matches!(
+        resolver.press(&keymap, Pressed::quadruple_click(cmd), &context),
+        Resolved::Program { .. }
+    ));
+    let keymap = Keymap::new(vec![Binding {
+        keys: fourth,
+        invocation: Invocation {
+            command: "links.smart-select".to_owned(),
+            args: Args::new(),
+        },
+        when: None,
+    }]);
+    assert!(matches!(
+        resolver.press(&keymap, Pressed::quadruple_click(Mods::default()), &context),
+        Resolved::Run(invocation) if invocation.command == "links.smart-select"
+    ));
+    for other in [
+        Pressed::quadruple_click(cmd),
+        Pressed::click(Mods::default()),
+        Pressed::force_click(Mods::default()),
+    ] {
+        assert!(matches!(
+            resolver.press(&keymap, other, &context),
+            Resolved::Program { .. }
+        ));
+    }
+    let keymap = Keymap::new(vec![Binding {
+        keys: harder,
+        invocation: Invocation {
+            command: "links.quick-look".to_owned(),
+            args: Args::new(),
+        },
+        when: None,
+    }]);
+    assert!(matches!(
+        resolver.press(&keymap, Pressed::force_click(Mods::default()), &context),
+        Resolved::Run(invocation) if invocation.command == "links.quick-look"
+    ));
+    for other in [
+        Pressed::force_click(cmd),
+        Pressed::click(Mods::default()),
+        Pressed::quadruple_click(Mods::default()),
+    ] {
+        assert!(matches!(
+            resolver.press(&keymap, other, &context),
+            Resolved::Program { .. }
+        ));
+    }
+}
+
+#[test]
+fn a_command_s_key_in_a_context_is_the_one_that_runs_it_there() {
+    let line = Some("suggestion && pane.focused");
+    let defaults = || {
+        vec![
+            binding("right", "line.take", line),
+            binding("ctrl+e", "line.take", line),
+            binding("alt+right", "line.take-word", line),
+            binding("ctrl+a>w", "line.wait", None),
+            binding("up", "line.up", Some("copy-mode.open")),
+        ]
+    };
+    let keymap = Keymap::new(defaults());
+    let held = ["pane.focused", "suggestion"];
+    let shown = |keymap: &Keymap, command: &str, held: &[&str]| {
+        keymap.key_in(command, held).map(|combo| combo.to_string())
+    };
+    // The first of the defaults, where its context holds.
+    assert_eq!(shown(&keymap, "line.take", &held).as_deref(), Some("right"));
+    assert_eq!(shown(&keymap, "line.take", &["pane.focused"]), None);
+    // Neither a sequence, nor the key of another context.
+    assert_eq!(shown(&keymap, "line.wait", &held), None);
+    assert_eq!(shown(&keymap, "line.up", &held), None);
+    // The user's own, but where it is another command's there; and the
+    // defaults' next as the user takes the first away.
+    let user = |bindings: &[(&str, KeyValue)]| {
+        let config = KeysConfig {
+            bindings: bindings
+                .iter()
+                .map(|(keys, value)| ((*keys).to_owned(), value.clone()))
+                .collect(),
+        };
+        Keymap::with_config(defaults(), &config)
+    };
+    let to = |command: &str| KeyValue::Command(command.to_owned());
+    let keymap = user(&[("ctrl+f", to("line.take"))]);
+    assert_eq!(
+        shown(&keymap, "line.take", &held).as_deref(),
+        Some("ctrl+f")
+    );
+    assert_eq!(
+        shown(&keymap, "line.take-word", &held).as_deref(),
+        Some("alt+right")
+    );
+    let keymap = user(&[("right", to("pane.clear"))]);
+    assert_eq!(
+        shown(&keymap, "line.take", &held).as_deref(),
+        Some("ctrl+e")
+    );
 }
 
 #[test]
@@ -601,6 +726,8 @@ fn a_global_key_binds_one_key_with_a_modifier_outside_the_windows_keymap() {
         "ctrl+a>b",
         "ctrl+wheel-up",
         "cmd+click",
+        "cmd+quadruple-click",
+        "cmd+force-click",
     ] {
         assert!(parse_global(wrong).is_err(), "{wrong}");
     }
@@ -652,4 +779,44 @@ fn a_global_key_binds_one_key_with_a_modifier_outside_the_windows_keymap() {
     // The windows' keymap has the others alone.
     let keymap = Keymap::with_config(Vec::new(), &config);
     assert_eq!(keymap.bindings(), [binding("cmd+n", "window.new", None)]);
+}
+
+#[test]
+fn a_command_of_a_context_tells_the_key_that_runs_it_there() {
+    let at = "pane.prompt && !pane.fish && pane.focused";
+    let keymap = Keymap::new(vec![
+        binding("alt+escape", "popup.show", Some(at)),
+        binding("ctrl+space", "popup.show", Some(at)),
+        binding("up", "popup.up", Some("popup.open")),
+        binding("up", "copy.up", Some("copy.open")),
+    ]);
+    let key = |command: &str, when: &str| {
+        let when = When::parse(when).unwrap();
+        keymap.key_where(command, &when).map(|key| key.to_string())
+    };
+    let shown = Some("alt+escape".to_owned());
+    assert_eq!(key("popup.show", "pane.prompt && !pane.fish"), shown);
+    assert_eq!(key("popup.show", "selection || !!pane.prompt"), shown);
+    // Another context, one that must not hold, and another command.
+    assert_eq!(key("popup.show", "selection"), None);
+    assert_eq!(key("popup.show", "pane.prompt && !!pane.fish"), None);
+    assert_eq!(key("popup.show", "!pane.prompt"), None);
+    assert_eq!(key("popup.up", "popup.open"), Some("up".to_owned()));
+    // The key of another command where both contexts hold.
+    assert_eq!(key("popup.up", "popup.open && copy.open"), None);
+}
+
+#[test]
+fn a_keymap_tells_the_contexts_that_its_bindings_look_at() {
+    let bound = |when| Keymap::new(vec![binding("ctrl+space", "popup.show", when)]);
+    assert!(!bound(None).mentions("pane.prompt"));
+    assert!(!bound(Some("pane.focused")).mentions("pane.prompt"));
+    for when in [
+        "pane.prompt",
+        "!pane.prompt",
+        "pane.focused && !pane.prompt",
+        "(selection || pane.prompt) && pane.focused",
+    ] {
+        assert!(bound(Some(when)).mentions("pane.prompt"), "{when}");
+    }
 }

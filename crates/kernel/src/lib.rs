@@ -7,11 +7,14 @@
 
 #![forbid(unsafe_code)]
 
+mod asked;
 pub mod claude_code;
 pub mod commands;
+pub mod completions;
 pub mod config;
 pub mod diagnostics;
 mod git;
+pub mod history;
 pub mod keymap;
 pub mod l10n;
 pub mod layouts;

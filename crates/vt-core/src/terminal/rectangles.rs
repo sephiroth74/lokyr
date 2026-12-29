@@ -84,6 +84,7 @@ impl Terminal {
         self.moved();
         let rows = source.rows.start..source.rows.start + height;
         let columns = source.columns.start..source.columns.start + width;
+        self.carve_rows(y..y + height, x..x + width);
         self.screen_mut().rows.copy_rectangle(rows, columns, x, y);
     }
 
@@ -125,6 +126,7 @@ impl Terminal {
         } else {
             Vec::new()
         };
+        self.carve_rows(area.rows.clone(), area.columns.clone());
         for y in area.rows {
             self.with_pen(y, |page, row, style| {
                 page.clear_halves(row, x, width);

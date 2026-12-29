@@ -10,17 +10,19 @@
 //! is in progress.
 
 use std::any::Any;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
 use std::panic::{self, AssertUnwindSafe};
 use std::rc::{Rc, Weak};
 
 use lokyr_platform_core::{AlertId, AppEvent, Handler, TimerId, Waker, WindowEvent, WindowId};
 use objc2::MainThreadMarker;
+use objc2::rc::Retained;
 use objc2_app_kit::NSModalResponse;
 
 use crate::alert;
 use crate::backend::{Backend, MenuPlace};
+use crate::quick_look::Preview;
 use crate::wake;
 
 /// What makes the application's handler, as it starts.
@@ -92,6 +94,10 @@ pub(crate) struct Shared {
     /// that the system opens with it as it starts, which the handler takes
     /// once it has started.
     early: RefCell<Vec<AppEvent>>,
+    /// The system's preview, once the app has shown something in it, which
+    /// the content views answer the panel for as AppKit asks them, within
+    /// the backend's calls too.
+    preview: OnceCell<Retained<Preview>>,
 }
 
 impl Shared {
@@ -111,7 +117,25 @@ impl Shared {
             editing_text: Cell::new(false),
             later: RefCell::new(Vec::new()),
             early: RefCell::new(Vec::new()),
+            preview: OnceCell::new(),
         })
+    }
+
+    /// The system's preview, once the app has shown something in it.
+    pub(crate) fn preview(&self) -> Option<&Preview> {
+        self.preview.get().map(|preview| &**preview)
+    }
+
+    /// The system's preview, which `make` gives the first time; none where
+    /// it gives none.
+    pub(crate) fn preview_or(
+        &self,
+        make: impl FnOnce() -> Option<Retained<Preview>>,
+    ) -> Option<&Preview> {
+        if self.preview.get().is_none() {
+            let _ = self.preview.set(make()?);
+        }
+        self.preview()
     }
 
     /// Whether the keys are recorded, every one going to the window with

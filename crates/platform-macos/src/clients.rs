@@ -539,6 +539,12 @@ mod tests {
         // parent then.
         let mut command = std::process::Command::new("/bin/sh");
         command.args(["-c", "( /bin/sleep 7 & ); /bin/sleep 7"]);
+        // The account read before the fork, which leaves the system's
+        // notifications set up: a fork while another thread sets them up
+        // gives a child that the system stops before its exec.
+        // SAFETY: the entry, which another call would overwrite, is not
+        // looked at.
+        unsafe { libc::getpwuid(libc::getuid()) };
         // SAFETY: `setsid` is safe to call after the fork, of no memory.
         unsafe {
             command.pre_exec(|| {

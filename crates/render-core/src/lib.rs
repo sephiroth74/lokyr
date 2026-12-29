@@ -487,6 +487,24 @@ pub enum Item {
         /// The picture.
         picture: PictureId,
     },
+    /// A picture over a background that shows already, as a window's
+    /// background image: it takes the background's own opacity, so that a
+    /// translucent window stays as translucent, and shows nothing where
+    /// nothing is under it.
+    Wallpaper {
+        /// Where it shows.
+        rect: Rect,
+        /// The picture.
+        picture: PictureId,
+        /// Where a copy of it goes, scaled to it smoothly, which `rect`
+        /// cuts.
+        copy: Rect,
+        /// Whether copies of it fill the whole of `rect`, side by side,
+        /// rather than one alone, whose edges' colors go on past it.
+        repeats: bool,
+        /// How much of it shows, from 0 to 1.
+        opacity: f32,
+    },
     /// The drawings that follow, up to the matching [`Item::PopClip`], keep
     /// within the rectangle, and within the clips that hold it.
     PushClip(Rect),

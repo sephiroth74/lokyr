@@ -29,6 +29,11 @@ command-pane-toggle-read-only = Read-Only
 command-pane-annotate = Annotate…
 command-pane-edit-annotation = Edit Annotation…
 command-pane-remove-annotation = Remove Annotation
+command-history-forget = Forget Command
+command-history-clear = Clear Command History…
+command-pane-take-suggestion = Accept Suggestion
+command-pane-take-suggestion-word = Accept Next Word of Suggestion
+command-pane-hide-suggestion = Hide Suggestion
 command-pane-new-floating = New Floating Pane
 command-pane-toggle-floating = Show or Hide Floating Panes
 command-pane-float = Float Pane
@@ -99,7 +104,7 @@ consent-capability-global-hotkey = take keys in every app, and slide quick windo
 consent-capability-env-read = read the environment variable { $parameter }
 consent-capability-env-read-any = read every environment variable
 consent-capability-input-read = see the keys typed before the programs do
-consent-capability-history-read = read the commands that the shell ran, and their output
+consent-capability-history-read = read the commands that the shell ran, now and before, and their output
 consent-capability-process-read = see the panes' programs, their command lines and folders
 consent-capability-user-commands = run any command as you would, typing into the shell among them
 consent-capability-workspace-write = open, close and move windows, tabs and panes, and quit the app
@@ -157,6 +162,10 @@ save-panel-message = { $name } saves this file.
 folder-panel-message = { $name } asks for a folder.
 # The message over the open panel of a folder that the settings window shows.
 folder-panel-message-settings = Choose a folder.
+# The message over the open panel of a file that a plugin shows, which names the plugin that asks.
+file-panel-message = { $name } asks for a file.
+# The message over the open panel of a file that the settings window shows.
+file-panel-message-settings = Choose a file.
 # A notice: a file that a plugin saved could not be written where the user chose.
 save-failed = { $path } could not be saved: { $error }
 # The context menu's Look Up, which names the selection, shortened.
@@ -259,6 +268,15 @@ settings-tab-empty = No page yet: Lokyr's plugins add theirs.
 # config cannot be written: what went wrong, under the message.
 plugin-enabled-failed-message = Lokyr cannot turn the plugin on or off
 setting-write-failed-message = Lokyr cannot write the setting into the config file
+# The menu of the key shown after a suggested command line: forgets the
+# command suggested, and turns the suggestions off.
+suggestion-forget = Forget This Command
+suggestion-turn-off = Turn Off Suggestions
+clear-history-message = Clear the command history?
+clear-history-detail = Lokyr forgets the commands that it kept to suggest them again, and they do not come back. The history that your shell keeps in a file of its own stays as it is, and Lokyr still reads it.
+clear-history-clear = Clear
+clear-history-cancel = Cancel
+command-history-unwritten = The command history cannot be written: { $error }.
 quit-running-message = Quit Lokyr?
 quit-running-detail = { $windows ->
     [one] A window is running { $programs }, and quitting ends it.
@@ -287,6 +305,7 @@ notice-global-keys = A global key does not work
 notice-double-taps = A double tap does not work
 notice-term = The terminal type is unknown
 notice-theme = A theme does not apply
+notice-background-image = The background image does not show
 notice-keys = Keys written twice
 notice-triggers = A trigger is ignored
 notice-plugin-config = A plugin's section of the config does not apply
@@ -315,6 +334,10 @@ access-pane = Terminal
 access-pane-broadcast = Terminal, Broadcasting Input
 access-pane-read-only = Terminal, Read-Only
 access-pane-tmux = Terminal, { $title }
+# The command line suggested at the prompt, as VoiceOver reads it, and the
+# key that accepts it, as → or "Right Arrow".
+access-suggestion = Suggestion: { $line }
+access-suggestion-keys = Suggestion: { $line }. Press { $keys } to accept it.
 
 # The band across a pane whose program runs tmux's control mode: its title
 # as tmux's session attaches, once it is attached, and as it detaches; and
@@ -369,6 +392,11 @@ theme-install-failed = The theme cannot be installed.
 theme-install-no-folder = Lokyr has no config folder to hold its themes.
 theme-install-not-copied = It cannot be copied into { $folder }: { $error }
 
+# A theme's file imported, or about to be, that cannot be used yet: the theme
+# { $name } extends { $base }, which is not there; or the error of its file.
+theme-lacks = “{ $name }” extends the theme “{ $base }”, which Lokyr doesn't have: import that theme's file too, as “{ $name }” can't be used without it.
+theme-unusable = “{ $name }” can't be used: { $error }
+
 # The question of a new theme's name, made of the theme { $name }: the
 # field's first name, the buttons, and why a name given cannot be one.
 new-theme-message = New theme of “{ $name }”
@@ -397,6 +425,16 @@ convert-theme-no-file = No .itermcolors file of { $folder } holds “{ $name }�
 convert-theme-convert = Convert
 convert-theme-cancel = Cancel
 convert-theme-failed = The theme cannot be converted.
+# The question of the new name of a theme of the themes' folder { $folder },
+# of the other theme of its file, { $other }, where the file holds two; and
+# why it cannot be renamed.
+rename-theme-message = Rename “{ $name }”
+rename-theme-detail = Its file in { $folder } takes the new name, and so does what names the theme: your config, and your themes that extend it.
+rename-theme-detail-both = Its file in { $folder } holds “{ $other }” too: type the name without (Light) or (Dark), which Lokyr adds to each. What names the two takes the new names: your config, and your themes that extend them.
+rename-theme-rename = Rename
+rename-theme-cancel = Cancel
+rename-theme-no-file = No file of { $folder } holds “{ $name }”.
+rename-theme-failed = The theme cannot be renamed.
 theme-value-failed = The theme's color cannot be written.
 
 # Themes imported: the open panel's message, the question of the files of a

@@ -396,7 +396,10 @@ impl lokyr_kernel::plugins::Plugin for Taker {
 /// The app of [`Taker`], a third party's of `theirs` or else one of
 /// Lokyr's own, its window focused and drawn, its pane running `program`
 /// until it shows `ready`; and what the plugin's fields heard typed.
-fn with_taker(theirs: bool, program: Program) -> (Fake, App, WindowId, Rc<RefCell<Vec<String>>>) {
+pub(super) fn with_taker(
+    theirs: bool,
+    program: Program,
+) -> (Fake, App, WindowId, Rc<RefCell<Vec<String>>>) {
     let heard: Rc<RefCell<Vec<String>>> = Rc::default();
     let plugin = Box::new(Taker {
         heard: Rc::clone(&heard),
@@ -443,7 +446,7 @@ fn shown(fake: &Fake, quick: WindowId) -> bool {
 
 /// Runs `command` as a plugin's call asks for it, of no ask of the
 /// user's, and draws.
-fn asked(fake: &mut Fake, app: &mut App, window: WindowId, command: &str) {
+pub(super) fn asked(fake: &mut Fake, app: &mut App, window: WindowId, command: &str) {
     app.run(fake, command, Args::new());
     frames(fake, app, window);
 }

@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use lokyr_kernel::config;
-use lokyr_kernel::plugins::host::{ThemeInfo, ThemeOrigin};
+use lokyr_kernel::plugins::host::{ThemeFormat, ThemeInfo, ThemeOrigin};
 use lokyr_kernel::themes::rules::PALETTE;
 use lokyr_kernel::themes::{self, TerminalColors, Theme};
 use lokyr_platform_core::Waker;
@@ -39,9 +39,50 @@ impl Places {
         &self,
         name: &str,
         builtins: &[Theme],
-    ) -> Result<themes::Resolved, config::Error> {
+    ) -> Result<themes::Resolved, themes::ThemeError> {
         themes::resolve(name, self.folder.as_deref(), self.held.as_deref(), builtins)
     }
+
+    /// The theme that the one of `name` lacks, as [`themes::lacking`] finds
+    /// it of these places and of `builtins`.
+    fn lacking(&self, name: &str, builtins: &[Theme]) -> Option<String> {
+        themes::lacking(name, self.folder.as_deref(), self.held.as_deref(), builtins)
+    }
+}
+
+/// Whether `name` is a built-in theme's, whatever its case: a file of it in
+/// the themes' folder would take that theme's place, as a disk that ignores
+/// the case gives it for the theme's own name.
+pub(super) fn is_builtin(name: &str) -> bool {
+    [ui_theme::light_spec(), ui_theme::dark_spec()]
+        .iter()
+        .any(|theme| theme.name.to_lowercase() == name.to_lowercase())
+}
+
+/// The files of the themes' folder `directory` whose change may have the
+/// theme `name`, which `error` refused, resolve: those of its name and of
+/// the theme that it lacks, there or not, of either format, and the one of
+/// the error; none of a name that names no file of the folder.
+pub(crate) fn fixing(
+    directory: Option<&std::path::Path>,
+    name: &str,
+    error: &themes::ThemeError,
+) -> Vec<PathBuf> {
+    let Some(directory) = directory.filter(|_| themes::is_name(name)) else {
+        return Vec::new();
+    };
+    let mut files: Vec<PathBuf> = [Some(name), error.missing.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|name| themes::is_name(name))
+        .flat_map(|name| {
+            themes::EXTENSIONS.map(|extension| directory.join(format!("{name}.{extension}")))
+        })
+        .collect();
+    if error.path.starts_with(directory) {
+        files.push(error.path.clone());
+    }
+    files
 }
 
 /// The themes' colors shown before they are written, as the color panel
@@ -271,7 +312,6 @@ pub(crate) fn theme_value(
     name: &str,
     value: Option<&str>,
 ) -> Result<(), String> {
-    use lokyr_kernel::themes::rules;
     let Some(file) = places
         .folder
         .as_deref()
@@ -297,18 +337,7 @@ pub(crate) fn theme_value(
     let resolved = places
         .resolve(theme, &builtins)
         .map_err(|error| error.to_string())?;
-    let given = value
-        .parse()
-        .map_err(|error| format!("`{name}` is left out, as {error}"))?;
-    let before = rules::problems(&resolved.theme.terminal, &resolved.theme.tokens);
-    let mut tokens = resolved.theme.tokens.clone();
-    tokens.insert(name.to_owned(), given);
-    let after = rules::problems(&resolved.theme.terminal, &tokens);
-    match after.into_iter().find(|problem| !before.contains(problem)) {
-        Some((token, why)) if token == name => Err(why.to_string()),
-        Some((token, why)) => Err(format!("`{token}`: {why}")),
-        None => Ok(()),
-    }
+    themes::refused(&resolved.theme, name, value).map_or(Ok(()), Err)
 }
 
 /// A part of a read of the themes.
@@ -412,6 +441,7 @@ impl ThemeCatalog {
 /// [`PART`] themes at a time, each part sent into `parts` and the main
 /// thread woken of `waker`; it ends as the app no longer takes them.
 fn read(places: &Places, parts: &mpsc::Sender<Part>, waker: &Waker) {
+    let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
     let mut listed: Vec<ThemeInfo> = Vec::new();
     let sources = [
         (places.folder.as_deref(), ThemeOrigin::Folder),
@@ -426,11 +456,16 @@ fn read(places: &Places, parts: &mpsc::Sender<Part>, waker: &Waker) {
             }
         }
     }
+    // The held ones lack none.
+    for theme in &mut listed {
+        if theme.origin == ThemeOrigin::Folder && theme.format == ThemeFormat::Lokyr {
+            theme.lacks = places.lacking(&theme.name, &builtins);
+        }
+    }
     if parts.send(Part::Listed(listed.clone())).is_err() {
         return;
     }
     waker.wake();
-    let builtins = [ui_theme::light_spec(), ui_theme::dark_spec()];
     for chunk in listed.chunks(PART) {
         let colors = chunk
             .iter()

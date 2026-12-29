@@ -33,7 +33,7 @@ impl Terminal {
             }
             ([], b'c') => self.full_reset(),
             // DECID, which DA took the place of, and answers as DA does.
-            ([], b'Z') => self.reply(super::DA1),
+            ([], b'Z') => self.primary_attributes(),
             ([b'#'], b'8') => self.screen_alignment(),
             // IND: down a row, as LF.
             ([], b'D') => {
@@ -202,6 +202,7 @@ impl Terminal {
             scroll_on_output: self.scroll_on_output,
             alternate_scroll: self.configured_alternate_scroll,
             image_memory: self.images.limit(),
+            image_files: self.graphics.files(),
             clock: self.clock,
         };
         let (bells, updates, replies, reply_bytes, cell_size) = (
@@ -213,14 +214,22 @@ impl Terminal {
         );
         let (window, display_size) = (self.window, self.display_size);
         let given_cols = self.given_cols;
+        let snapshots_typed_line = self.snapshots_typed_line;
         let (sticky_prompts, sticky_while_running) =
             (self.sticky_prompts, self.sticky_while_running);
         let (block_spacing, reading_archive) = (self.block_spacing, self.reading_archive);
         // The shell's token stays, so that a reset that a program prints
         // brings back no look at the foreground for its marks.
         let (shell_token, shell_told_token) = (self.shell_token.take(), self.shell_told_token);
+        // Its notes and the lines that wait stay with it.
+        let entering = std::mem::take(&mut self.entering);
         let noting_line_ends = self.noting_line_ends;
         let next_annotation = self.next_annotation;
+        // The program's ask for the drags goes, and the embedder still gives
+        // them; what it offered to drag goes too, as the embedder learns.
+        self.forget_drops();
+        let drops = std::mem::take(&mut self.drops);
+        let drags = std::mem::take(&mut self.drags);
         let working_directory = self.working_directory.take();
         // The commands go, and the next one's id follows the last's, the
         // embedder's look at the new ones where it was.
@@ -254,11 +263,14 @@ impl Terminal {
             (bells, replies, reply_bytes, cell_size);
         (self.window, self.display_size) = (window, display_size);
         self.given_cols = given_cols;
+        self.snapshots_typed_line = snapshots_typed_line;
         (self.sticky_prompts, self.sticky_while_running) = (sticky_prompts, sticky_while_running);
         (self.block_spacing, self.reading_archive) = (block_spacing, reading_archive);
         (self.shell_token, self.shell_told_token) = (shell_token, shell_told_token);
+        self.entering = entering;
         self.noting_line_ends = noting_line_ends;
         self.next_annotation = next_annotation;
+        (self.drops, self.drags) = (drops, drags);
         self.synchronized_updates = updates;
         self.working_directory = working_directory;
         (self.commands.last, self.commands.checked) = (last_command, checked);
@@ -274,6 +286,7 @@ impl Terminal {
         self.set_margins(Margins::screen(self.cols, self.rows));
         let fill = Cell::EMPTY.with_content(Content::Char('E'));
         let cols = self.cols;
+        self.carve_rows(0..self.rows, 0..cols);
         let screen = self.screen_mut();
         for y in 0..screen.rows.rows() {
             let (page, row) = screen.rows.screen_row_mut(y);

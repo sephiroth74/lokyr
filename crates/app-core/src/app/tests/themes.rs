@@ -13,7 +13,7 @@ const PALETTE: &str = r##"palette = ["#000000", "#110000", "#001100", "#111100",
            "#222222", "#330000", "#003300", "#333300", "#000033", "#330033", "#003333", "#ffffff"]"##;
 
 /// A theme's file of `background`, dark.
-fn theme(background: &str) -> String {
+pub(super) fn theme(background: &str) -> String {
     format!("[terminal]\nbackground = \"{background}\"\nforeground = \"#e0e0e0\"\n{PALETTE}\n")
 }
 
@@ -57,7 +57,7 @@ fn pane_background(app: &App, window: WindowId) -> Rgb {
     reader.lock().colors().background
 }
 
-fn rgb(hex: u32) -> Rgb {
+pub(super) fn rgb(hex: u32) -> Rgb {
     let [_, r, g, b] = hex.to_be_bytes();
     Rgb { r, g, b }
 }
@@ -271,7 +271,7 @@ fn the_built_in_themes_names_are_the_kernel_s_and_ui_core_s() {
 }
 
 /// An `.itermcolors` file of grays, dark: its background `#333333`.
-fn grays() -> String {
+pub(super) fn grays() -> String {
     let entry = |gray: f64| {
         format!(
             "<dict><key>Red Component</key><real>{gray}</real><key>Green Component</key>\
@@ -289,6 +289,20 @@ fn grays() -> String {
     body.push_str(&format!("<key>Background Color</key>{}", entry(0.2)));
     body.push_str(&format!("<key>Foreground Color</key>{}", entry(0.9)));
     format!("<plist version=\"1.0\"><dict>{body}</dict></plist>")
+}
+
+/// An `.itermcolors` file of both appearances: the light one of a white
+/// background, the dark one [`grays`]'.
+pub(super) fn pair() -> String {
+    grays().replace(
+        "</dict></plist>",
+        "<key>Background Color (Light)</key><dict><key>Red Component</key><real>1</real>\
+         <key>Green Component</key><real>1</real><key>Blue Component</key><real>1</real>\
+         <key>Color Space</key><string>sRGB</string></dict>\
+         <key>Foreground Color (Light)</key><dict><key>Red Component</key><real>0</real>\
+         <key>Green Component</key><real>0</real><key>Blue Component</key><real>0</real>\
+         <key>Color Space</key><string>sRGB</string></dict></dict></plist>",
+    )
 }
 
 #[test]
@@ -894,6 +908,12 @@ fn a_new_theme_of_an_existing_one_is_written_whole_named_for_its_variant_and_ope
         again.alert
     );
     assert_eq!(again.alert.input.as_deref(), Some("Held Dawn"));
+    let again = answered(&mut fake, &mut app, "lokyr dark");
+    assert!(
+        again.alert.detail.contains("is there already"),
+        "{:?}",
+        again.alert
+    );
     let again = answered(&mut fake, &mut app, ".hidden");
     assert!(
         again.alert.detail.contains("cannot name a theme"),
@@ -984,6 +1004,124 @@ fn a_new_theme_of_an_existing_one_is_written_whole_named_for_its_variant_and_ope
         told.alert
     );
     assert_eq!(told.alert.input, None);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// A theme's file of the background `#0b1b75` alone, extending `base`.
+fn extending(base: &str) -> String {
+    format!("[theme]\nextends = \"{base}\"\n\n[terminal]\nbackground = \"#0b1b75\"\n")
+}
+
+#[test]
+fn a_theme_imported_without_the_one_it_extends_says_which_file_to_import_too() {
+    let (mut fake, mut app, directory) = with_themes("lacking", "", &[]);
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    let import = |fake: &mut Fake, app: &mut App, files: &[(&str, &str)]| {
+        fake.send_app(app, AppEvent::Command(IMPORT_THEMES.to_owned()));
+        let paths = files
+            .iter()
+            .map(|(name, text)| downloaded(&directory, name, text))
+            .collect();
+        fake.choose(app, paths);
+        fake.alerts().last().cloned().unwrap().alert
+    };
+    let lacks = |app: &App, name: &str, base: &str| {
+        app.texts.text_with(
+            "theme-lacks",
+            &[("name", Arg::Text(name)), ("base", Arg::Text(base))],
+        )
+    };
+    // Imported still, as the other may come later, and told, once, of the
+    // theme that extends the one that is not there.
+    let told = import(
+        &mut fake,
+        &mut app,
+        &[
+            ("Over.toml", &extending("Base")),
+            ("Top.toml", &extending("Over")),
+        ],
+    );
+    assert_eq!(told.message, "2 themes imported");
+    assert_eq!(told.style, AlertStyle::Warning);
+    let over = lacks(&app, "Over", "Base");
+    assert!(told.detail.ends_with(&format!("\n\n{over}")), "{told:?}");
+    assert_eq!(told.detail.matches(&over).count(), 1, "{told:?}");
+    assert!(directory.join("themes/Over.toml").is_file());
+    // Used, it tells itself at its place, and both formats of the one that
+    // it lacks are watched.
+    let config = directory.join("config.toml");
+    std::fs::write(&config, "[theme]\ndark = \"Over\"\n").unwrap();
+    app.apply(&mut fake, Config::read(&config).unwrap());
+    let shown = app.diagnostics.shown_diagnostic().cloned().unwrap();
+    assert!(
+        shown
+            .text
+            .contains("Over.toml:2:11: it extends `Base`, and there is no theme `Base`"),
+        "{}",
+        shown.text
+    );
+    for file in ["Base.toml", "Base.itermcolors", "Over.toml"] {
+        let file = directory.join("themes").join(file);
+        assert!(
+            app.theme_files.paths.contains(&file),
+            "{:?}",
+            app.theme_files.paths
+        );
+    }
+    // The other imported: nothing more to tell, and the theme in use shows.
+    let told = import(&mut fake, &mut app, &[("Base.toml", &theme("#101012"))]);
+    assert_eq!(told.style, AlertStyle::Informational, "{told:?}");
+    assert!(!told.detail.contains("\n\n"), "{told:?}");
+    assert_eq!(app.diagnostics.shown_diagnostic(), None);
+    assert_eq!(app.theme.dark.colors.background, rgb(0x0b1b75));
+    // Both at once, in either order, lack nothing.
+    let told = import(
+        &mut fake,
+        &mut app,
+        &[
+            ("Upper.toml", &extending("Lower")),
+            ("Lower.toml", &extending("Lokyr Dark")),
+        ],
+    );
+    assert_eq!(told.style, AlertStyle::Informational, "{told:?}");
+    // One of another fault tells its own.
+    let told = import(
+        &mut fake,
+        &mut app,
+        &[("Bare.toml", "[theme]\nname = \"Bare\"\n")],
+    );
+    assert_eq!(told.style, AlertStyle::Warning, "{told:?}");
+    assert!(
+        told.detail.contains("\n\n“Bare” can't be used: "),
+        "{told:?}"
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+#[test]
+fn a_theme_opened_without_the_one_it_extends_says_so_in_its_question() {
+    let (mut fake, mut app, directory) =
+        with_themes("lacking-opened", "", &[("Middle", &extending("Deep"))]);
+    let lacks = |app: &App, name: &str, base: &str| {
+        app.texts.text_with(
+            "theme-lacks",
+            &[("name", Arg::Text(name)), ("base", Arg::Text(base))],
+        )
+    };
+    let mut asked = |app: &mut App, name: &str, base: &str| {
+        let path = downloaded(&directory, name, &extending(base));
+        fake.send_app(app, AppEvent::OpenFiles(vec![path]));
+        fake.alerts().last().cloned().unwrap().alert.detail
+    };
+    // The one that it extends is not there, or extends one that is not.
+    let detail = asked(&mut app, "Over.toml", "Base");
+    assert!(detail.contains(&lacks(&app, "Over", "Base")), "{detail}");
+    let detail = asked(&mut app, "Upper.toml", "Middle");
+    assert!(detail.contains(&lacks(&app, "Middle", "Deep")), "{detail}");
+    // There, nothing told.
+    let detail = asked(&mut app, "Fine.toml", "Lokyr Dark");
+    assert!(!detail.contains("extends"), "{detail}");
     let _ = std::fs::remove_dir_all(&directory);
 }
 
@@ -1130,6 +1268,38 @@ fn open_themes_folder_tells_why_it_opens_nothing() {
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].0, message);
     assert!(fake.opened().is_empty());
+}
+
+#[test]
+fn the_themes_list_tells_what_a_theme_lacks_until_its_file_comes() {
+    let (mut fake, mut app, directory) =
+        with_themes("catalog-lacking", "", &[("Over", &extending("Base"))]);
+    let lacks = |fake: &mut Fake, app: &mut App| {
+        let places = app.theme_places();
+        let mut catalog = app.theme_catalog.borrow_mut();
+        let now = std::time::Instant::now();
+        if catalog.listed.is_none() {
+            catalog.refresh(places, app.waker.as_ref(), now);
+        } else {
+            catalog.renew(places, app.waker.as_ref(), now);
+        }
+        drop(catalog);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !app.theme_catalog.borrow().finished() && std::time::Instant::now() < deadline {
+            app.take_themes(fake);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let listed = app.theme_catalog.borrow().listed.clone().unwrap();
+        listed
+            .into_iter()
+            .map(|theme| (theme.name, theme.lacks))
+            .collect::<BTreeMap<_, _>>()
+    };
+    assert_eq!(lacks(&mut fake, &mut app)["Over"].as_deref(), Some("Base"));
+    write(&directory, "Base", &theme("#101012"));
+    let since = lacks(&mut fake, &mut app);
+    assert_eq!((&since["Over"], &since["Base"]), (&None, &None));
+    let _ = std::fs::remove_dir_all(directory);
 }
 
 #[test]
@@ -1432,16 +1602,7 @@ fn the_theme_editor_s_copy_and_conversion_answer_its_plugin_of_no_editor_opened(
     std::fs::create_dir_all(&themes).unwrap();
     std::fs::write(themes.join("Grays.itermcolors"), grays()).unwrap();
     // A file of both appearances: Pair (Light), white, and Pair (Dark).
-    let pair = grays().replace(
-        "</dict></plist>",
-        "<key>Background Color (Light)</key><dict><key>Red Component</key><real>1</real>\
-         <key>Green Component</key><real>1</real><key>Blue Component</key><real>1</real>\
-         <key>Color Space</key><string>sRGB</string></dict>\
-         <key>Foreground Color (Light)</key><dict><key>Red Component</key><real>0</real>\
-         <key>Green Component</key><real>0</real><key>Blue Component</key><real>0</real>\
-         <key>Color Space</key><string>sRGB</string></dict></dict></plist>",
-    );
-    std::fs::write(themes.join("Pair.itermcolors"), pair).unwrap();
+    std::fs::write(themes.join("Pair.itermcolors"), pair()).unwrap();
     let held = directory.join("held");
     std::fs::create_dir_all(&held).unwrap();
     std::fs::write(held.join("Held Dawn.toml"), theme("#fafafa")).unwrap();

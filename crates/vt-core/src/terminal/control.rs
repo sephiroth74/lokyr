@@ -67,14 +67,6 @@ impl Terminal {
     /// margin. The column stays, unless LNM makes it a new line.
     fn line_feed(&mut self) {
         self.moved();
-        // The shell's note of its token holds for the prompt that follows
-        // it alone, which a line feed ends, but of a row that holds
-        // nothing, as a prompt's handler prints a blank line between the
-        // note and the prompt.
-        if self.own_prompt_due {
-            let (page, row) = self.screen().rows.screen_row(self.cursor().y);
-            self.own_prompt_due = page.extent(row) == 0;
-        }
         self.index_ending_line();
         if self.input.newline {
             self.carriage_return();

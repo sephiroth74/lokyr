@@ -15,6 +15,7 @@ Lokyr installs with Homebrew (`brew install --cask sephiroth74/tap/lokyr`) or fr
 - [Writing a plugin](https://lokyr.dev/docs/plugins/authoring.html): a plugin in Luau, step by step
 - [Plugin reference](https://lokyr.dev/docs/plugins/reference.html): capabilities, slots, events and requests
 - [Making a theme](https://lokyr.dev/docs/themes/authoring.html): the theme format and its tokens
+- [Theme Editor](https://lokyr.dev/theme-editor/): a page that makes a theme's file in the browser, from any of Lokyr's themes
 - [Security](https://lokyr.dev/docs/SECURITY.html): the plugins' sandbox and what Lokyr protects
 
 ## Project

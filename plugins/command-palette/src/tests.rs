@@ -399,6 +399,7 @@ fn themed() -> (FakeHost, Palette) {
         variant,
         origin,
         format: lokyr_plugin_sdk::host::ThemeFormat::Lokyr,
+        lacks: None,
     };
     host.set_themes(Themes {
         appearance: ThemeVariant::Light,

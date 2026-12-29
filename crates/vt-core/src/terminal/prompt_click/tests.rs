@@ -453,3 +453,256 @@ fn no_command_line_is_edited_while_a_command_runs_nor_off_the_prompt() {
     Parser::new().advance(&mut terminal, b"\x1b[?1049l");
     assert_eq!(terminal.edited_command_line().as_deref(), Some(""));
 }
+
+/// The line typed at the prompt that `terminal` shows, as its text before
+/// and after the cursor and whether more lines show under it.
+fn typed(terminal: &Terminal) -> Option<(String, String, bool)> {
+    let line = terminal.typed_line()?;
+    Some((line.before, line.after, line.below))
+}
+
+/// The same, of the texts.
+fn line(before: &str, after: &str, below: bool) -> Option<(String, String, bool)> {
+    Some((before.to_owned(), after.to_owned(), below))
+}
+
+#[test]
+fn the_typed_line_is_the_text_before_the_cursor_and_after_it() {
+    let mut terminal = fed(40, &prompt("", ""));
+    assert_eq!(typed(&terminal), line("", "", false));
+    let mut parser = Parser::new();
+    parser.advance(&mut terminal, b"git st");
+    assert_eq!(typed(&terminal), line("git st", "", false));
+    // The space that ends it is typed too.
+    parser.advance(&mut terminal, b" ");
+    assert_eq!(typed(&terminal), line("git st ", "", false));
+    parser.advance(&mut terminal, b"\x1b[3D");
+    assert_eq!(typed(&terminal), line("git ", "st", false));
+    // Erased from the cursor on, as a line editor does it.
+    parser.advance(&mut terminal, b"\x1b[K");
+    assert_eq!(typed(&terminal), line("git ", "", false));
+    // A wide character's cells are one character, a cluster whole.
+    parser.advance(&mut terminal, "漢e\u{301}x\x1b[D".as_bytes());
+    assert_eq!(typed(&terminal), line("git 漢e\u{301}", "x", false));
+}
+
+#[test]
+fn a_typed_line_that_wraps_is_one_line_and_a_right_prompt_none_of_it() {
+    // Two cells of the prompt, eight of the text, then five.
+    let mut terminal = fed(10, &prompt("", "abcdefghijklm"));
+    assert_eq!(typed(&terminal), line("abcdefghijklm", "", false));
+    Parser::new().advance(&mut terminal, b"\x1b[A");
+    assert_eq!(typed(&terminal), line("abc", "defghijklm", false));
+    // The row full, the cursor on its last cell until the next character.
+    let terminal = fed(10, &prompt("", "abcdefgh"));
+    assert_eq!(typed(&terminal), line("abcdefgh", "", false));
+    // A right prompt, marked, as the shell draws it and comes back.
+    let terminal = fed(
+        30,
+        "\x1b]133;A\x07$ \x1b]133;B\x07\x1b[20C\x1b]133;P;k=r\x07main\x1b]133;B\x07\r\x1b[2Cls",
+    );
+    assert_eq!(typed(&terminal), line("ls", "", false));
+}
+
+#[test]
+fn a_space_that_an_erase_and_a_move_show_is_the_typed_line_s() {
+    // As zsh draws one over what it takes away.
+    let space = "\x1b[K\x1b[1C";
+    let mut terminal = fed(30, &prompt(";cl=line", &format!("make{space}")));
+    assert_eq!(typed(&terminal), line("make ", "", false));
+    let mut parser = Parser::new();
+    parser.advance(&mut terminal, format!("a{space}lint").as_bytes());
+    assert_eq!(typed(&terminal), line("make a lint", "", false));
+    parser.advance(&mut terminal, b"\x1b[7D");
+    assert_eq!(typed(&terminal), line("make", " a lint", false));
+    // Each of the arrows of a click too.
+    assert_eq!(click(&terminal, 9, 0), Some(PromptClick::Right(3)));
+    // A right prompt of no mark up to the row's edge is none of it, past
+    // the cursor alone.
+    let right = "\x1b7\x1b[25Gright\x1b8";
+    let mut terminal = fed(30, &prompt("", &format!("make{space}all{right}")));
+    assert_eq!(typed(&terminal), line("make all", "", false));
+    parser.advance(&mut terminal, b"\x1b[2D");
+    assert_eq!(typed(&terminal), line("make a", "ll", false));
+    // One that ends a row, and one that starts the next.
+    let terminal = fed(10, &prompt("", &format!("abcdefg{space} x")));
+    assert_eq!(typed(&terminal), line("abcdefg x", "", false));
+    let terminal = fed(10, &prompt("", &format!("abcdefgh \x1b[2D{space}x")));
+    assert_eq!(typed(&terminal), line("abcdefgh x", "", false));
+}
+
+#[test]
+fn an_input_s_mark_of_a_running_program_starts_no_line() {
+    // Of a host's output, or of a file's that holds the mark, over the row
+    // of its own command, or under it.
+    for place in ["\x1b[1;3H", ""] {
+        let mut terminal = fed(40, &prompt("", "ssh box"));
+        let mut parser = Parser::new();
+        parser.advance(&mut terminal, b"\r\n\x1b]133;C\x07");
+        let text = format!("hello\r\n\x1b]133;B\x07{place}ls /usr/");
+        parser.advance(&mut terminal, text.as_bytes());
+        assert_eq!(typed(&terminal), None);
+        assert_eq!(terminal.edited_command_line(), None);
+        // Nor of an end that it tells of its command first.
+        parser.advance(&mut terminal, b"\x1b]133;D\x07\x1b]133;B\x07ls");
+        assert_eq!(typed(&terminal), None);
+        // A whole prompt of its own has one.
+        parser.advance(&mut terminal, b"\r\n");
+        parser.advance(&mut terminal, prompt("", "ls").as_bytes());
+        assert_eq!(typed(&terminal), line("ls", "", false));
+    }
+}
+
+#[test]
+fn lines_under_the_typed_one_are_told_and_a_cursor_in_them_has_none() {
+    // A completions' list under it, the cursor back in the line.
+    let terminal = fed(40, &prompt("", "cd al\r\nalpha/ alphabet/\x1b[A\r\x1b[7C"));
+    assert_eq!(typed(&terminal), line("cd al", "", true));
+    // A command of several lines, the cursor in its second.
+    let terminal = fed(40, &prompt("", "echo 'one\r\nquote> two"));
+    assert_eq!(typed(&terminal), None);
+    let terminal = fed(40, &prompt("", "echo 'one\r\n"));
+    assert_eq!(typed(&terminal), None);
+    // readline's search of the history, over the prompt's own cells.
+    let terminal = fed(
+        60,
+        &prompt("", "ls\r\x1b[K(reverse-i-search)`l': ls\x1b[2D"),
+    );
+    assert_eq!(typed(&terminal), None);
+}
+
+#[test]
+fn no_line_is_typed_while_a_command_runs_nor_on_the_alternate_screen() {
+    let mut terminal = fed(40, "ls");
+    assert_eq!(typed(&terminal), None, "no prompt");
+    terminal = fed(40, &prompt("", "read x\r\n\x1b]133;C\x07abc"));
+    assert_eq!(typed(&terminal), None);
+    terminal = fed(40, &prompt("", "ls\x1b[?1049h"));
+    assert_eq!(typed(&terminal), None);
+}
+
+#[test]
+fn the_typed_line_tells_whose_shell_shows_it() {
+    let shell = |terminal: &Terminal| terminal.typed_line().map(|line| line.shell);
+    let mut terminal = Terminal::new(40, 6, Options::default());
+    terminal.set_shell_token(Some("token"));
+    let mut parser = Parser::new();
+    parser.advance(&mut terminal, prompt("", "ls").as_bytes());
+    assert_eq!(shell(&terminal), Some(PromptShell::Untold));
+    let own = "\r\n\x1b]133;A;lokyr_token=token\x07$ \x1b]133;B;lokyr_token=token\x07ssh box";
+    parser.advance(&mut terminal, own.as_bytes());
+    assert_eq!(shell(&terminal), Some(PromptShell::Own));
+    // The host's prompt, as `ssh` runs.
+    parser.advance(&mut terminal, b"\r\n\x1b]133;C;lokyr_token=token\x07");
+    assert_eq!(shell(&terminal), None);
+    parser.advance(&mut terminal, prompt("", "ls").as_bytes());
+    assert_eq!(shell(&terminal), Some(PromptShell::Another));
+}
+
+#[test]
+fn the_shell_s_note_of_its_line_tells_what_the_screen_does_not() {
+    let mut terminal = Terminal::new(40, 6, Options::default());
+    terminal.set_shell_token(Some("token"));
+    let mut parser = Parser::new();
+    let own = "\x1b]133;A;lokyr_token=token\x07$ \x1b]133;B;lokyr_token=token\x07";
+    parser.advance(&mut terminal, format!("{own}git").as_bytes());
+    let after = |text: &str, suggested| Some((text.to_owned(), suggested));
+    let mut tells = |bytes: String| {
+        parser.advance(&mut terminal, bytes.as_bytes());
+        let line = terminal.typed_line();
+        line.map(|line| (line.after, line.suggested))
+    };
+    let of = |told: &str, token: &str| format!("\x1b]133;E;lokyr_token={token};line={told}\x07");
+    // Spaces that follow the cursor, which an erased cell shows too.
+    assert_eq!(tells(of("t", "token")), after(" ", false));
+    assert_eq!(tells(of("", "token")), after("", false));
+    // What shows after the cursor, of the line where the shell says so.
+    assert_eq!(tells("\x1b7 log\x1b8".to_owned()), after(" log", true));
+    assert_eq!(tells(of("t", "token")), after(" log", false));
+    assert_eq!(tells(of("", "token")), after(" log", true));
+    // Keys that are commands; another's note tells nothing.
+    assert_eq!(tells(of("c", "token")), None);
+    assert_eq!(tells(of("", "other")), None);
+    assert_eq!(tells(of("ct", "token")), None);
+    // With its process, as before a prompt; without, a shell that tells
+    // nothing of its line.
+    let noted = |more: &str| format!("\x1b]133;E;lokyr_token=token;pid=1{more}\x07");
+    assert_eq!(tells(noted(";line=")), after(" log", true));
+    assert_eq!(tells(noted("")), after(" log", false));
+    assert_eq!(tells(of("c", "token")), None);
+    // The next prompt's line is its own, and so is another shell's.
+    let next = "\r\n\x1b]133;C;lokyr_token=token\x07";
+    parser.advance(&mut terminal, format!("{next}{own}ls").as_bytes());
+    assert_eq!(typed(&terminal), line("ls", "", false));
+    parser.advance(&mut terminal, b"\x1b]133;E;lokyr_token=token;line=c\x07");
+    parser.advance(&mut terminal, next.as_bytes());
+    parser.advance(&mut terminal, prompt("", "ls").as_bytes());
+    assert_eq!(typed(&terminal), line("ls", "", false));
+}
+
+#[test]
+fn a_key_that_the_shell_waits_for_the_rest_of_leaves_no_line_to_type_in() {
+    let mut terminal = fed(40, &prompt("", "git"));
+    let shows = line("git", "", false);
+    for key in [&b"\x1b"[..], b"\x18", b"\x16"] {
+        terminal.note_input(key);
+        assert_eq!(typed(&terminal), None, "{key:?}");
+        // A modifier alone sends nothing.
+        terminal.note_input(b"");
+        assert_eq!(typed(&terminal), None, "{key:?}");
+        // The next key goes with it, the same one too.
+        for next in [&b"b"[..], b"\t", b"\x1b[C", b"\x1b"] {
+            terminal.note_input(next);
+            assert_eq!(typed(&terminal), shows, "{key:?} {next:?}");
+            terminal.note_input(key);
+        }
+        terminal.note_input(b"b");
+    }
+    // Keys that are whole, and text that holds one.
+    for key in [&b"\x1b[C"[..], b"\x1bb", b"\x01", b"a\x1b"] {
+        terminal.note_input(key);
+        assert_eq!(typed(&terminal), shows, "{key:?}");
+    }
+    // The next prompt is of another key's.
+    terminal.note_input(b"\x1b");
+    Parser::new().advance(
+        &mut terminal,
+        format!("\r\n{}", prompt("", "ls")).as_bytes(),
+    );
+    assert_eq!(typed(&terminal), line("ls", "", false));
+}
+
+#[test]
+fn a_snapshot_takes_the_typed_line_where_asked() {
+    let mut terminal = fed(40, &prompt("", "ls"));
+    let mut snapshot = crate::terminal::Snapshot::default();
+    terminal.snapshot(&mut snapshot);
+    assert_eq!(snapshot.typed_line(), None);
+    terminal.set_snapshots_typed_line(true);
+    terminal.snapshot(&mut snapshot);
+    let before = |snapshot: &crate::terminal::Snapshot| {
+        snapshot.typed_line().map(|line| line.before.clone())
+    };
+    assert_eq!(before(&snapshot).as_deref(), Some("ls"));
+    let row = snapshot.typed_line_row();
+    assert_eq!(row, Some(terminal.cursor_cell().1));
+    // The cursor alone moved.
+    Parser::new().advance(&mut terminal, b"\x1b[D");
+    terminal.snapshot(&mut snapshot);
+    assert_eq!(before(&snapshot).as_deref(), Some("l"));
+    assert_eq!(snapshot.typed_line_row(), row);
+    // Its prompt alone did.
+    let below = format!("\r\n\r\n{}", prompt("", "l"));
+    Parser::new().advance(&mut terminal, below.as_bytes());
+    terminal.snapshot(&mut snapshot);
+    assert_eq!(before(&snapshot).as_deref(), Some("l"));
+    assert_eq!(snapshot.typed_line_row(), row.map(|row| row + 2));
+    // A reset keeps the asking, and has no prompt.
+    Parser::new().advance(&mut terminal, b"\x1bc");
+    terminal.snapshot(&mut snapshot);
+    assert_eq!(snapshot.typed_line(), None);
+    assert_eq!(snapshot.typed_line_row(), None);
+    Parser::new().advance(&mut terminal, prompt("", "id").as_bytes());
+    terminal.snapshot(&mut snapshot);
+    assert_eq!(before(&snapshot).as_deref(), Some("id"));
+}

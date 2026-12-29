@@ -216,6 +216,7 @@ const ICONS: &[(&str, char)] = &[
     ("error", '\u{ea87}'),
     ("extensions", '\u{eae6}'),
     ("eye-closed", '\u{eae7}'),
+    ("file", '\u{ea7b}'),
     ("filter", '\u{eaf1}'),
     ("flutter", '\u{e7dd}'),
     ("folder", '\u{ea83}'),
@@ -284,6 +285,7 @@ const ICONS: &[(&str, char)] = &[
     ("sqlite", '\u{e7c4}'),
     ("swift", '\u{e755}'),
     ("symbol-color", '\u{eb5c}'),
+    ("symbol-constant", '\u{eb5d}'),
     ("terminal", '\u{ea85}'),
     ("terraform", '\u{e8bd}'),
     ("text-size", '\u{eb69}'),
@@ -359,6 +361,8 @@ mod tests {
         assert_eq!(icon("coffee"), Some('\u{ec15}'));
         assert_eq!(icon("eye-closed"), Some('\u{eae7}'));
         assert_eq!(icon("pulse"), Some('\u{eb31}'));
+        // A sheet of paper, as of a file beside a folder.
+        assert_eq!(icon("file"), Some('\u{ea7b}'));
         // The marks of programs, of the devicons.
         assert_eq!(icon("rust"), Some('\u{e7a8}'));
         assert_eq!(icon("python"), Some('\u{e73c}'));

@@ -7,6 +7,9 @@
 #![forbid(unsafe_code)]
 
 mod control;
+mod drags;
+mod drops;
+mod image_files;
 mod lock;
 mod queue;
 
@@ -21,12 +24,18 @@ use std::time::{Duration, Instant};
 use lokyr_pty::{Exit, Foreground, Next, Pty, Pusher, ReadAhead, Size, Waker};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
-use lokyr_vt_core::parser::Parser;
-use lokyr_vt_core::terminal::LineEnd;
-use lokyr_vt_core::terminal::{self, ClipboardRequest, Colors, Scroll, Snapshot, Terminal};
+use lokyr_vt_core::parser::{Parser, Stop};
+use lokyr_vt_core::terminal::{
+    self, ClipboardRequest, Colors, ImageFile, LineEnd, Scroll, Snapshot, Terminal,
+};
 
 use control::Control;
 pub use control::{ControlEvent, MOST_HELD_OUTPUT};
+use drags::Drags;
+pub use drags::{DragAsk, DragData, DragOut};
+use drops::Drops;
+pub use drops::{Drag, Dropped, FILES};
+use image_files::ImageFiles;
 use lock::FairMutex;
 use queue::Queue;
 
@@ -35,9 +44,15 @@ const SLICE: usize = 64 * 1024;
 
 /// The most time that the I/O thread spends a take matching the triggers
 /// of the lines that it reads of their cells, under the terminal's lock,
-/// which the frames wait for; the rest of the take's such lines go
-/// unmatched, as a flood of them would hold the lock.
+/// which the frames wait for; the rest of the take's such lines, past the
+/// first [`LEAST_ROWS_MATCHED`], go unmatched, as a flood of them would
+/// hold the lock.
 const ROWS_MATCHING: Duration = Duration::from_millis(4);
+
+/// The lines of a take that the I/O thread matches whatever the time, about
+/// a screen's: a busy system may set the thread aside for longer than
+/// [`ROWS_MATCHING`] before it matched them, whose work is little.
+const LEAST_ROWS_MATCHED: usize = 64;
 
 /// The most batches of completed lines that wait for the triggers' thread,
 /// each a slice's lines at most: past them, a batch goes unmatched.
@@ -236,6 +251,10 @@ struct Shared {
     recent: Mutex<std::collections::VecDeque<SeenLine>>,
     /// tmux's control mode, while the program's output is tmux's.
     control: Control,
+    /// The drags over the terminal, and what is dropped there.
+    drops: Drops,
+    /// What the program drags out of it.
+    drags: Drags,
     /// Whether the terminal answers its program's questions, such as its
     /// attributes or the cursor's place: a source's program runs under
     /// another terminal, which answers them already.
@@ -283,6 +302,17 @@ impl Shared {
             (self.wake)();
         }
     }
+}
+
+/// What [`Session::snapshot`] tells of the screen that it copied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Copied {
+    /// How many of its rows changed.
+    pub rows: usize,
+    /// When the first of the animated images that it shows has another
+    /// frame, which another snapshot then carries; `None` of none that
+    /// moves by itself.
+    pub images_due: Option<Instant>,
 }
 
 /// A handle on a session's terminal for a thread of its owner's, as
@@ -555,7 +585,15 @@ impl Session {
         let answers = matches!(process, Process::Pty(_));
         // Of the theme's colors and the cell's size before the output's
         // thread reads the program's first bytes.
-        let mut terminal = Terminal::new(size.cols, size.rows, options.terminal.clone());
+        let mut terminal = Terminal::new(
+            size.cols,
+            size.rows,
+            terminal::Options {
+                // A source's program names files of its own machine.
+                image_files: answers,
+                ..options.terminal.clone()
+            },
+        );
         if let Some(colors) = &options.colors {
             terminal.set_default_colors(colors.clone());
         }
@@ -564,6 +602,7 @@ impl Session {
         }
         // The marks of the shell's integration tell its token.
         terminal.set_shell_token(shell_token);
+        terminal.set_takes_drops(true);
         let shared = Arc::new(Shared {
             terminal: FairMutex::new(terminal),
             queue: Queue::default(),
@@ -586,6 +625,8 @@ impl Session {
             matcher_held: AtomicBool::new(false),
             recent: Mutex::new(std::collections::VecDeque::new()),
             control: Control::default(),
+            drops: Drops::default(),
+            drags: Drags::default(),
             answers,
             closed: AtomicBool::new(false),
         });
@@ -635,21 +676,28 @@ impl Session {
         self.shared.locks.load(Ordering::Relaxed)
     }
 
-    /// Brings `snapshot` up to date with the terminal, under the lock, and
-    /// returns how many rows it copied, as [`Terminal::snapshot`] does; or
-    /// `None`, leaving it as it was, while a synchronized update holds the
-    /// screen. Either way, the next change calls `wake` again.
+    /// Brings `snapshot` up to date with the terminal, under the lock, its
+    /// animated images at their frames of `now`, and returns how many rows
+    /// it copied, as [`Terminal::snapshot`] does, and when the images that
+    /// it shows have another frame; or `None`, leaving it as it was, while
+    /// a synchronized update holds the screen. Either way, the next change
+    /// calls `wake` again.
     ///
     /// The I/O thread waits for the copy only, never for the drawing that
     /// follows it, and a renderer that falls behind copies the latest
     /// state.
-    pub fn snapshot(&self, snapshot: &mut Snapshot) -> Option<usize> {
+    pub fn snapshot(&self, snapshot: &mut Snapshot, now: Instant) -> Option<Copied> {
         let mut terminal = self.lock();
         self.clear_wake();
         if terminal.synchronized_output() {
             return None;
         }
-        Some(terminal.snapshot(snapshot))
+        // The frames of `now` first, of the images that the last snapshot
+        // showed; then when the next is due, of those that this one shows.
+        terminal.play_images(now);
+        let rows = terminal.snapshot(snapshot);
+        let images_due = terminal.play_images(now);
+        Some(Copied { rows, images_due })
     }
 
     /// Lets the next change call `wake` again. The main thread calls it
@@ -701,6 +749,15 @@ impl Session {
     pub fn printed_at(&self) -> Option<Instant> {
         self.shared
             .instant(self.shared.printed.load(Ordering::SeqCst))
+    }
+
+    /// Whether what the program prints at `now` answers its owner: input
+    /// reached it within [`ECHO`], or a new size, rather than output of
+    /// its own.
+    pub fn answers(&self, now: Instant) -> bool {
+        self.shared
+            .instant(self.shared.asked.load(Ordering::SeqCst))
+            .is_some_and(|asked| now.saturating_duration_since(asked) < ECHO)
     }
 
     /// Lets the program's next slice of its own call `wake` again, as the
@@ -819,6 +876,18 @@ impl Session {
     /// is.
     pub fn write(&self, bytes: impl Into<Vec<u8>>) {
         self.shared.queue.push(bytes.into());
+    }
+
+    /// What writes to the program from another thread, which keeps nothing
+    /// of the session.
+    pub fn input(&self) -> Input {
+        Input(Arc::downgrade(&self.shared))
+    }
+
+    /// The token of its program, a shell that loads the shells'
+    /// integration, as [`Pty::shell_token`] gives it.
+    pub fn shell_token(&self) -> Option<&str> {
+        self.pty().and_then(Pty::shell_token)
     }
 
     /// Scrolls the view of the terminal's primary screen, as
@@ -1245,11 +1314,27 @@ fn encode_key(
 }
 
 /// Brings the view of `terminal` back to the screen for `bytes`, input
-/// that the user sent, if it sends anything: a modifier alone sends
-/// nothing, and leaves the view.
+/// that the user sent, if it sends anything, and has it note them: a
+/// modifier alone sends nothing, and leaves the view.
 fn typed(terminal: &mut Terminal, bytes: &[u8]) {
     if !bytes.is_empty() {
         terminal.scroll_viewport(Scroll::Bottom);
+        terminal.note_input(bytes);
+    }
+}
+
+/// What writes to a session's program from any thread, as
+/// [`Session::input`] gives it.
+#[derive(Clone, Debug)]
+pub struct Input(Weak<Shared>);
+
+impl Input {
+    /// Sends `bytes` to the program as [`Session::write`] does: nothing once
+    /// the session has gone.
+    pub fn write(&self, bytes: impl Into<Vec<u8>>) {
+        if let Some(shared) = self.0.upgrade() {
+            shared.queue.push(bytes.into());
+        }
     }
 }
 
@@ -1259,6 +1344,8 @@ impl Drop for Session {
         // the output, and with it the I/O thread; a source's output ends
         // here, whatever its source gives after.
         self.shared.queue.close();
+        self.shared.drops.close(&self.shared.queue);
+        self.shared.drags.close();
         if let Process::Source(_) = self.process {
             self.shared.closed.store(true, Ordering::Release);
             self.waker.wake();
@@ -1350,6 +1437,7 @@ fn read_output(
         // the pane showed again.
         matching: Matching::new(shared),
         foreground,
+        files: ImageFiles::default(),
         sync_timeout,
         update: 0,
         deadline: None,
@@ -1407,13 +1495,15 @@ fn read_output(
 }
 
 /// What the I/O thread keeps between its slices: the parser, the triggers'
-/// matching, the terminal's foreground, none of a source, and the
-/// synchronized update under way, by its number, and its deadline.
+/// matching, the terminal's foreground, none of a source, the reads of the
+/// images' files, and the synchronized update under way, by its number, and
+/// its deadline.
 struct Reading<'a> {
     shared: &'a Arc<Shared>,
     parser: Parser,
     matching: Matching,
     foreground: Option<Foreground>,
+    files: ImageFiles,
     sync_timeout: Duration,
     update: u64,
     deadline: Option<Instant>,
@@ -1470,9 +1560,31 @@ impl Reading<'_> {
         self.parse(&bytes);
     }
 
+    /// Reads `file`, an image's that the program named, with the terminal
+    /// let go, so that a frame waits for no disk, and gives it to the
+    /// terminal, whose output after it waits.
+    fn give_image(&mut self, file: ImageFile) {
+        let data = self.files.read(file, self.foreground.as_ref());
+        let shared = self.shared;
+        let mut terminal = shared.terminal.lock_in_turn();
+        terminal.give_image_file(data);
+        if terminal.output_scrolls_view() {
+            terminal.scroll_viewport(Scroll::Bottom);
+        }
+        let replies = terminal.take_replies();
+        shared.slices.fetch_add(1, Ordering::AcqRel);
+        drop(terminal);
+        if shared.answers {
+            shared.queue.push_replies(replies);
+        }
+        shared.changed(false);
+    }
+
     /// Parses `bytes` into the terminal, under its lock, up to tmux's
     /// control mode's start, if they hold it, which starts the control
-    /// mode: how many it took.
+    /// mode, up to an image that the program names by a file, which it
+    /// reads, or up to commands on an animation's frames of much work, so
+    /// that the lock is handed over meanwhile: how many it took.
     fn parse(&mut self, bytes: &[u8]) -> usize {
         let shared = self.shared;
         // Output of the program's own, rather than its answer to input or
@@ -1493,9 +1605,13 @@ impl Reading<'_> {
         // alone: it starts there all the same.
         let stopped = self
             .parser
-            .advance_until_dcs(&mut *terminal, bytes, CONTROL_MODE, b'p');
-        let control = stopped.is_some();
-        let taken = stopped.unwrap_or(bytes.len());
+            .advance_until(&mut *terminal, bytes, Some((CONTROL_MODE, b'p')));
+        let (control, taken) = match stopped {
+            Some(Stop::Dcs(taken)) => (true, taken),
+            Some(Stop::Held(taken)) => (false, taken),
+            None => (false, bytes.len()),
+        };
+        let image = terminal.take_image_file();
         // The prompts that came are the terminal's own shell's while it is
         // in the foreground, as it draws them, and another machine's
         // otherwise, as of `ssh`, whose remote shell marks its commands:
@@ -1519,6 +1635,15 @@ impl Reading<'_> {
             terminal.scroll_viewport(Scroll::Bottom);
         }
         let replies = terminal.take_replies();
+        let requests = terminal.take_drop_requests();
+        let drags = terminal.take_drag_requests();
+        let source = (!drags.is_empty())
+            .then(|| terminal.drag_source().cloned())
+            .flatten()
+            .unwrap_or_default();
+        let target = terminal
+            .drop_target()
+            .map(|target| (target.before, target.client));
         let synchronized = terminal
             .synchronized_output()
             .then(|| terminal.synchronized_updates());
@@ -1529,6 +1654,10 @@ impl Reading<'_> {
         if shared.answers {
             shared.queue.push_replies(replies);
         }
+        shared.drops.asked(requests, target, &shared.queue);
+        let foreground = self.foreground.as_ref();
+        let here = || foreground.is_some_and(|foreground| !foreground.may_relay());
+        let told = shared.drags.asked(drags, &source, here, shared) || told;
         if control {
             shared.control.start(&shared.queue);
         }
@@ -1539,6 +1668,9 @@ impl Reading<'_> {
             self.deadline = Some(Instant::now() + self.sync_timeout);
         }
         shared.changed(told || control);
+        if let Some(file) = image {
+            self.give_image(file);
+        }
         taken
     }
 }
@@ -1641,7 +1773,7 @@ impl Matching {
         // The rows matched under the terminal's lock, each line once a
         // take, within a time's budget, as the I/O thread holds the lock
         // that the frames wait for.
-        let start = Instant::now();
+        let mut budget = RowsBudget::from(Instant::now());
         let mut seen = std::collections::HashSet::new();
         for end in taken.ends {
             let LineEnd::Row { alternate, index } = end else {
@@ -1649,7 +1781,7 @@ impl Matching {
                 continue;
             };
             let left = room.saturating_sub(found.len());
-            if left == 0 || start.elapsed() > ROWS_MATCHING {
+            if left == 0 || !budget.takes_one() {
                 continue;
             }
             let screen = Screen::of(terminal, alternate);
@@ -1720,6 +1852,26 @@ impl Matching {
             }
             Err(error) => eprintln!("lokyr: the triggers' thread does not start: {error}"),
         }
+    }
+}
+
+/// How many of a take's lines the I/O thread matches of their cells: the
+/// first [`LEAST_ROWS_MATCHED`], and the others within [`ROWS_MATCHING`].
+struct RowsBudget {
+    start: Instant,
+    rows: usize,
+}
+
+impl RowsBudget {
+    /// The budget of a take whose lines are matched from `start`.
+    fn from(start: Instant) -> Self {
+        Self { start, rows: 0 }
+    }
+
+    /// Whether one more line is matched.
+    fn takes_one(&mut self) -> bool {
+        self.rows += 1;
+        self.rows <= LEAST_ROWS_MATCHED || self.start.elapsed() <= ROWS_MATCHING
     }
 }
 

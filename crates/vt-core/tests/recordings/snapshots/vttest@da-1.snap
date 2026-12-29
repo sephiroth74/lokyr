@@ -28,4 +28,4 @@ Report is: <27> [ ? 6 2 ; 2 2 c  VT200 family
 Push <RETURN>
 
 cursor 13,22
-replies: "\u{1b}[?62;22c"
+replies: "\u{1b}[?62;4;22c"

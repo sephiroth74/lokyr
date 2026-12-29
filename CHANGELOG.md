@@ -8,6 +8,72 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-29
+
+### Added
+
+- As you type at the prompt in zsh or bash, Lokyr suggests the rest of a command that you ran before, in faint text after the cursor: the last one that you ran in this folder first, then the last one anywhere, then your shell's own history, and never one that failed. Press → to accept it, or ⌥→ for its next word; click the key at its end to forget that command, clear the command history or turn the suggestions off. If you use zsh-autosuggestions, its own suggestion shows as before: set `replace-zsh-autosuggestions = true` to have Lokyr's in its place, with no change to your `~/.zshrc`. Over ssh to a host with Lokyr's integration, the commands are those that you ran there. To turn it off in your config, set `enabled = false` under `[plugins.suggestions]`.
+- Press ⌥Escape or ⌃Space at the prompt in zsh or bash, and a popup shows what completes the word: the files and folders of the path, the commands of your `PATH`, then the commands that you ran before. In zsh, the popup also lists what each command takes, such as git's subcommands and branches or the options of `ls`, with what they do, from your own zsh's completions. ↑ and ↓ move, Return inserts, Tab inserts and goes on into a folder, and typing narrows it down. Set `[plugins.completions] as-you-type` to `"parameters"` or `"always"` to have it open by itself. macOS keeps ⌃Space for itself when you have several keyboard layouts. In programs and in fish the two keys work as before; to give ⌃Space back to the shell, set `"ctrl+space" = false` under `[keys]`.
+- Set `[plugins.completions] replace-zsh-tab = true` to have Tab at zsh's prompt open Lokyr's popup, in place of zsh's own list or of a plugin's menu, such as fzf-tab's: it inserts the only completion at once, and goes to zsh where nothing completes the word. In bash, in fish, over `ssh` and in programs, Tab stays as it is.
+- Sixel images show in the pane, as `img2sixel`, `chafa -f sixel` and `lsix` print them, and through tmux too: each at the cursor, under the text, over the cells that its pixels cover. Text and erases written over one, as a program that clears its preview of spaces writes them, take those cells out of it, and a new image over an older one takes its place, so that an animation's frames don't pile up. Programs that ask whether the terminal shows sixel, through its primary attributes, are told that it does while `[terminal] image-memory` is above 0.
+- Programs on this Mac can send an image through the graphics protocol by the path of a PNG file, by a temporary file, which Lokyr removes once read, or by shared memory, rather than in the output, as `kitten icat` does by itself. Lokyr refuses them while a program of the pane, such as `ssh`, `docker` or `tmux`, may show what another machine, a container or another terminal prints, and `kitten icat` sends the image in the output there.
+- Programs can place an image some cells from another through the graphics protocol: it moves with the other as the text scrolls or the pane changes size, and goes when the other is deleted.
+- Images show inside tmux, in plain `tmux` and in the tabs of `tmux -CC`, as `kitten icat`, `timg -pk` and `chafa -f kitty --passthrough tmux` place them there: the program writes placeholder characters, which Lokyr draws as the image's cells, so that the image scrolls, moves and is cut with tmux's text. Some need a line in `~/.tmux.conf`, which the tmux page tells. Copied text and VoiceOver have a space for each of these cells.
+- Animated images play in the pane, as `kitten icat` shows a GIF, inside tmux too: each frame for its own time, as many loops as the program asks. One that has ended, is scrolled out of view or is in a tab that doesn't show takes no processor time. An animation counts within `[terminal] image-memory`, and one that doesn't fit whole plays the frames that do.
+- `[cursor] trail`: set it to `true` and the cursor leaves a trail, which fades in a quarter of a second, as it jumps, such as with `}` in vim or ⌃A in a long command line. A step to the next cell, as when you type, leaves none; nor does a program that prints by itself.
+- A program can take the files, the text or the images that you drop on it, as `yazi` and `kitten dnd` ask: it gets the files rather than their paths typed, the pointer shows whether it takes them, and the drop goes to the pane under the pointer. Over ssh, `kitten dnd` receives the files' contents through the terminal, and never learns where they are on your Mac. Hold ⇧ to paste the paths, as before.
+- Drag what a program shows out of its pane, where the program offers it, as `yazi` offers its files: press on it and move, and drop it in the Finder, in another app or on another pane. Hold ⇧ to select text instead. A drag starts only as you press and move, never by a program itself, and a program that runs on another machine, such as over ssh, can drag text and links, but no files.
+- `[window] background-image` shows an image of yours behind the text, across the whole window: `background-image-fit` covers the window with it, shows it whole, repeats it as a pattern or shows it once in the middle, and `background-image-opacity` says how much of it shows over the theme's background, 30 % by default. It takes any image that macOS opens, and shows the file anew as you save it. On the settings window's Settings page, a button beside the field chooses the image in the open panel.
+- `lokyr +list-fonts` draws a line of text in each font under its name, and one in each style with `--styles` or `--family`, in Lokyr and in any terminal that shows images. A list longer than the window stops at each screen: Space shows the next, Return one font more, `a` all the rest, and `q` stops. In a pipe, or with `--text`, it lists the names alone, as before.
+- Click four times in a row to select the whole thing under the pointer, such as a URL, a path with its line, a mail or an IP address, a hash or quoted text, ready to copy; Make Smart Selection in the context menu selects it too. Add patterns of your own under `[plugins.links.smart-selection]`, and change or turn off the gesture by its binding, `quadruple-click`.
+- ⌘-click opens a match of your own patterns that have a `url`, such as `PROJ-42` in the page of its ticket: those of `[plugins.links.hints]`, which until now opened from the hints alone, and those of `[plugins.links.smart-selection]`, which take a `url` too. Holding ⌘ underlines it, and Open Link and Copy Link Address in the context menu work on it.
+- Quick Look shows the file, the folder or the web page under the pointer over the window, without opening it: force click a path or a link, press ⌘Y over it, or choose Quick Look in the context menu. A text file shows its text whatever its name, such as `main.rs`, `index.ts` or `Dockerfile`, which the Finder shows as an icon. Change or turn off the gesture by its binding, `force-click`.
+- A key bound to a command that acts on a link, such as `"ctrl+o" = "links.open"`, acts on the one under the pointer.
+- Show in Finder, in the context menu of a path, shows the file or the folder in the Finder, selected.
+- Make a theme in your browser, on [lokyr.dev/theme-editor](https://lokyr.dev/theme-editor/): start from any of Lokyr's themes, or from a `.toml` or `.itermcolors` file of yours, change its colors and see the terminal and the whole interface as Lokyr draws them, then download the theme's file or copy a link that holds it. The page sends your theme nowhere.
+- Rename a theme of yours from the Themes page: Rename… in the context menu of its card asks for the new name, renames the theme's file, and writes the new name in your config and in your themes that extend it, so a theme in use stays in use.
+- On the settings window's Settings page, a slider sets the values that go up to 1, such as the window's opacity and the background image's, faint text's or the cursor's length, beside the field that takes the number.
+- Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
+- The plugin API is 0.1.12, of what the next lines tell. A plugin that needs it asks for `api = "^0.1.12"`.
+- The plugin API draws a slider, the node `slider`, whose `slide` event tells each value as its knob moves, and asks for a file that you choose in the open panel, `cx.choose_file`, which needs no permission as you choose the file, and its event `file-chosen`.
+- The plugin API shows a file or a folder in the Finder, `cx.reveal_file`, of `open`.
+- The plugin API tells the line that you type at the prompt, around the cursor, `cx.typed_line`, and its changes, the event `line-changed`, of `terminal-read`; and the test host types one, `set_typed_line`.
+- The plugin API finds the commands run before that go on after what you type, `cx.past_commands`, of `history-read`, with its answer, the event `past-commands`: those of the same folder first, then the others, then those of zsh's or bash's own history file, and on a host over ssh that host's alone. While a plugin that follows them is on, Lokyr keeps the commands that you run, never one that starts with a space, in a file that only your account reads; Clear Command History… in the command palette empties it. The test host gives them, `set_past_commands`.
+- The plugin API finds what completes the word at the prompt's cursor, `cx.completions`, of `terminal-read` and `process-read`, with its answer, the event `completions`: the files and folders of the path being typed, folders alone after `cd`, or the commands of a name, each with the text to type, quoted for zsh and bash, and the cell where the name starts; with `shell`, which takes `pty-write` too, what the pane's own zsh completes the word with, options and arguments with their descriptions; `cx.complete_line`, of `pty-write`, types one, and nothing on a line that changed meanwhile. `cx.unbind` takes away a plugin's own bindings of a key. The test host gives them, `set_completions` and `set_shell_completions`. For a popup of them, a binding's `when` takes `pane.prompt`, `pane.fish`, `pane.zsh` and `<plugin>.<panel>.selected`, a list can start with no item selected, `unselected`, and there are the icons `file` and `symbol-constant`.
+- The plugin API suggests a line at the prompt, `cx.suggest_line`, of `decorate`, which Lokyr draws after the cursor and → accepts; `cx.replace_shell_suggestions` rests zsh-autosuggestions meanwhile; a binding's `when` takes `suggestion` while one shows; and the test host tells it, `suggestion`.
+
+### Changed
+
+- Files and text that you drop on a pane go to the pane under the pointer, which takes the keyboard, rather than to the pane that has it.
+- Importing a theme that extends one that Lokyr doesn't have says which file to import too, as does the question of a theme that you open with a double click; until then the theme's card on the Themes page shows what it lacks, rather than an empty preview.
+- The settings window's Themes page opens with the theme in use as its first card, so you find it at once among all the others. The cards stay where they are as you choose another.
+- With `[clipboard] copy-on-select`, what an item of the context menu selects is copied too, as with Select Command Output, Select Block and Select All.
+
+### Fixed
+
+- The prompt no longer flickers while you resize the window when it takes the shell long to draw it, as one that shows the state of a large git repository does: the prompt as it was stays until the new one comes.
+- In bash, a prompt of several lines keeps its first lines when you resize the window, rather than its last line alone, and a command of several lines stays whole. For the shells on a host, install Lokyr's integration there again.
+- bash reads and keeps its history in `~/.bash_history`, or in the file that your `HISTFILE` names, as in any other terminal, rather than in `~/.sh_history`. The commands that you ran in Lokyr before are in `~/.sh_history`: `cat ~/.sh_history >> ~/.bash_history` adds them to the others. macOS's own `/bin/bash` was never affected.
+- With the integration added to macOS's own `/bin/bash`, a folder whose name has accented letters, such as `caffè`, shows its name in a pane's title and in a block's details, rather than stray characters in their place.
+- After a program that keeps its own prompt through a resize, such as an agent, ends, the shell's prompt no longer shows twice when you resize the window.
+- The notice of a hints' pattern that doesn't read says what is wrong with it, such as `unclosed group`, rather than only that it doesn't parse.
+- A letter no longer shows hollow, the insides of its strokes empty, until Lokyr quits, as one could, very rarely, when several were drawn at once right after Lokyr started.
+- An animation that a program sends through the graphics protocol as plain pixels, rather than as PNG files, shows each image in the frame that it comes in: each left a frame without an image before it showed.
+- An image that takes the place of another of its number and size, as the frames that a program sends one after another as PNG files or of more than some 2.5 million pixels, no longer leaves the place empty while Lokyr prepares it: the one before shows until then.
+- An image that `kitten icat` sends in chunks through the pane, as it does with any image past some 100 KB, shows, rather than nothing: each chunk that names its action again ended the image before it.
+- A program that deletes an image through the graphics protocol by its id gets no reply when that is done, as it expects none, rather than an `OK` that the shell could show as stray text at its prompt.
+- A click no longer rings the bell and types characters such as `0;1458;473M` at the prompt after `kitten dnd` quits: Lokyr brings back the modes of a program that saves and restores them all at once, the mouse's among them.
+- A trigger no longer misses a line now and then while the Mac is busy, such as one that a program prints above its status line as a build keeps every core at work.
+- With the cursor guide on, the text of the cursor's row shows in the many themes, such as Dracula, whose guide is an opaque band of the text's own color: the band shows at 25% there.
+- A URL followed by a curly or an angle quote, or by `…`, such as the one in `“see https://lokyr.dev”`, opens without the quote.
+- `sleip check` takes a plugin's test that gives a view's event without a field that Lokyr fills in when it's left out, such as `alt` of a submitted field, which Lokyr 1.8 added, rather than refusing the test of the missing field.
+- In a tab of `tmux -CC`, a new split takes the keyboard every time. Now and then, mostly while the Mac was busy, the keyboard stayed in the pane that you split.
+- New… and Duplicate… on the Themes page refuse the name of a built-in theme in another case, such as `lokyr dark`. Its file took the built-in theme's place, as your Mac's disk doesn't tell the case of a name.
+
+### Security
+
+- Lokyr updates itself through Sparkle 2.11, which has security fixes, and takes only a disk image as an update, never an installer package.
+
 ## [1.9.1] - 2026-12-20
 
 ### Fixed
@@ -655,7 +721,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/sephiroth74/lokyr/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/sephiroth74/lokyr/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/sephiroth74/lokyr/compare/v1.8.0...v1.8.1

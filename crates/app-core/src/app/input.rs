@@ -1,19 +1,19 @@
 //! The input of the windows: their keys, the input method's composition,
-//! the mouse's buttons, moves and wheel, the selection that it makes, and
-//! what is dropped on them, each routed to its window's pane, or to its
-//! slots' views, which take the pointer over them and the keys while one of
-//! their nodes has the keyboard's focus.
+//! the mouse's buttons, moves and wheel, and the selection that it makes,
+//! each routed to its window's pane, or to its slots' views, which take the
+//! pointer over them and the keys while one of their nodes has the
+//! keyboard's focus.
 
 use std::time::{Duration, Instant};
 
 use lokyr_kernel::commands::Value;
 use lokyr_kernel::keymap;
-use lokyr_kernel::keymap::{Invocation, Pressed, Resolved, Resolver};
+use lokyr_kernel::keymap::{Context, Invocation, Pressed, Resolved, Resolver};
 use lokyr_kernel::plugins;
 use lokyr_kernel::workspace::{Pane, PaneId};
 use lokyr_platform_core::{
-    Dropped, Ime, KeyCode, KeyEvent, KeyState, Modifiers, MouseButton, Platform, Point,
-    ScrollDelta, ScrollPhase, WindowId,
+    Ime, KeyCode, KeyEvent, KeyState, Modifiers, MouseButton, Platform, Point, ScrollDelta,
+    ScrollPhase, WindowEvent, WindowId,
 };
 use lokyr_ui_core::pane::{Preedit, rows_up};
 use lokyr_vt_core::input::{Key, KeyOptions, Keypad, MouseAction, MouseEvent, Wheel};
@@ -21,19 +21,23 @@ use lokyr_vt_core::terminal::{
     MouseEncoding, MouseTracking, Scroll, SelectionShape, SelectionUnit, ShownRow, Snapshot,
 };
 
-use super::{App, SELECTION_SCROLL, SELECTION_SCROLL_ROWS, chrome, context};
+use super::{App, SELECTION_SCROLL, SELECTION_SCROLL_ROWS, chrome, context, suggestions};
 use crate::drawing::Backend;
 use crate::mouse::{Ease, Glide, Pointer, Scrolled, Spot};
-use crate::window::{ColumnDrag, Selecting};
+use crate::window::{ColumnDrag, Selecting, Window};
 use crate::{keys, mouse};
 
 /// The rows that a glide's view stops short of its place by, at most, of
 /// the shares that a view rounds: past them, the view met the oldest row.
 const STOPPED: f64 = 0.01;
 
-/// The refresh of a display that tells none, which a trackpad's ease takes:
-/// a sixtieth of a second.
-const REFRESH: Duration = Duration::from_nanos(16_666_667);
+/// The clicks in a row from which a press runs the command of
+/// `quadruple-click`: the fourth, past a word's and a line's.
+const SMART_CLICKS: u32 = 4;
+
+/// The refresh of a display that tells none, which a trackpad's ease and
+/// an image's frames take: a sixtieth of a second.
+pub(super) const REFRESH: Duration = Duration::from_nanos(16_666_667);
 
 impl<B: Backend> App<B> {
     /// A key of `window`: the press that the latency's bench waits for;
@@ -71,8 +75,10 @@ impl<B: Backend> App<B> {
         // front, takes no key.
         self.keys_from_hidden(platform, window);
         let pressed = key.state != KeyState::Released;
-        // A key hides the slots' tooltips.
+        // A key hides the slots' tooltips, and what it selects is no context
+        // menu's.
         if pressed {
+            self.menu_selects = None;
             self.dismiss_tooltips(platform, window);
         }
         let options = keys::options(self.config.keyboard.option_as_meta);
@@ -133,7 +139,14 @@ impl<B: Backend> App<B> {
                     }
                     return;
                 }
+                // A key held runs a command of what is under the pointer
+                // once: its repeats would open the same again, or bring back
+                // the preview that the key's press just closed.
+                if key.state == KeyState::Repeated && self.needs_cell(&invocation.command) {
+                    return;
+                }
                 self.workspace.commanded();
+                let invocation = self.at_pointer(platform, window, invocation);
                 self.run(platform, &invocation.command, invocation.args);
             }
             Taken::Held => {}
@@ -190,6 +203,7 @@ impl<B: Backend> App<B> {
                 if pressed {
                     self.close_typing_panels(platform, window);
                     self.typed_into(window);
+                    self.keys_typed(window, &keys, options);
                 }
                 let Some(state) = self.windows.get_mut(&window) else {
                     return;
@@ -273,6 +287,7 @@ impl<B: Backend> App<B> {
                         depth: chain.depth + 1,
                         ..chain
                     };
+                    let invocation = self.at_pointer(platform, window, invocation);
                     let acting = self.acting.replace(window);
                     self.chains.1.push(chain.id);
                     self.run_deep(platform, &invocation.command, invocation.args, deeper);
@@ -393,9 +408,32 @@ impl<B: Backend> App<B> {
         }
     }
 
+    /// Notes the `keys` that go down in `window`'s pane with the keyboard,
+    /// for the suggestion that they may go on with before its line shows
+    /// them: the text that they type, or that only the shell knows what
+    /// they do.
+    fn keys_typed(&mut self, window: WindowId, keys: &[KeyEvent], options: KeyOptions) {
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        let Some(pane) = self.workspace.focused(state.window) else {
+            return;
+        };
+        for key in keys.iter().filter(|key| key.state != KeyState::Released) {
+            let Some(event) = keys::terminal_key(key) else {
+                continue;
+            };
+            if is_modifier(event.key) {
+                continue;
+            }
+            let text = types_text(key, options).then_some(key.text.as_str());
+            suggestions::typed(state, pane, text);
+        }
+    }
+
     /// Closes `window`'s panels that a key typed into a pane closes, as
     /// their plugins hear.
-    fn close_typing_panels(&mut self, platform: &mut dyn Platform, window: WindowId) {
+    pub(super) fn close_typing_panels(&mut self, platform: &mut dyn Platform, window: WindowId) {
         let Some(state) = self.windows.get(&window) else {
             return;
         };
@@ -505,31 +543,13 @@ impl<B: Backend> App<B> {
                 for pane in &panes {
                     pane.text(&text);
                 }
+                suggestions::typed(state, pane, Some(&text));
                 state.blink.restart(Instant::now());
                 self.close_typing_panels(platform, window);
                 self.typed_into(window);
             }
         }
         platform.request_frame(window);
-    }
-
-    /// A drop on `window`: files paste their paths, as a shell's
-    /// arguments, or, on a pane whose shell runs on a tailnet host, offer
-    /// to go there with Taildrop; text pastes as a paste does.
-    pub(super) fn dropped(
-        &mut self,
-        platform: &mut dyn Platform,
-        window: WindowId,
-        dropped: Dropped,
-    ) {
-        match dropped {
-            Dropped::Files(files) => {
-                if !self.offer_taildrop(platform, window, &files) {
-                    self.paste_dropped(platform, window, &files);
-                }
-            }
-            Dropped::Text(text) => self.paste_into(platform, window, text),
-        }
     }
 
     /// What the keymap does with `key`, in `window`: runs a command, holds
@@ -551,9 +571,11 @@ impl<B: Backend> App<B> {
             }
             return Taken::Program(vec![key.clone()]);
         }
-        // A key of the sequence under way, held, waits for the next.
+        // A key of the sequence under way, held, waits for the next; an
+        // Escape that closed something, held on, closes nothing more, nor is
+        // it the program's.
         if key.state == KeyState::Repeated
-            && state.resolver.is_pending()
+            && (state.resolver.is_pending() || key.code == KeyCode::Escape)
             && state.taken.contains(&key.code)
         {
             return Taken::Held;
@@ -608,6 +630,23 @@ impl<B: Backend> App<B> {
             }
         }
         match state.resolver.press(&self.keymap, pressed, &context) {
+            // A suggestion's key goes to the shell while there is nothing
+            // to take or hide, whatever its binding's context.
+            Resolved::Run(invocation) if suggestions::takes(&invocation.command) => {
+                match suggestions::key_takes(state, pane, (&invocation.command, key)) {
+                    suggestions::Takes::It => {
+                        state.held_back.clear();
+                        state.take(key.code);
+                        Taken::Run(invocation)
+                    }
+                    suggestions::Takes::Nothing => Taken::Held,
+                    suggestions::Takes::Shell => {
+                        let mut keys = state.end_sequence();
+                        keys.push(key.clone());
+                        Taken::Program(keys)
+                    }
+                }
+            }
             Resolved::Run(invocation) => {
                 state.held_back.clear();
                 state.take(key.code);
@@ -740,7 +779,7 @@ impl<B: Backend> App<B> {
     /// to: the one under it, or the one whose scroll bar is, in its room
     /// past the pane's grid where the bars show always, or the one whose
     /// card it is in; over none, the one with the keyboard.
-    fn pane_under(
+    pub(super) fn pane_under(
         &self,
         platform: &dyn Platform,
         window: WindowId,
@@ -788,9 +827,15 @@ impl<B: Backend> App<B> {
         let Some(button) = mouse::button(button) else {
             return;
         };
-        // A press hides an annotation's note.
+        // A press hides an annotation's note, and what it selects, or the
+        // view that takes it, is no context menu's.
         if pressed {
+            self.menu_selects = None;
             self.dismiss_note_tip(platform, window);
+        }
+        // The left button's release lets a drag that did not start go.
+        if button == lokyr_vt_core::input::MouseButton::Left && !pressed {
+            self.let_drag_out_go(window);
         }
         // A press at a column's edge drags it, which takes its release, as
         // a divider's drag takes its own.
@@ -840,6 +885,11 @@ impl<B: Backend> App<B> {
         // A press over a scroll bar that shows drags its knob, or pages or
         // jumps over its track, the pane under it taking none.
         if pressed && !holds && self.bar_button(platform, window, bar, (position, mods)) {
+            return;
+        }
+        // A press over a suggestion's key opens its menu.
+        if pressed && !holds && self.suggestion_button(platform, window, platform_button, position)
+        {
             return;
         }
         // A press gives the pane under it the keyboard, or the pane of the
@@ -897,15 +947,40 @@ impl<B: Backend> App<B> {
         if button == lokyr_vt_core::input::MouseButton::Left
             && pressed
             && clicks <= 1
-            && self.click(platform, window, position, mods)
+            && self.click(
+                platform,
+                window,
+                position,
+                Pressed::click(binding_mods(mods)),
+            )
         {
             return;
+        }
+        // The fourth click in a row, and those after it, where the terminal
+        // keeps them, select as a binding's command does.
+        if button == lokyr_vt_core::input::MouseButton::Left {
+            let taken = if pressed {
+                clicks >= SMART_CLICKS
+                    && !menu_button
+                    && self.smart_press(platform, window, position, mods)
+            } else {
+                self.smart_release(platform, window)
+            };
+            if taken {
+                return;
+            }
         }
         // The menu's button opens the context menu where the terminal keeps
         // the click.
         if pressed && menu_button && self.keeps_click(window, mods) {
             self.context_menu(platform, window, position);
             return;
+        }
+        // A program that has something to drag may, once the pointer moves;
+        // until it does, the press goes on as any other, and with Shift it
+        // stays the terminal's alone.
+        if button == lokyr_vt_core::input::MouseButton::Left && pressed && !mods.shift {
+            self.arm_drag_out(platform, window, position);
         }
         if button == lokyr_vt_core::input::MouseButton::Left && self.selects(window, pressed, mods)
         {
@@ -965,6 +1040,7 @@ impl<B: Backend> App<B> {
         if state.selecting.is_some_and(|selecting| selecting.held) {
             self.end_selection(platform, window, false);
         }
+        self.smart_release(platform, window);
         let Some(state) = self.windows.get_mut(&window) else {
             return;
         };
@@ -973,7 +1049,6 @@ impl<B: Backend> App<B> {
             platform.hold_pointer(window, None);
             platform.request_frame(window);
         }
-        let buttons = state.mouse.let_go();
         // A release's own ends, of no place: the left button's, which each
         // drag takes.
         let (up, nowhere) = ((Button::Left, false), Point::default());
@@ -981,6 +1056,22 @@ impl<B: Backend> App<B> {
         self.divider_button(platform, window, (Button::Left, false, 0), nowhere);
         self.floating_button(platform, window, up, nowhere);
         self.bar_button(platform, window, up, (nowhere, Modifiers::NONE));
+        // What the program drags goes on over the other applications, one of
+        // which may take the focus: it learns of the release after the
+        // drag's end.
+        if !self.drags_out(window) {
+            self.let_drag_out_go(window);
+            self.let_buttons_go(window);
+        }
+    }
+
+    /// The program of the pane that holds the mouse over `window` learns
+    /// of each button's release, where it last learned the pointer was.
+    pub(super) fn let_buttons_go(&mut self, window: WindowId) {
+        let buttons = self
+            .windows
+            .get_mut(&window)
+            .and_then(|state| state.mouse.let_go());
         if let Some((pane, buttons, Some(pointer))) = buttons
             && let Some(pane) = self.workspace.pane(pane).filter(|pane| !pane.is_kept())
         {
@@ -1048,40 +1139,61 @@ impl<B: Backend> App<B> {
         true
     }
 
-    /// Runs the command that the keymap binds the left button's click with
-    /// `mods` to, as it goes down at `position` over `window`, which has the
-    /// focus, before the selection and the program: the column of the cell
-    /// under the pointer and its row's number, as the drawn frame showed
-    /// it, become its `column` and `row` arguments, if it takes them.
+    /// Runs the command that the keymap binds `pressed`, the left button's
+    /// click or its fourth in a row, to, as it goes down at `position` over
+    /// `window`, which has the focus, before the selection and the program:
+    /// the column of the cell under the pointer and its row's number, as the
+    /// drawn frame showed it, become its `column` and `row` arguments, if it
+    /// takes them.
     /// Whether a command was bound.
     fn click(
         &mut self,
         platform: &mut dyn Platform,
         window: WindowId,
         position: Point,
-        mods: Modifiers,
+        pressed: Pressed,
     ) -> bool {
+        let Some((invocation, _)) = self.clicked(platform, window, position, pressed) else {
+            return false;
+        };
+        self.workspace.commanded();
+        self.run(platform, &invocation.command, invocation.args);
+        true
+    }
+
+    /// What the keymap binds `pressed`, a press or a click of the pointer at
+    /// `position` over `window`, to, with the cell's `column` and `row` as
+    /// its command takes them, and the context of the pane with the
+    /// keyboard: none where nothing is bound, or without the focus.
+    fn clicked(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+        pressed: Pressed,
+    ) -> Option<(Invocation, Context)> {
         if platform.focused_window() != Some(window) {
-            return false;
+            return None;
         }
-        let Some(pointer) = self.pointer(platform, window, position) else {
-            return false;
-        };
-        let Some(state) = self.windows.get(&window) else {
-            return false;
-        };
-        let pane = self.workspace.focused(state.window);
+        let pointer = self.pointer(platform, window, position)?;
+        let pane = self.workspace.focused(self.windows.get(&window)?.window);
         let context = context(pane);
         let row = pane.map_or(i64::from(pointer.row), |pane| {
             shown_number(pane, pointer.row)
         });
-        let Resolved::Run(mut invocation) =
-            Resolver::new().press(&self.keymap, Pressed::click(binding_mods(mods)), &context)
+        let Resolved::Run(invocation) = Resolver::new().press(&self.keymap, pressed, &context)
         else {
-            return false;
+            return None;
         };
+        let cell = (i64::from(pointer.col), row);
+        Some((self.at_cell(invocation, cell), context))
+    }
+
+    /// `invocation` of the cell of a column and a row's number, where its
+    /// command takes a `column` and a `row` that its arguments lack.
+    fn at_cell(&self, mut invocation: Invocation, (column, row): (i64, i64)) -> Invocation {
         if let Some(command) = self.commands.get(&invocation.command) {
-            for (name, value) in [("column", i64::from(pointer.col)), ("row", row)] {
+            for (name, value) in [("column", column), ("row", row)] {
                 if command.params.iter().any(|param| param.name == name) {
                     invocation
                         .args
@@ -1090,8 +1202,222 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        invocation
+    }
+
+    /// Whether the command `name` does something with a cell, and nothing
+    /// without one.
+    fn needs_cell(&self, name: &str) -> bool {
+        self.commands.get(name).is_some_and(|command| {
+            super::menus::of_cell(command)
+                && command.params.iter().any(|param| param.default.is_none())
+        })
+    }
+
+    /// `invocation`, which a key runs in `window`, of the cell under the
+    /// pointer, where its command needs one: the cell of the pane with the
+    /// keyboard, or -1 of both where the pointer is over none of its rows.
+    /// A command that does without a cell, as a copy of the last command's
+    /// output, runs without.
+    fn at_pointer(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        invocation: Invocation,
+    ) -> Invocation {
+        if !self.needs_cell(&invocation.command) {
+            return invocation;
+        }
+        let under = || {
+            let position = platform.pointer_position(window)?;
+            let focused = self.focused(window)?;
+            if self.over_view(platform, window, position)
+                || self.rows_at(platform, window, position) != Some(focused)
+            {
+                return None;
+            }
+            let pointer = self.pointer(platform, window, position)?;
+            let row = shown_number(self.workspace.pane(focused)?, pointer.row);
+            Some((i64::from(pointer.col), row))
+        };
+        self.at_cell(invocation, under().unwrap_or((-1, -1)))
+    }
+
+    /// The left button, down and still, was pressed harder at `position`
+    /// over `window`, or three fingers tapped there: runs the command that
+    /// the keymap binds a force click with `mods` to, of the cell under it,
+    /// where a program takes the mouse too, as the gesture is none of its
+    /// clicks. A command that would do nothing there does not run, and the
+    /// press goes on as it was; the press of one that runs makes no click
+    /// as it goes up. Over what lies beside the pane's rows, or over them,
+    /// as a view, a scroll bar or a pinned prompt, it does nothing.
+    pub(super) fn force_click(
+        &mut self,
+        platform: &mut dyn Platform,
+        window: WindowId,
+        position: Point,
+        mods: Modifiers,
+    ) {
+        if platform.focused_window() != Some(window)
+            || self.over_view(platform, window, position)
+            || self.bar_pane_at(platform, window, position).is_some()
+        {
+            return;
+        }
+        let Some(pane) = self.rows_at(platform, window, position) else {
+            return;
+        };
+        if self
+            .windows
+            .get(&window)
+            .is_none_or(Window::pressing_beside)
+        {
+            return;
+        }
+        // The press gave the pane under it the keyboard: a tap does too.
+        if self.focused(window) != Some(pane) {
+            self.focus_pane(platform, window, pane);
+        }
+        let pressed = Pressed::force_click(binding_mods(mods));
+        let Some((invocation, context)) = self.clicked(platform, window, position, pressed) else {
+            return;
+        };
+        let Some(command) = self.commands.get(&invocation.command).cloned() else {
+            return;
+        };
+        let acting = self.acting.replace(window);
+        let applies = self.applies(platform, &command, &invocation.args, &context);
+        self.acting = acting;
+        if !applies {
+            return;
+        }
+        if let Some(selecting) = self
+            .windows
+            .get_mut(&window)
+            .and_then(|state| state.selecting.as_mut())
+        {
+            selecting.plain = false;
+        }
         self.workspace.commanded();
         self.run(platform, &invocation.command, invocation.args);
+    }
+
+    /// The pane of `window` whose rows are at `position`: none over a
+    /// floating pane's header or frame, nor over the rows that a block's
+    /// prompt is pinned over.
+    fn rows_at(
+        &self,
+        platform: &dyn Platform,
+        window: WindowId,
+        position: Point,
+    ) -> Option<PaneId> {
+        let pane = self.pane_at(platform, window, position)?;
+        let scale = platform.window_scale(window)?;
+        let (x, y) = (position.x * scale, position.y * scale);
+        let views = &self.windows.get(&window)?.views;
+        let rect = views.iter().find(|view| view.pane == pane)?.rect;
+        let (left, top) = (f64::from(rect.x), f64::from(rect.y));
+        let within = (left..left + f64::from(rect.width)).contains(&x)
+            && (top..top + f64::from(rect.height)).contains(&y);
+        let pointer = self.pointer_in(platform, window, pane, position)?;
+        let pinned = over_sticky(self.workspace.pane(pane)?.snapshot(), pointer);
+        (within && !pinned).then_some(pane)
+    }
+
+    /// Runs the command that the keymap binds the left button's fourth click
+    /// in a row with `mods` to, or a later one's, at `position` over
+    /// `window`, where the terminal keeps the click: whether one was bound.
+    /// What the command selects is the mouse's selection from then on, as if
+    /// a drag had made it, of the cells that it took: Shift extends it from
+    /// its first, a key takes its place on the command line, and the release
+    /// copies it. Of a command that selects nothing, the line of the third
+    /// click stays selected.
+    fn smart_press(
+        &mut self,
+        platform: &mut dyn Platform,
+        window: WindowId,
+        position: Point,
+        mods: Modifiers,
+    ) -> bool {
+        if !self.keeps_click(window, mods) {
+            return false;
+        }
+        // Where a program takes the mouse, Shift is what keeps the click for
+        // the terminal, and no part of the binding.
+        let shift = mods.shift && self.keeps_click(window, Modifiers::NONE);
+        let mods = Modifiers { shift, ..mods };
+        let before = self.selections(window);
+        if !self.click(
+            platform,
+            window,
+            position,
+            Pressed::quadruple_click(binding_mods(mods)),
+        ) {
+            return false;
+        }
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.smart_held = before;
+        }
+        if self.selections(window) != before {
+            self.take_selection(window);
+        }
+        platform.request_frame(window);
+        true
+    }
+
+    /// The pane of `window` with the keyboard, and the selections made in it
+    /// so far.
+    fn selections(&self, window: WindowId) -> Option<(PaneId, u64)> {
+        let state = self.windows.get(&window)?;
+        let pane = self.workspace.focused(state.window)?;
+        Some((pane.id(), pane.selections()))
+    }
+
+    /// Makes what a command of a cell selected in `window`'s pane with the
+    /// keyboard the mouse's selection, as if a drag had made it, of the cells
+    /// that it took.
+    pub(super) fn take_selection(&mut self, window: WindowId) {
+        let Some(state) = self.windows.get_mut(&window) else {
+            return;
+        };
+        let Some(pane) = self.workspace.focused(state.window) else {
+            return;
+        };
+        let Some((shape, first, last)) = pane.selected_cells() else {
+            return;
+        };
+        pane.anchor_selection(first);
+        let spot = |(col, row): (u16, i64), boundary: u16| Spot { row, col, boundary };
+        state.selecting = Some(Selecting {
+            anchor: spot(first, first.0),
+            last: spot(last, last.0 + 1),
+            shape,
+            unit: SelectionUnit::Cell,
+            held: false,
+            beyond: 0,
+            plain: false,
+        });
+    }
+
+    /// The left button went up over `window` after a press that
+    /// [`Self::smart_press`] took: with `copy-on-select`, what its command
+    /// selected goes to the clipboard, rather than what was selected before
+    /// in place of what a command copied there. Whether it was such a
+    /// press's release.
+    fn smart_release(&mut self, platform: &mut dyn Platform, window: WindowId) -> bool {
+        let held = self
+            .windows
+            .get_mut(&window)
+            .and_then(|state| state.smart_held.take());
+        let Some((pane, before)) = held else {
+            return false;
+        };
+        if self
+            .selections(window)
+            .is_some_and(|(id, now)| id == pane && now != before)
+        {
+            self.copy_selected(platform, window);
+        }
         true
     }
 
@@ -1272,7 +1598,14 @@ impl<B: Backend> App<B> {
                 }
             }
         }
+        self.copy_selected(platform, window);
+    }
+
+    /// Copies the text selected in `window`'s pane with the keyboard, if
+    /// there is any, as `copy-on-select` says.
+    pub(super) fn copy_selected(&self, platform: &mut dyn Platform, window: WindowId) {
         if self.config.clipboard.copy_on_select
+            && let Some(state) = self.windows.get(&window)
             && let Some(text) = self
                 .workspace
                 .focused(state.window)
@@ -1411,6 +1744,7 @@ impl<B: Backend> App<B> {
         position: Point,
         mods: Modifiers,
     ) {
+        self.pull_drag_out(window, position);
         // A divider that a drag holds moves its split, and a floating pane
         // that one holds moves or resizes.
         if self.divider_moved(platform, window, position)
@@ -1965,6 +2299,17 @@ pub(super) fn replaces_selection(key: &KeyEvent, options: KeyOptions) -> bool {
     if matches!(key.code, KeyCode::Backspace | KeyCode::Delete) {
         return !(mods.shift || mods.left_alt || mods.right_alt);
     }
+    types_text(key, options)
+}
+
+/// Whether `key` types its text as it is, of a character or of the keypad's
+/// but Enter, of no Control nor Command, nor an Option that acts as Meta in
+/// `options`.
+fn types_text(key: &KeyEvent, options: KeyOptions) -> bool {
+    let mods = key.mods;
+    if mods.control || mods.super_key {
+        return false;
+    }
     let types = match keys::terminal_key(key).map(|event| event.key) {
         Some(Key::Char(_)) => true,
         Some(Key::Keypad(keypad)) => !matches!(keypad, Keypad::Enter),
@@ -1978,6 +2323,20 @@ pub(super) fn replaces_selection(key: &KeyEvent, options: KeyOptions) -> bool {
             .any(|c| c.is_control() || ('\u{f700}'..='\u{f8ff}').contains(&c))
         && !(mods.left_alt && options.left_alt_is_meta)
         && !(mods.right_alt && options.right_alt_is_meta)
+}
+
+/// Whether the user goes on to something else with `event`: a key that goes
+/// down, but a modifier or a lock, a button that does, or text.
+pub(super) fn goes_on(event: &WindowEvent) -> bool {
+    match event {
+        WindowEvent::Key(key) => {
+            key.state == KeyState::Pressed
+                && keys::terminal_key(key).is_none_or(|event| !is_modifier(event.key))
+        }
+        WindowEvent::MouseButton { pressed, .. } => *pressed,
+        WindowEvent::Ime(Ime::Commit(_)) => true,
+        _ => false,
+    }
 }
 
 /// Whether `key` is a modifier or a lock, which no binding takes.
@@ -2025,7 +2384,7 @@ fn platform_key(combo: lokyr_kernel::keymap::Combo, state: KeyState) -> Option<K
             Named::F(number) if number <= 24 => KeyCode::F(number),
             Named::F(_) => return None,
         },
-        Press::Wheel(_) | Press::Click => return None,
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick | Press::ForceClick => return None,
     };
     let (text, unmodified) = lokyr_kernel::typed::texts(combo)?;
     let plain = code.base_layout().map_or_default(String::from);
@@ -2125,7 +2484,7 @@ pub(super) fn shown_row(pane: &Pane, y: u16) -> ShownRow {
 /// counts, as [`mouse::on_screen`] finds it, of the drawn view: over a view
 /// of folds, at its row's place on the screen, a fold's placeholder's first
 /// row's; `None` above the screen.
-fn on_screen(pane: &Pane, pointer: Pointer) -> Option<Pointer> {
+pub(super) fn on_screen(pane: &Pane, pointer: Pointer) -> Option<Pointer> {
     let snapshot = pane.snapshot();
     let cell_height = pane.grid().cell_height;
     if snapshot.view().is_empty() {
@@ -2235,6 +2594,13 @@ pub(super) fn key_context<B: Backend>(
     let mut context = context(pane);
     if let Some(pane) = pane {
         hold_selected_blocks(plugins, pane, &mut context);
+        if state
+            .suggestion
+            .as_ref()
+            .is_some_and(|shown| shown.pane == pane.id())
+        {
+            context.hold(suggestions::CONTEXT);
+        }
     }
     let focused_view = match state.focus.target() {
         lokyr_ui_core::focus::Target::Node { panel, .. } if pane.is_none() => Some(panel),
@@ -2253,6 +2619,11 @@ pub(super) fn key_context<B: Backend>(
         if let (Some(panel), true) = (panel, shows) {
             context.hold(format!("{namespace}.open"));
             context.hold(format!("{namespace}.{panel}.open"));
+            // Of an item that the plugin selects as its next tree comes,
+            // too, so that the key right after finds it.
+            if view.select.is_some() || view.surface.lists.any_selected() {
+                context.hold(format!("{namespace}.{panel}.selected"));
+            }
         }
         if focused_view == Some(view.id) {
             context.hold(format!("{namespace}.focused"));

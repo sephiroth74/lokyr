@@ -129,6 +129,22 @@ pub struct FakePane {
     /// it gives it, and as a run of a line needs it empty: none by
     /// default, as of a shell that marks no prompt.
     pub edited_line: Option<String>,
+    /// The line that its shell edits around the cursor, as a read of it
+    /// gives it, whose change a test tells with a `line-changed` event:
+    /// none by default.
+    pub typed_line: Option<host::TypedLine>,
+    /// The commands run before on the machine of its shell, in the order
+    /// that an ask of them gives them in, of which the ask takes those that
+    /// start as it says: none by default.
+    pub past_commands: Vec<host::PastCommand>,
+    /// What completes the word before the cursor of its
+    /// [`typed_line`](Self::typed_line), as an ask of it gives it, of a
+    /// line of this machine: nothing by default.
+    pub completions: Vec<host::Completion>,
+    /// What its own shell completes that word with, which an ask that asks
+    /// the shell too gives in their place: nothing by default, of a shell
+    /// that tells none.
+    pub shell_completions: Vec<host::Completion>,
     /// Its view, as a read of it gives it; of none, its screen, the last
     /// of its rows held, as many as its grid's, of no scrollback above
     /// them.
@@ -340,6 +356,10 @@ impl Default for FakePane {
             commands: Vec::new(),
             command_lines: BTreeMap::new(),
             edited_line: None,
+            typed_line: None,
+            past_commands: Vec::new(),
+            completions: Vec::new(),
+            shell_completions: Vec::new(),
             viewport: None,
             cursor: (0, 0),
             held_cursor: None,
@@ -641,6 +661,17 @@ fn screen_top(pane: &FakePane) -> i64 {
     (pane.held.end - i64::from(pane.grid.1)).max(pane.held.start)
 }
 
+/// A file's choice that the plugin asked, whose panel shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileChoice {
+    /// The window that shows it.
+    pub window: WindowId,
+    /// The folder that it shows first.
+    pub start: Option<String>,
+    /// The extensions of the files that can be chosen; none, of any file.
+    pub extensions: Vec<String>,
+}
+
 /// The host of a plugin's unit tests.
 #[derive(Debug)]
 pub struct FakeHost {
@@ -771,6 +802,7 @@ pub struct FakeHost {
     /// keyboard follows the pointer, as the plugin asked.
     inactive_dim: f32,
     focus_follows_mouse: bool,
+    replaces_shell_suggestions: bool,
     /// How the panes of a tab of more than one show, as the plugin asked.
     pane_look: host::PaneLook,
     /// The plugin's own icons of programs that it gave.
@@ -780,6 +812,8 @@ pub struct FakeHost {
     /// The blocks that the plugin selected, by their panes, of their
     /// commands' ids.
     selected_blocks: BTreeMap<PaneId, u64>,
+    /// The lines that the plugin suggested, by their panes.
+    suggestions: BTreeMap<PaneId, host::Suggestion>,
     /// The window that has the focus.
     focused: Option<WindowId>,
     /// The focus that the test gave last, which the next look at the
@@ -794,6 +828,9 @@ pub struct FakeHost {
     /// The folders' choices that the plugin asked, whose panels show, by
     /// their ids: each its window and the folder that it shows first.
     folders: BTreeMap<u64, (WindowId, Option<String>)>,
+    /// The files' choices that the plugin asked, whose panels show, by
+    /// their ids.
+    files: BTreeMap<u64, FileChoice>,
     /// The jobs of the packages' service that the plugin started, which
     /// run, by their ids.
     jobs: BTreeMap<u64, host::Packages>,
@@ -956,12 +993,14 @@ impl FakeHost {
                         variant: crate::theme::ThemeVariant::Light,
                         origin: host::ThemeOrigin::BuiltIn,
                         format: host::ThemeFormat::Lokyr,
+                        lacks: None,
                     },
                     host::ThemeInfo {
                         name: "Lokyr Dark".to_owned(),
                         variant: crate::theme::ThemeVariant::Dark,
                         origin: host::ThemeOrigin::BuiltIn,
                         format: host::ThemeFormat::Lokyr,
+                        lacks: None,
                     },
                 ],
                 loading: false,
@@ -972,16 +1011,19 @@ impl FakeHost {
             window_bar_places: BTreeMap::new(),
             inactive_dim: 0.0,
             focus_follows_mouse: false,
+            replaces_shell_suggestions: false,
             pane_look: host::PaneLook::default(),
             program_icons: BTreeMap::new(),
             block_looks: host::BlockLooks::default(),
             selected_blocks: BTreeMap::new(),
+            suggestions: BTreeMap::new(),
             focused: None,
             given_focus: None,
             clipboard: None,
             clipboard_image: None,
             saves: BTreeMap::new(),
             folders: BTreeMap::new(),
+            files: BTreeMap::new(),
             jobs: BTreeMap::new(),
             automations: BTreeSet::new(),
             automation_answers: Vec::new(),
@@ -1688,6 +1730,11 @@ impl FakeHost {
         (self.inactive_dim, self.focus_follows_mouse)
     }
 
+    /// Whether the shells' own suggestions rest, as the plugin asked.
+    pub fn replaces_shell_suggestions(&self) -> bool {
+        self.replaces_shell_suggestions
+    }
+
     /// How the panes of a tab of more than one show, as the plugin asked:
     /// as cards unless it asked for them plain.
     pub fn pane_look(&self) -> host::PaneLook {
@@ -1716,6 +1763,13 @@ impl FakeHost {
     pub fn end_block_selection(&mut self, pane: PaneId) -> &mut Self {
         self.selected_blocks.remove(&pane);
         self
+    }
+
+    /// The line that the plugin suggested at `pane`'s prompt, if it
+    /// suggested one: none once a `line-changed` event told that the line
+    /// ended or was emptied.
+    pub fn suggestion(&self, pane: PaneId) -> Option<&host::Suggestion> {
+        self.suggestions.get(&pane)
     }
 
     /// The clipboard's text.
@@ -1774,6 +1828,26 @@ impl FakeHost {
             return;
         }
         self.owed.push(Event::FolderChosen {
+            id,
+            path: path.map(str::to_owned),
+            error: None,
+        });
+    }
+
+    /// The files' choices that the plugin asked whose panels show, by their
+    /// ids.
+    pub fn file_choices(&self) -> &BTreeMap<u64, FileChoice> {
+        &self.files
+    }
+
+    /// Closes the panel of the file's choice `id`, as the user chose
+    /// `path`, or cancelled, of none: the plugin hears of it at the next
+    /// delivery. A choice that shows no panel takes nothing.
+    pub fn answer_file(&mut self, id: u64, path: Option<&str>) {
+        if self.files.remove(&id).is_none() {
+            return;
+        }
+        self.owed.push(Event::FileChosen {
             id,
             path: path.map(str::to_owned),
             error: None,
@@ -1910,6 +1984,7 @@ impl FakeHost {
             }
             self.automations.insert(*id);
         }
+        self.line_changed(&event);
         self.owed.push(event);
         self
     }
@@ -2162,9 +2237,22 @@ impl FakeHost {
             .granted
             .as_ref()
             .is_some_and(|granted| granted.contains(&Capability::Automation));
+        for event in events {
+            self.line_changed(event);
+        }
         self.acting(!scripts && events.iter().any(Event::is_act), |host| {
             host.call(true, |cx| plugin.on_event(cx, events))
         })
+    }
+
+    /// Lets go what the plugin suggested for the line that `event` tells
+    /// ended or was emptied, before the plugin hears it, as the app does.
+    fn line_changed(&mut self, event: &Event) {
+        if let Event::LineChanged { pane, line } = event
+            && !host::keeps_suggestion(line.as_ref())
+        {
+            self.suggestions.remove(pane);
+        }
     }
 
     /// Gives `plugin` the events that it is owed, as a batch, if it is owed
@@ -2184,6 +2272,8 @@ impl FakeHost {
             let taken = matches!(
                 event,
                 Event::Lines { .. }
+                    | Event::PastCommands { .. }
+                    | Event::Completions { .. }
                     | Event::Searched { .. }
                     | Event::PanelClosed(_)
                     | Event::PageShown(_)
@@ -2195,6 +2285,7 @@ impl FakeHost {
                     | Event::ColorPanelClosed
                     | Event::Saved { .. }
                     | Event::FolderChosen { .. }
+                    | Event::FileChosen { .. }
                     | Event::PopupClosed { .. }
                     | Event::Package { .. }
                     | Event::PackagesEnded { .. }
@@ -2315,6 +2406,7 @@ impl FakeHost {
             opened: 0,
             saving: Vec::new(),
             choosing: Vec::new(),
+            choosing_files: Vec::new(),
             jobs: Vec::new(),
             cancelled: Vec::new(),
             answered: Vec::new(),
@@ -2322,7 +2414,7 @@ impl FakeHost {
         let result = call(&mut Cx::new(&mut calling, &caller));
         let (writes, asked, closed) = (calling.writes, calling.asked, calling.closed);
         let (saving, jobs, cancelled) = (calling.saving, calling.jobs, calling.cancelled);
-        let choosing = calling.choosing;
+        let (choosing, choosing_files) = (calling.choosing, calling.choosing_files);
         let answered = calling.answered;
         // A look, or a call that failed, leaves things as they were, as the
         // app's host leaves them: its writes and what it asked of the app
@@ -2472,6 +2564,7 @@ impl FakeHost {
         for (id, window, start) in choosing {
             self.folders.insert(id, (window, start));
         }
+        self.files.extend(choosing_files);
         // The jobs of the packages' service start, and those cancelled end
         // of no success, as the app's do once the call returns.
         self.jobs.extend(jobs);
@@ -2805,6 +2898,7 @@ impl FakeHost {
             Request::SetPaneLook(look) => self.pane_look = *look,
             Request::SetProgramIcons(icons) => self.program_icons.clone_from(icons),
             Request::SetFocusFollowsMouse(on) => self.focus_follows_mouse = *on,
+            Request::ReplaceShellSuggestions(on) => self.replaces_shell_suggestions = *on,
             Request::SetBlockLooks(looks) => self.block_looks = *looks,
             Request::SelectBlock { pane, command } => match command {
                 Some(command) => {
@@ -2812,6 +2906,14 @@ impl FakeHost {
                 }
                 None => {
                     self.selected_blocks.remove(pane);
+                }
+            },
+            Request::SuggestLine { pane, suggestion } => match suggestion {
+                Some(suggestion) => {
+                    self.suggestions.insert(*pane, suggestion.clone());
+                }
+                None => {
+                    self.suggestions.remove(pane);
                 }
             },
             Request::SetWindowTabBarPlace { window, place } => match place {
@@ -4799,6 +4901,8 @@ struct Calling<'h> {
     /// The folders' choices that the call asked, which show their panels as
     /// it returns: each its id, its window and the folder shown first.
     choosing: Vec<(u64, WindowId, Option<String>)>,
+    /// The files' choices that the call asked, alike.
+    choosing_files: Vec<(u64, FileChoice)>,
     /// The jobs of the packages' service that the call started, which
     /// start as it returns, and those that it cancelled.
     jobs: Vec<(u64, host::Packages)>,
@@ -4828,6 +4932,8 @@ impl Calling<'_> {
             .chain(self.host.folders.values().map(|(shown, _)| *shown))
             .chain(self.saving.iter().map(|(_, shown, _, _)| *shown))
             .chain(self.choosing.iter().map(|(_, shown, _)| *shown))
+            .chain(self.host.files.values().map(|choice| choice.window))
+            .chain(self.choosing_files.iter().map(|(_, choice)| choice.window))
             .any(|shown| shown == window);
         if showing {
             return Err(Error::new(Code::Failed, crate::message::SAVING));
@@ -5279,6 +5385,79 @@ impl Calling<'_> {
                 });
                 Response::Reading(id)
             }
+            Request::PastCommands { pane, start, limit } => {
+                let commands = host
+                    .held(*pane)?
+                    .past_commands
+                    .iter()
+                    .filter(|past| past.line.len() > start.len() && past.line.starts_with(start))
+                    .take((*limit).min(host::MOST_PAST_COMMANDS))
+                    .cloned()
+                    .collect();
+                let (asked, id) = (*pane, self.host.next_id());
+                // The ask of the same pane before it has no answer.
+                self.host.owed.retain(
+                    |event| !matches!(event, Event::PastCommands { pane, .. } if *pane == asked),
+                );
+                self.host.owed.push(Event::PastCommands {
+                    id,
+                    pane: asked,
+                    commands,
+                });
+                Response::Reading(id)
+            }
+            Request::Completions { pane, limit, shell } => {
+                let held = host.held(*pane)?;
+                let told = match shell {
+                    host::AskShell::Alone => &held.shell_completions,
+                    host::AskShell::Now | host::AskShell::Again
+                        if !held.shell_completions.is_empty() =>
+                    {
+                        &held.shell_completions
+                    }
+                    _ => &held.completions,
+                };
+                let line = held
+                    .typed_line
+                    .as_ref()
+                    .filter(|line| line.host.is_none() && !line.below);
+                let complete = line.is_none() || told.len() <= *limit;
+                let completions = line.map_or_default(|_| {
+                    let given = told.iter().take(*limit);
+                    given.take(host::MOST_COMPLETIONS).cloned().collect()
+                });
+                // The cursor's cell, as the pane has it, goes back to where
+                // the name starts, a cell a character.
+                let cursor = line.map(|_| held.cursor);
+                let line = line.map_or_default(|line| line.before.clone());
+                let start = line
+                    .chars()
+                    .rev()
+                    .position(|c| matches!(c, ' ' | '/' | '\'' | '"'));
+                let name = start.unwrap_or(line.chars().count());
+                let start = line.chars().count() - name;
+                let (asked, id) = (*pane, self.host.next_id());
+                // The ask of the same pane before it has no answer.
+                self.host.owed.retain(
+                    |event| !matches!(event, Event::Completions { pane, .. } if *pane == asked),
+                );
+                self.host.owed.push(Event::Completions {
+                    id,
+                    pane: asked,
+                    // A first word, as of no space typed after it.
+                    command: !line.is_empty() && !line.trim_start().contains(' '),
+                    start,
+                    cell: cursor.map(|(column, row)| {
+                        let name = u16::try_from(name).unwrap_or(u16::MAX);
+                        (column.saturating_sub(name), row)
+                    }),
+                    line,
+                    completions,
+                    complete,
+                    pending: false,
+                });
+                Response::Reading(id)
+            }
             Request::Opens(target) => {
                 Response::Boolean(opening(target).is_ok() && !host.missing.contains(target))
             }
@@ -5506,6 +5685,9 @@ impl Calling<'_> {
                 Response::Text(host.held(*pane)?.command_lines.get(command).cloned())
             }
             Request::EditedLine(pane) => Response::Text(host.held(*pane)?.edited_line.clone()),
+            Request::TypedLine(pane) => {
+                Response::TypedLine(host.held(*pane)?.typed_line.clone().map(Box::new))
+            }
             Request::SelectedBlock(pane) => {
                 let reads = host.reads_processes();
                 let held = host.held(*pane)?;
@@ -5718,6 +5900,35 @@ impl Calling<'_> {
                 }
                 Response::Done
             }
+            Request::SuggestLine { pane, suggestion } => {
+                self.host.held(*pane)?;
+                if let Some(suggestion) = suggestion {
+                    suggestion
+                        .check()
+                        .map_err(|message| Error::new(Code::Failed, message))?;
+                }
+                Response::Done
+            }
+            Request::CompleteLine {
+                pane,
+                line,
+                erase,
+                insert,
+            } => {
+                let completion = host::LineCompletion {
+                    line,
+                    erase: *erase,
+                    insert,
+                };
+                completion
+                    .check()
+                    .map_err(|message| Error::new(Code::Failed, message))?;
+                self.writable_pane(*pane)?;
+                let typed = self.host.held(*pane)?.typed_line.as_ref();
+                host::check_completion(*pane, typed, &completion)
+                    .map_err(|why| Error::new(Code::Unavailable, why))?;
+                Response::Done
+            }
             Request::RunLine { pane, line } => {
                 self.writable_pane(*pane)?;
                 let edited = self.host.held(*pane)?.edited_line.as_deref();
@@ -5743,6 +5954,7 @@ impl Calling<'_> {
                 Response::Done
             }
             Request::SetFocusFollowsMouse(_)
+            | Request::ReplaceShellSuggestions(_)
             | Request::SetPaneLook(_)
             | Request::SetBlockLooks(_) => Response::Done,
             Request::SetProgramIcons(icons) => {
@@ -5851,6 +6063,32 @@ impl Calling<'_> {
                 self.host.saved_of = Some(act);
                 let id = self.host.next_id();
                 self.choosing.push((id, window, start.clone()));
+                Response::Asking(id)
+            }
+            Request::ChooseFile {
+                window,
+                start,
+                extensions,
+            } => {
+                if let Some(start) = start {
+                    host::check_start_folder(start)?;
+                }
+                host::check_extensions(extensions)?;
+                if let Some(window) = window {
+                    self.known_window(*window)?;
+                }
+                let Some(window) = window.or_else(|| self.host.focused_window()) else {
+                    return Err(Error::new(Code::Unavailable, crate::message::NO_WINDOW));
+                };
+                let act = self.panel_shows(window)?;
+                self.host.saved_of = Some(act);
+                let id = self.host.next_id();
+                let choice = FileChoice {
+                    window,
+                    start: start.clone(),
+                    extensions: extensions.clone(),
+                };
+                self.choosing_files.push((id, choice));
                 Response::Asking(id)
             }
             // A notice of its bounds, a second at least after the last.
@@ -6148,6 +6386,10 @@ impl Calling<'_> {
                 host::converted_theme(&self.host.themes, name)?;
                 Response::Asking(self.host.next_id())
             }
+            Request::RenameTheme(name) => {
+                host::renamed_theme(&self.host.themes, name)?;
+                Response::Asking(self.host.next_id())
+            }
             Request::SetThemeValue { theme, name, value } => {
                 host::check_theme_value(&self.host.themes, theme, name, value.as_deref())?;
                 Response::Done
@@ -6364,6 +6606,15 @@ impl Calling<'_> {
             }
             Request::OpenAt { target, line, .. } => {
                 opening_at(target, *line).map_err(|message| Error::new(Code::Failed, message))?;
+                Response::Done
+            }
+            Request::RevealFile(target) => {
+                revealing(target).map_err(|message| Error::new(Code::Failed, message))?;
+                Response::Done
+            }
+            Request::QuickLook(target) => {
+                crate::host::check_quick_look(target, !self.host.third_party)?;
+                opening(target).map_err(|message| Error::new(Code::Failed, message))?;
                 Response::Done
             }
             Request::OpenRemoteAt {
@@ -6694,6 +6945,13 @@ impl Calling<'_> {
                     self.host.bindings.push(binding);
                 }
             }
+            Request::Unbind(keys) => {
+                let keys = crate::keys::keys_of(&keys)
+                    .map_err(|message| Error::new(Code::InvalidBinding, message))?;
+                self.host
+                    .bindings
+                    .retain(|binding| crate::keys::keys_of(&binding.keys).as_ref() != Ok(&keys));
+            }
             Request::AddMenuItem(item) => {
                 item.check()?;
                 if !is_name(&item.command) {
@@ -6845,14 +7103,19 @@ fn opening(target: &str) -> Result<(), String> {
 /// Whether a plugin may open `target` at `line`, as the app's host checks
 /// it: a file of this machine, a path or a `file` URL, at a line from 1.
 fn opening_at(target: &str, line: u32) -> Result<(), String> {
-    let file = target.starts_with('/')
-        || target == "~"
-        || target.starts_with("~/")
-        || crate::host::file_host(target).is_some();
-    if !file || line == 0 {
+    if !crate::host::is_file_target(target) || line == 0 {
         return Err(format!(
             "`{target}` at line {line} is no file's line, which counts from 1"
         ));
+    }
+    opening(target)
+}
+
+/// Whether a plugin may show `target` in the file manager, as the app's host
+/// checks it: a file of this machine, a path or a `file` URL.
+fn revealing(target: &str) -> Result<(), String> {
+    if !crate::host::is_file_target(target) {
+        return Err(format!("`{target}` is no file"));
     }
     opening(target)
 }
@@ -6958,6 +7221,19 @@ fn write_node(out: &mut String, node: &Node, depth: usize) {
                 let _ = write!(out, " placeholder={}", quoted(&pop_up.placeholder));
             }
             if pop_up.disabled {
+                out.push_str(" disabled");
+            }
+        }
+        Kind::Slider(slider) => {
+            let _ = write!(
+                out,
+                "slider {} from {} to {}",
+                slider.value, slider.min, slider.max
+            );
+            if slider.step > 0.0 {
+                let _ = write!(out, " step {}", slider.step);
+            }
+            if slider.disabled {
                 out.push_str(" disabled");
             }
         }

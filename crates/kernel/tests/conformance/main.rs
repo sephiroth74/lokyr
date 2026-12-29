@@ -325,6 +325,32 @@ impl Symbols {
                 lines,
                 complete,
             },
+            Event::PastCommands { pane, commands, .. } => Event::PastCommands {
+                id: 0,
+                pane: self.pane(pane),
+                commands,
+            },
+            Event::Completions {
+                pane,
+                line,
+                command,
+                start,
+                cell,
+                completions,
+                complete,
+                pending,
+                ..
+            } => Event::Completions {
+                id: 0,
+                pane: self.pane(pane),
+                line,
+                command,
+                start,
+                cell,
+                completions,
+                complete,
+                pending,
+            },
             Event::Searched {
                 pane,
                 matches,
@@ -351,6 +377,10 @@ impl Symbols {
             Event::ViewportChanged { pane, viewport } => Event::ViewportChanged {
                 pane: self.pane(pane),
                 viewport,
+            },
+            Event::LineChanged { pane, line } => Event::LineChanged {
+                pane: self.pane(pane),
+                line,
             },
             Event::CommandStarted { pane, command } => Event::CommandStarted {
                 pane: self.pane(pane),
@@ -610,6 +640,8 @@ struct Kernel {
     folders: lokyr_kernel::session_folders::Cache,
     tailnet: lokyr_kernel::tailnet::Cache,
     ssh_hosts: lokyr_kernel::ssh::config::Cache,
+    history: lokyr_kernel::history::History,
+    completions: lokyr_kernel::completions::Completions,
     /// The config in force, the default.
     config: lokyr_kernel::config::Config,
 }
@@ -699,6 +731,8 @@ impl Kernel {
             // look's time.
             tailnet: lokyr_kernel::tailnet::Cache::with_reader(Default::default),
             ssh_hosts: lokyr_kernel::ssh::config::Cache::with_reader(|_| Vec::new()),
+            history: lokyr_kernel::history::History::default(),
+            completions: lokyr_kernel::completions::Completions::default(),
             config: lokyr_kernel::config::Config::default(),
             world: World {
                 window: host::WindowId(window.get()),
@@ -740,6 +774,8 @@ impl Kernel {
             layouts: &Vec::new,
             session_folders: &self.folders,
             tailnet: &self.tailnet,
+            history: &self.history,
+            completions: &self.completions,
             ssh_folder: None,
             ssh_hosts: &self.ssh_hosts,
             menu_bar: &scenarios::menu_bar,
@@ -778,12 +814,14 @@ fn themes() -> lokyr_plugin_sdk::host::Themes {
                 variant: ThemeVariant::Light,
                 origin: ThemeOrigin::BuiltIn,
                 format: ThemeFormat::Lokyr,
+                lacks: None,
             },
             ThemeInfo {
                 name: "Lokyr Dark".to_owned(),
                 variant: ThemeVariant::Dark,
                 origin: ThemeOrigin::BuiltIn,
                 format: ThemeFormat::Lokyr,
+                lacks: None,
             },
         ],
         loading: false,
@@ -1288,11 +1326,22 @@ fn kind(request: &Request) -> usize {
         Request::OpensRemote(_) => 174,
         Request::OpenRemoteAt { .. } => 175,
         Request::ChooseFolder { .. } => 176,
+        Request::ChooseFile { .. } => 177,
+        Request::RevealFile(_) => 178,
+        Request::QuickLook(_) => 179,
+        Request::RenameTheme(_) => 180,
+        Request::TypedLine(_) => 181,
+        Request::PastCommands { .. } => 182,
+        Request::SuggestLine { .. } => 183,
+        Request::ReplaceShellSuggestions(_) => 184,
+        Request::Completions { .. } => 185,
+        Request::CompleteLine { .. } => 186,
+        Request::Unbind(_) => 187,
     }
 }
 
 /// How many kinds of requests the plugin API has.
-const KINDS: usize = 177;
+const KINDS: usize = 188;
 
 #[test]
 fn the_scenarios_hold_every_request_of_the_plugin_api() {

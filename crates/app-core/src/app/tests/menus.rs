@@ -108,6 +108,8 @@ fn starting_opens_a_window_under_the_menus_of_the_commands() {
             "-",
             "Copy Mode shift+cmd+c",
             "-",
+            "Show Completions",
+            "-",
             "Find… cmd+f",
             "Find Next cmd+g",
             "Find Previous shift+cmd+g",
@@ -247,6 +249,8 @@ fn the_menus_follow_the_keys_of_the_config() {
             "-",
             "Copy Mode shift+cmd+c",
             "-",
+            "Show Completions",
+            "-",
             "Find… cmd+f",
             "Find Next cmd+g",
             "Find Previous shift+cmd+g",
@@ -342,7 +346,7 @@ fn the_built_in_plugins_bind_the_commands_that_are_there_alone() {
         .filter(|command| app.commands.get(command).is_none())
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    assert_eq!(app.keymap.bindings().len(), 149);
+    assert_eq!(app.keymap.bindings().len(), 162);
 }
 
 #[test]
@@ -484,9 +488,12 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
             ),
             ("app.settings", "Settings…", Category::App),
             ("app.settings-window", "Open Settings Window", Category::App),
+            ("history.clear", "Clear Command History…", Category::Edit),
+            ("history.forget", "Forget Command", Category::Edit),
             ("pane.annotate", "Annotate…", Category::Edit),
             ("pane.edit-annotation", "Edit Annotation…", Category::Edit),
             ("pane.float", "Float Pane", Category::Panes),
+            ("pane.hide-suggestion", "Hide Suggestion", Category::Edit),
             (
                 "pane.install-host-integration",
                 "Install Lokyr Integration on Host…",
@@ -519,6 +526,12 @@ fn the_app_s_commands_register_with_their_categories_and_titles() {
                 Category::Panes
             ),
             ("pane.search-web", "Search the Web", Category::Edit),
+            ("pane.take-suggestion", "Accept Suggestion", Category::Edit),
+            (
+                "pane.take-suggestion-word",
+                "Accept Next Word of Suggestion",
+                Category::Edit
+            ),
             (
                 "pane.toggle-floating",
                 "Show or Hide Floating Panes",
@@ -666,6 +679,8 @@ fn the_menus_take_the_config_s_language_and_change_with_it() {
             "-",
             "Modalità copia shift+cmd+c",
             "-",
+            "Mostra completamenti",
+            "-",
             "Trova… cmd+f",
             "Trova successivo cmd+g",
             "Trova precedente shift+cmd+g",
@@ -723,6 +738,9 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
         [
             "Open Link",
             "Copy Link Address",
+            "Make Smart Selection",
+            "Quick Look",
+            "Show in Finder",
             "New Window at Folder",
             "New Tab at Folder",
             "Open man Page for “world”",
@@ -768,6 +786,9 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
     let links = [
         "links.open",
         "links.copy",
+        "links.smart-select",
+        "links.quick-look",
+        "links.reveal",
         "links.new-window",
         "links.new-tab",
     ];
@@ -778,14 +799,14 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
     select_drag(&mut fake, &mut app, window, (cell(0, 0), cell(3, 0)), none);
     right_click(&mut fake, &mut app, window, cell(1, 0), none);
     assert_eq!(selected_text(&app, window).as_deref(), Some("hel"));
-    assert_eq!(context_menu(&fake, window).1[7], "Look Up “hel”");
-    assert_eq!(context_menu(&fake, window).2[..4], links);
+    assert_eq!(context_menu(&fake, window).1[10], "Look Up “hel”");
+    assert_eq!(context_menu(&fake, window).2[..7], links);
     // On a blank cell, which takes it away, and dims Copy and Look Up.
     right_click(&mut fake, &mut app, window, cell(5, 0), none);
     assert_eq!(selected_text(&app, window), None);
     assert!(app.windows[&window].selecting.is_none());
     assert_eq!(
-        context_menu(&fake, window).1[4..9],
+        context_menu(&fake, window).1[7..12],
         [
             "Open man Page",
             "Search man Page Index",
@@ -802,7 +823,7 @@ fn a_right_click_selects_and_opens_the_context_menu_at_the_pointer() {
         "pane.copy",
     ];
     assert_eq!(
-        context_menu(&fake, window).2[..9],
+        context_menu(&fake, window).2[..12],
         [&links[..], &selection].concat()
     );
     // A Control click opens it too, and starts no selection that the
@@ -854,7 +875,7 @@ fn look_up_shows_the_definition_of_the_selection_of_one_line() {
     select_drag(&mut fake, &mut app, window, (cell(0, 0), cell(5, 1)), none);
     right_click(&mut fake, &mut app, window, cell(2, 0), none);
     let (_, items, dimmed) = context_menu(&fake, window);
-    assert_eq!(items[7], "Look Up");
+    assert_eq!(items[10], "Look Up");
     assert!(dimmed.contains(&LOOK_UP.to_owned()), "{dimmed:?}");
     look_up(&mut fake, &mut app);
     assert_eq!(fake.definitions().len(), 1);
@@ -964,9 +985,9 @@ fn the_man_page_of_the_selection_opens_in_a_window_of_its_own() {
     select_drag(&mut fake, &mut app, window, (cell(0, 0), cell(11, 0)), none);
     right_click(&mut fake, &mut app, window, cell(2, 0), none);
     let (_, items, dimmed) = context_menu(&fake, window);
-    assert_eq!(items[4], "Open man Page");
+    assert_eq!(items[7], "Open man Page");
     assert!(dimmed.contains(&MAN_PAGE.to_owned()), "{dimmed:?}");
-    assert_eq!(items[7], "Look Up “hello world”");
+    assert_eq!(items[10], "Look Up “hello world”");
     open(&mut fake, &mut app);
     assert_eq!(fake.windows().count(), 2);
     let _ = std::fs::remove_dir_all(directory);
@@ -1042,15 +1063,23 @@ fn the_context_menu_opens_the_link_at_its_cell() {
     // On the URL, which names no man page.
     right_click(&mut fake, &mut app, window, cell(10, 0), Modifiers::NONE);
     assert_eq!(
-        context_menu(&fake, window).2[..3],
-        ["links.new-window", "links.new-tab", MAN_PAGE]
+        context_menu(&fake, window).2[..4],
+        [
+            "links.reveal",
+            "links.new-window",
+            "links.new-tab",
+            MAN_PAGE
+        ]
     );
     right_click(&mut fake, &mut app, window, cell(1, 0), Modifiers::NONE);
     assert_eq!(
-        context_menu(&fake, window).2[..4],
+        context_menu(&fake, window).2[..7],
         [
             "links.open",
             "links.copy",
+            "links.smart-select",
+            "links.quick-look",
+            "links.reveal",
             "links.new-window",
             "links.new-tab"
         ]
@@ -1082,15 +1111,23 @@ fn the_context_menu_s_link_is_told_by_its_row_s_number_after_a_scroll() {
     // On the URL, Open Link is enabled; on the word before it, dimmed.
     right_click(&mut fake, &mut app, window, cell(10, url), Modifiers::NONE);
     assert_eq!(
-        context_menu(&fake, window).2[..3],
-        ["links.new-window", "links.new-tab", MAN_PAGE]
+        context_menu(&fake, window).2[..4],
+        [
+            "links.reveal",
+            "links.new-window",
+            "links.new-tab",
+            MAN_PAGE
+        ]
     );
     right_click(&mut fake, &mut app, window, cell(1, url), Modifiers::NONE);
     assert_eq!(
-        context_menu(&fake, window).2[..4],
+        context_menu(&fake, window).2[..7],
         [
             "links.open",
             "links.copy",
+            "links.smart-select",
+            "links.quick-look",
+            "links.reveal",
             "links.new-window",
             "links.new-tab"
         ]
@@ -1479,10 +1516,13 @@ fn the_context_menu_opens_a_window_or_a_tab_in_the_folder_under_the_pointer() {
     right_click(&mut fake, &mut app, window, cell(2, 1), Modifiers::NONE);
     let (_, items, dimmed) = context_menu(&fake, window);
     assert_eq!(
-        items[..4],
+        items[..7],
         [
             "Open Link",
             "Copy Link Address",
+            "Make Smart Selection",
+            "Quick Look",
+            "Show in Finder",
             "New Window at Folder",
             "New Tab at Folder"
         ]
@@ -1544,7 +1584,7 @@ fn the_man_pages_index_lists_the_pages_of_the_selection_s_words_in_a_window() {
     );
     right_click(&mut fake, &mut app, window, cell(2, 0), Modifiers::NONE);
     let (_, items, dimmed) = context_menu(&fake, window);
-    assert_eq!(items[5], "Search man Page Index for “hello world”");
+    assert_eq!(items[8], "Search man Page Index for “hello world”");
     assert!(!dimmed.contains(&MAN_SEARCH.to_owned()), "{dimmed:?}");
     fake.send(
         &mut app,
@@ -1605,7 +1645,7 @@ fn the_web_s_search_opens_the_engine_s_page_of_the_selection() {
     };
     right_click(&mut fake, &mut app, window, cell(8, 0), Modifiers::NONE);
     assert_eq!(
-        context_menu(&fake, window).1[8],
+        context_menu(&fake, window).1[11],
         "Search the Web for “world”"
     );
     search(&mut fake, &mut app);

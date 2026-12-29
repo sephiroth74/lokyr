@@ -4,6 +4,16 @@ A theme of Lokyr is a small TOML file of colors: the terminal's background, text
 
 A theme gives colors alone: the tab bar's look and place, the fonts, the padding and the rest stay in your config, as [the config guide](../CONFIGURATION.md#theme) tells.
 
+## Making one in your browser
+
+The [Theme Editor online](https://lokyr.dev/theme-editor/), a page of this site, makes a theme's file without a text editor, and without Lokyr · Since 1.10.
+
+1. Under **Start from**, type part of a theme's name, such as `gruv`, and press Return. The list has Lokyr's two themes and the 278 of the collection. To start from a theme of your own, click **Open File…**, or drop its `.toml` or `.itermcolors` file on the page.
+2. Change its colors: type a value, or click a swatch to pick one. The page draws a window of Lokyr and a plugin's panel with each change, by the app's own rules.
+3. Give the theme a name, then click **Download .toml** and [install the file](#installing-and-choosing-a-theme).
+
+**Copy Link** copies an address that holds the whole theme: it opens the page with the theme as you left it, and a reload loses nothing. The page runs in your browser and sends your theme nowhere.
+
 ## Using an iTerm2 theme
 
 Lokyr reads iTerm2's `.itermcolors` files as they are, without converting them: a theme of the iTerm2-Color-Schemes collection, or one that a theme's site offers for iTerm2, works in Lokyr as you download it.
@@ -68,9 +78,10 @@ To start from Lokyr's own values, **New…** on the settings window's Themes pag
 ## Installing and choosing a theme
 
 - **Install** a theme by putting its file in the themes folder; or drop the file on Lokyr's icon in the Dock, or open an `.itermcolors` file with Lokyr, and Lokyr asks whether to install it: **Install** copies it into the folder, **Install and Use** names it in your config for its appearance too, and a checkbox switches Lokyr to that appearance where the theme is of the other one.
-- **Import** themes with View › Import Themes…, or Import… on the settings window's Themes page: the open panel takes several `.itermcolors` and `.toml` files at once, which Lokyr copies into the themes folder as they are, asking once whether to replace those of a name there already.
+- **Import** themes with View › Import Themes…, or Import… on the settings window's Themes page: the open panel takes several `.itermcolors` and `.toml` files at once, which Lokyr copies into the themes folder as they are, asking once whether to replace those of a name there already. It says which theme's file to import too where one extends a theme that Lokyr doesn't have · Since 1.10.
 - **Choose** a theme with View › Choose Theme…, which lists the themes of the appearance in force and shows each as you move to it: Return keeps it, in your config, and Escape goes back.
 - **Find** a theme on the settings window's Themes page by typing part of its name in the search field at the top, such as `solar`: the page shows the cards of the names that hold every word you type, whatever their case, of the appearance that it shows. The clear button or Escape shows them all again · Since 1.8.1.
+- **Rename** a theme of yours with Rename… in the context menu of its card, on the settings window's Themes page · Since 1.10: Lokyr renames its file and the name in it, and writes the new name in your config and in your themes that extend it. If you rename the file yourself in the Finder instead, change the name in those places too.
 - **The config** names a theme for each appearance, `[theme] light` and `dark`, by its name: a file's of the themes folder, a theme of the collection that Lokyr holds, or a built-in one, `Lokyr Light` and `Lokyr Dark`. A file of the folder takes the place of a theme of the same name. `[theme] minimum-contrast`, from 1 to 21, makes the terminal's text of at least that contrast with its background, whatever a theme gives.
 
 ## The file
@@ -99,6 +110,8 @@ A theme's file is TOML of sections, of 1 MiB at most, as an `.itermcolors` file 
 | `bold` | Bold text of the default color | Its own color |
 | `underline` | An underline's color | The text's color |
 | `cursor-text`, `link` | The text under a block cursor, and a link's color | Read and kept in the file, and not applied yet: the Theme Editor leaves them out |
+
+Lokyr draws the background, the text, the cursor and the palette opaque, whatever opacity a theme gives them. What makes a window translucent is the config's [`background-opacity`](../CONFIGURATION.md#background-opacity).
 
 ### The interface's colors
 
@@ -186,9 +199,9 @@ Each token, what it colors, and its rule, the color that it takes where a theme 
 | `button.destructive.fg` | A destructive button's label, as Remove's · Since 1.4 | `readable(red, on: panel.bg)` |
 | `toggle.on.bg` | A toggle that is on | light `accent / 12%`, dark `accent / 20%` |
 | `toggle.on.fg` | The mark of a toggle that is on | `accent` |
-| `switch.off.bg` | A switch's track that is off · Since 1.4 | `text / 10%` |
-| `switch.on.bg` | A switch's track that is on · Since 1.4 | `accent` |
-| `switch.knob.bg` | A switch's knob · Since 1.4 | `#ffffff` |
+| `switch.off.bg` | A switch's track that is off, and a slider's bar · Since 1.4 | `text / 10%` |
+| `switch.on.bg` | A switch's track that is on, and a slider's bar as far as its knob · Since 1.4 | `accent` |
+| `switch.knob.bg` | A switch's and a slider's knob · Since 1.4 | `#ffffff` |
 | `check.off.bg` | A checkbox's box, and a radio button's circle, that is off · Since 1.4 | `text / 10%` |
 | `check.off.pressed.bg` | A checkbox's box pressed while it is off · Since 1.4 | `text / 19%` |
 | `check.on.bg` | A checkbox's box, and a radio button's circle, that is on, of the default button's fill · Since 1.4 | `button.default.bg` |
@@ -206,7 +219,7 @@ Each token, what it colors, and its rule, the color that it takes where a theme 
 | `callout.warning.fg` | A callout's icon and a tag's text, of something to look at · Since 1.4 | `text.warning` |
 | `callout.error.bg` | A callout's and a tag's fill, of something that failed · Since 1.4 | `progress.error / 12%` |
 | `callout.error.fg` | A callout's icon and a tag's text, of something that failed · Since 1.4 | `progress.error` |
-| `switch.knob.shadow` | The shadow under a switch's knob · Since 1.4 | light `#0000001f`, dark `transparent` |
+| `switch.knob.shadow` | The shadow under a switch's and a slider's knob · Since 1.4 | light `#0000001f`, dark `transparent` |
 | `tooltip.bg` | The tooltips' background | light `mix(background, foreground, 3%)`, dark `mix(background, foreground, 10%)` |
 | `tooltip.fg` | The tooltips' text | `text` |
 | `tooltip.border` | The tooltips' border | `text / 15%` |
@@ -289,9 +302,11 @@ background = "#0b0e13"
 
 A theme that extends another takes all of its colors and gives its own over them: the smallest change of a theme that you like is a file of `extends` and the colors that you change. A theme extends eight others at most, one after another, and none of its chain twice.
 
+Whoever you give your theme to needs the one that it extends too, unless it is one of Lokyr's own or of the collection's: as they import the file, Lokyr says which theme it lacks · Since 1.10. The theme can be used once they import that one's file.
+
 ## How Lokyr reads `.itermcolors`
 
-Lokyr reads an `.itermcolors` file of the themes folder as iTerm2 reads it, and converts it to its own format only when you ask, as the Theme Editor offers before you edit it, the original moved to the Trash: its name is the file's, without `.itermcolors`. Each color's `Color Space` tells how its components read: `sRGB` as they are, `P3` of Display P3, and `Calibrated`, `Device` or none, as old files have, of calibrated Generic RGB; each converted to sRGB and cut to its gamut, as macOS cuts it. Lokyr takes its `Ansi 0 Color` to `Ansi 15 Color`, `Background Color`, `Foreground Color`, `Cursor Color`, `Cursor Text Color`, `Selection Color`, `Selected Text Color`, `Bold Color`, `Link Color`, `Underline Color` and `Cursor Guide Color`, the token `cursor.guide`, and colors the interface of them by the tokens' rules. A file of keys of both appearances, ending in ` (Light)` and ` (Dark)`, is two themes, `<name> (Light)` and `<name> (Dark)`, each named so in the config.
+Lokyr reads an `.itermcolors` file of the themes folder as iTerm2 reads it, and converts it to its own format only when you ask, as the Theme Editor offers before you edit it, the original moved to the Trash: its name is the file's, without `.itermcolors`. Each color's `Color Space` tells how its components read: `sRGB` as they are, `P3` of Display P3, and `Calibrated`, `Device` or none, as old files have, of calibrated Generic RGB; each converted to sRGB and cut to its gamut, as macOS cuts it. Lokyr takes its `Ansi 0 Color` to `Ansi 15 Color`, `Background Color`, `Foreground Color`, `Cursor Color`, `Cursor Text Color`, `Selection Color`, `Selected Text Color`, `Bold Color`, `Link Color`, `Underline Color` and `Cursor Guide Color`, the token `cursor.guide`, and colors the interface of them by the tokens' rules. A `Cursor Guide Color` of full opacity that the text doesn't read on, as many files give the text's own color, shows at 25%. A file of keys of both appearances, ending in ` (Light)` and ` (Dark)`, is two themes, `<name> (Light)` and `<name> (Dark)`, each named so in the config.
 
 ## Sharing a theme
 

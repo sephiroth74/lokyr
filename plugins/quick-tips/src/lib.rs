@@ -81,12 +81,14 @@ const STATE_NEVER: &str = "never";
 /// The namespaces of the app's commands and of its own plugins', whose
 /// tips are the curated ones: a command of another is an installed
 /// plugin's.
-const FIRST_PARTY: [&str; 13] = [
+const FIRST_PARTY: [&str; 15] = [
     "app",
     "blocks",
     "command-palette",
+    "completions",
     "copy-mode",
     "font",
+    "history",
     "links",
     "pane",
     "plugin-manager",
@@ -138,7 +140,7 @@ struct Curated {
 
 /// The curated tips, the most useful first: a new action, feature or
 /// shortcut of the app adds its own, its message in every catalog.
-const CURATED: [Curated; 83] = [
+const CURATED: [Curated; 100] = [
     command("palette", "tip-palette", PALETTE, Arg::None),
     plain("agents", "tip-agents"),
     plain("agent-status", "tip-agent-status"),
@@ -163,6 +165,25 @@ const CURATED: [Curated; 83] = [
     ),
     command("switch-tab", "tip-switch-tab", "tabs.switch", Arg::None),
     command("reopen-tab", "tip-reopen-tab", "tabs.reopen", Arg::None),
+    command(
+        "suggestions",
+        "tip-suggestions",
+        "pane.hide-suggestion",
+        Arg::None,
+    ),
+    plain("zsh-autosuggestions", "tip-zsh-autosuggestions"),
+    command(
+        "completions",
+        "tip-completions",
+        "completions.show",
+        Arg::None,
+    ),
+    needing(
+        "completions.show",
+        plain("completions-as-you-type", "tip-completions-as-you-type"),
+    ),
+    needing("completions.show", plain("zsh-tab", "tip-zsh-tab")),
+    plain("command-history", "tip-command-history"),
     command("search", "tip-search", "search.open", Arg::None),
     plain("search-filter", "tip-search-filter"),
     plain("triggers", "tip-triggers"),
@@ -176,6 +197,21 @@ const CURATED: [Curated; 83] = [
     needing("splits.split", plain("pane-cards", "tip-pane-cards")),
     needing("splits.split", plain("card-buttons", "tip-card-buttons")),
     plain("links", "tip-links"),
+    needing(
+        "links.smart-select",
+        plain("smart-select", "tip-smart-select"),
+    ),
+    plain("pattern-links", "tip-pattern-links"),
+    command(
+        "quick-look",
+        "tip-quick-look",
+        "links.quick-look",
+        Arg::None,
+    ),
+    needing(
+        "links.reveal",
+        plain("show-in-finder", "tip-show-in-finder"),
+    ),
     plain("prompt-click", "tip-prompt-click"),
     plain("editor-line", "tip-editor-line"),
     plain("remote-editor-line", "tip-remote-editor-line"),
@@ -185,6 +221,8 @@ const CURATED: [Curated; 83] = [
         "command-palette.hosts",
         Arg::None,
     ),
+    plain("program-drop", "tip-program-drop"),
+    plain("program-drag", "tip-program-drag"),
     plain("taildrop", "tip-taildrop"),
     plain("ssh-terminfo", "tip-ssh-terminfo"),
     plain("ssh-shells", "tip-ssh-shells"),
@@ -269,6 +307,7 @@ const CURATED: [Curated; 83] = [
     plain("themes-folder", "tip-themes-folder"),
     plain("new-theme", "tip-new-theme"),
     plain("import-themes", "tip-import-themes"),
+    plain("rename-theme", "tip-rename-theme"),
     command(
         "quick-terminal",
         "tip-quick-terminal",
@@ -294,6 +333,9 @@ const CURATED: [Curated; 83] = [
         "window.toggle-cursor-guide",
         Arg::None,
     ),
+    plain("cursor-trail", "tip-cursor-trail"),
+    plain("background-image", "tip-background-image"),
+    plain("list-fonts", "tip-list-fonts"),
     plain("password-lock", "tip-password-lock"),
     command(
         "transparency",
@@ -309,6 +351,7 @@ const CURATED: [Curated; 83] = [
     plain("settings-keys", "tip-settings-keys"),
     plain("settings-themes", "tip-settings-themes"),
     plain("theme-editor", "tip-theme-editor"),
+    plain("theme-editor-online", "tip-theme-editor-online"),
 ];
 
 /// A command of Blocks, which shows its tips while it runs.

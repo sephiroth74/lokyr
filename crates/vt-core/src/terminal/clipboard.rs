@@ -164,7 +164,7 @@ pub(super) fn tests_encode(data: &[u8]) -> String {
 }
 
 /// `data` in base64, padded.
-fn encode(data: &[u8]) -> String {
+pub(super) fn encode(data: &[u8]) -> String {
     let mut text = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         let bytes = [

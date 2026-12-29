@@ -1645,6 +1645,8 @@ mod tests {
         assert_eq!(extract("SUScheduledCheckInterval"), "86400");
         assert_eq!(extract("SUEnableAutomaticChecks"), "true");
         assert_eq!(extract("SUEnableSystemProfiling"), "false");
+        // No installer package taken as an update.
+        assert_eq!(extract("SUAllowsPackageUpdates"), "false");
         assert_eq!(
             extract("NSLocalNetworkUsageDescription"),
             "A program started in the terminal wants to reach devices on the local network."

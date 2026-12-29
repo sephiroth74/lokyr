@@ -8,7 +8,7 @@ use lokyr_kernel::workspace::{Direction, Environment, Side};
 use super::*;
 
 /// The text of every row of `pane`'s screen, a line each.
-fn screen_of(app: &App, pane: PaneId) -> String {
+pub(super) fn screen_of(app: &App, pane: PaneId) -> String {
     let snapshot = app.workspace.pane(pane).unwrap().snapshot();
     (0..snapshot.rows())
         .map(|row| {
@@ -30,7 +30,7 @@ fn screen_of(app: &App, pane: PaneId) -> String {
 
 /// A program that tells it is ready, echoes a line after its `name`, and
 /// ends after the next.
-fn echoing(name: &str) -> Program {
+pub(super) fn echoing(name: &str) -> Program {
     shell(&format!(
         "echo ready-{name}; read line; echo \"{name}:$line\"; read line"
     ))
@@ -38,7 +38,7 @@ fn echoing(name: &str) -> Program {
 
 /// The middle of `pane`'s room, in points, as `window`'s last frame laid it
 /// out.
-fn middle_of(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Point {
+pub(super) fn middle_of(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Point {
     let scale = fake.window(window).unwrap().size.scale;
     let view = app.windows[&window]
         .views
@@ -53,7 +53,7 @@ fn middle_of(fake: &Fake, app: &App, window: WindowId, pane: PaneId) -> Point {
 }
 
 /// A click in the middle of `pane`'s room.
-fn click_in(fake: &mut Fake, app: &mut App, window: WindowId, pane: PaneId) {
+pub(super) fn click_in(fake: &mut Fake, app: &mut App, window: WindowId, pane: PaneId) {
     let at = middle_of(fake, app, window, pane);
     fake.send(app, window, click(true, at, Modifiers::NONE, 1));
     fake.send(app, window, click(false, at, Modifiers::NONE, 1));
@@ -68,7 +68,7 @@ pub(super) fn two_panes(first: Program, second: &Program) -> (Fake, App, WindowI
 
 /// [`two_panes`] of `config`, whose frames draw, of a surface that counts
 /// them, while `drawn`.
-fn two_panes_of(
+pub(super) fn two_panes_of(
     config: Config,
     first: Program,
     second: &Program,
@@ -1400,6 +1400,58 @@ fn a_program_s_inline_image_draws_over_its_cells_backgrounds_and_under_its_text_
         unreachable!()
     };
     assert_eq!((rect.x, rect.y), (room.x, room.y));
+    assert_eq!(app.inline_images.held(), 1);
+}
+
+#[test]
+fn a_program_s_sixel_image_draws_under_its_text_over_the_cells_that_its_pixels_cover() {
+    // A red sixel image of 20 by 40 pixels, then the line that the panes
+    // wait for.
+    let image = shell(concat!(
+        "printf '\\033Pq\"1;1;20;40#1;2;100;0;0#1!20~-!20~-!20~-!20~-!20~-!20~-!20~\\033\\\\'; ",
+        "echo; echo ready-a; read line",
+    ));
+    let (mut fake, mut app, window, a, _) =
+        two_panes_of(Config::default(), image, &echoing("b"), true);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let state = &app.windows[&window];
+    let room = state
+        .views
+        .iter()
+        .find(|view| view.pane == a)
+        .map(|view| view.rect)
+        .unwrap();
+    let items = &state.shown.as_ref().expect("a frame").items;
+    let picture = items
+        .iter()
+        .position(|item| matches!(item, Item::Picture { .. }))
+        .expect("the image's picture");
+    let backgrounds = items
+        .iter()
+        .position(|item| matches!(item, Item::Cells(_)))
+        .expect("the cells");
+    assert!(backgrounds < picture, "{items:?}");
+    assert!(
+        items[picture..]
+            .iter()
+            .any(|item| matches!(item, Item::Cells(cells) if !cells.glyphs.is_empty())),
+        "the text over it: {items:?}"
+    );
+    // At the grid's top left, over the cells that its pixels cover, which
+    // the cell's size in pixels tells.
+    let Item::Picture { rect, .. } = items[picture] else {
+        unreachable!()
+    };
+    let grid = app.workspace.pane(a).unwrap().grid();
+    let (width, height) = (u32::from(grid.cell_width), u32::from(grid.cell_height));
+    assert_eq!((rect.x, rect.y), (room.x, room.y));
+    assert_eq!(
+        (rect.width, rect.height),
+        (
+            20_u32.div_ceil(width) * width,
+            40_u32.div_ceil(height) * height
+        )
+    );
     assert_eq!(app.inline_images.held(), 1);
 }
 

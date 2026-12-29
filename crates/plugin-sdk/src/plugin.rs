@@ -49,10 +49,10 @@ use std::borrow::Cow;
 
 use crate::command::{Args, Code, Command, Error};
 use crate::host::{
-    BarPlace, Binding, Color, CommandInfo, Current, DecorationLook, Direction, Edge, Found,
-    GroupId, GroupInfo, Host, Layout, LineText, PaneId, ScreenPoint, Scroll, SearchMatch,
+    AskShell, BarPlace, Binding, Color, CommandInfo, Current, DecorationLook, Direction, Edge,
+    Found, GroupId, GroupInfo, Host, Layout, LineText, PaneId, ScreenPoint, Scroll, SearchMatch,
     SearchQuery, SelectionKind, SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId,
-    TabInfo, Viewport, WindowId, WindowInfo,
+    TabInfo, TypedLine, Viewport, WindowId, WindowInfo,
 };
 use crate::message::{Call, Data, Event, Request, Response};
 use crate::ui::{PanelId, PanelOptions, UiEvent, ViewId};
@@ -286,6 +286,12 @@ impl<'a> Cx<'a> {
         self.done(Request::Bind(binding))
     }
 
+    /// Takes away the bindings that the plugin made of `keys`, in every
+    /// context, as where its config binds them no more.
+    pub fn unbind(&mut self, keys: &str) -> Result<(), Error> {
+        self.done(Request::Unbind(keys.to_owned()))
+    }
+
     /// Subscribes to the events of `names`: the workspace's, as
     /// `tab-created`, or plugins' own, as `search.progress`, which
     /// [`on_event`](Plugin::on_event) takes from the next batch on.
@@ -397,6 +403,32 @@ impl<'a> Cx<'a> {
         match self.request(Request::ChooseFolder {
             window,
             start: start.map(str::to_owned),
+        }) {
+            Response::Asking(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// Asks the user to choose a file, in the open panel, a sheet on
+    /// `window` or on the focused one, of the folder `start` shown first
+    /// and of the extensions `extensions`, or of any where it names none,
+    /// which shows once this call returns: returns the question's id, whose
+    /// end comes as
+    /// [`Event::FileChosen`](crate::message::Event::FileChosen). Of a call
+    /// that the user's act began alone, as [`Cx::save_file`] has it.
+    pub fn choose_file(
+        &mut self,
+        window: Option<WindowId>,
+        start: Option<&str>,
+        extensions: &[&str],
+    ) -> Result<u64, Error> {
+        match self.request(Request::ChooseFile {
+            window,
+            start: start.map(str::to_owned),
+            extensions: extensions
+                .iter()
+                .map(|&extension| extension.to_owned())
+                .collect(),
         }) {
             Response::Asking(id) => Ok(id),
             other => Err(failed(other)),
@@ -776,6 +808,17 @@ impl<'a> Cx<'a> {
     /// [`Event::Answered`].
     pub fn convert_theme(&mut self, name: &str) -> Result<u64, Error> {
         match self.request(Request::ConvertTheme(name.to_owned())) {
+            Response::Asking(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// Asks the new name of the theme `name` of the user's themes folder,
+    /// and renames it, its file and what names it: the question's id, whose
+    /// answer, the theme's new name once renamed, comes as
+    /// [`Event::Answered`].
+    pub fn rename_theme(&mut self, name: &str) -> Result<u64, Error> {
+        match self.request(Request::RenameTheme(name.to_owned())) {
             Response::Asking(id) => Ok(id),
             other => Err(failed(other)),
         }
@@ -1207,6 +1250,23 @@ impl<'a> Cx<'a> {
         })
     }
 
+    /// Shows `target`, a file or a folder, a path absolute or from `~` or a
+    /// `file` URL of this machine, selected in the system's file manager,
+    /// once this call returns. Nothing opens, so that the user is asked
+    /// nothing. A URL of another scheme, or a relative path, fails.
+    pub fn reveal_file(&mut self, target: &str) -> Result<(), Error> {
+        self.done(Request::RevealFile(target.to_owned()))
+    }
+
+    /// Shows `target`, a file or a folder, a path absolute or from `~` or a
+    /// `file` URL of this machine, or the page of a URL of `http` or
+    /// `https`, in the system's preview, once this call returns. Nothing
+    /// opens nor runs, so that the user is asked nothing. A URL of another
+    /// scheme, or a relative path, fails. Of Lokyr's own plugins alone.
+    pub fn quick_look(&mut self, target: &str) -> Result<(), Error> {
+        self.done(Request::QuickLook(target.to_owned()))
+    }
+
     /// Whether [`open`](Self::open) would open `target`: a URL of its
     /// schemes, or a path, absolute or from `~`, that is there.
     pub fn opens(&mut self, target: &str) -> Result<bool, Error> {
@@ -1359,6 +1419,105 @@ impl<'a> Cx<'a> {
     /// foreground. Requires `terminal-read`.
     pub fn edited_line(&mut self, pane: PaneId) -> Result<Option<String>, Error> {
         self.text(Request::EditedLine(pane))
+    }
+
+    /// The line that `pane`'s shell edits at its prompt around the cursor,
+    /// as a `line-changed` event tells its changes; `None` as for
+    /// [`Cx::edited_line`], and of a cursor in no first line of it, as of
+    /// a command of several lines. Of a shell on another machine that
+    /// marks its prompts too, over `ssh`, whose name it tells. Requires
+    /// `terminal-read`.
+    pub fn typed_line(&mut self, pane: PaneId) -> Result<Option<TypedLine>, Error> {
+        match self.request(Request::TypedLine(pane)) {
+            Response::TypedLine(line) => Ok(line.map(|line| *line)),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// Looks for the commands that were run before on the machine whose
+    /// shell shows `pane`'s prompt, on a thread of the host's: returns the
+    /// ask's id, and they come to [`on_event`](Plugin::on_event) as an
+    /// [`Event::PastCommands`] of that id, `limit` of them at most, whose
+    /// lines start with `start`: those of the shell's folder first, then
+    /// those of others, then those of the shell's own history, the latest
+    /// first in each. A new ask of the same pane takes the place of the one
+    /// before, which has no answer then. While a plugin subscribes to
+    /// `past-commands`, Lokyr keeps the commands that the shells run.
+    /// Requires `history-read`.
+    pub fn past_commands(&mut self, pane: PaneId, start: &str, limit: usize) -> Result<u64, Error> {
+        let start = start.to_owned();
+        match self.request(Request::PastCommands { pane, start, limit }) {
+            Response::Reading(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// Looks for what completes the word before the cursor of `pane`'s
+    /// prompt, on a thread of the host's: returns the ask's id, and they
+    /// come to [`on_event`](Plugin::on_event) as an [`Event::Completions`]
+    /// of that id, `limit` of them at most: the files and folders of the
+    /// path being typed, folders alone after `cd`, or the commands of the
+    /// name. As `shell` says, the pane's zsh is asked too, whose own come in
+    /// their place, a command's options and arguments with what they do:
+    /// at the user's key, as its completion functions may run programs. A
+    /// new ask of the same pane takes the place of the one before, which has
+    /// no answer then. Requires `terminal-read` and `process-read`, and
+    /// `pty-write` where the shell is asked.
+    pub fn completions(
+        &mut self,
+        pane: PaneId,
+        limit: usize,
+        shell: AskShell,
+    ) -> Result<u64, Error> {
+        match self.request(Request::Completions { pane, limit, shell }) {
+            Response::Reading(id) => Ok(id),
+            other => Err(failed(other)),
+        }
+    }
+
+    /// Types at `pane`'s prompt, as this call returns, what completes the
+    /// line `line` before the cursor, as the user types it: `erase`
+    /// characters erased and `insert` typed, as a completion of that line
+    /// has them, or what the line lacks of it still, as the user typed on;
+    /// `unavailable` of another line. It runs nothing. Requires
+    /// `pty-write`.
+    pub fn complete_line(
+        &mut self,
+        pane: PaneId,
+        line: &str,
+        erase: usize,
+        insert: &str,
+    ) -> Result<(), Error> {
+        self.done(Request::CompleteLine {
+            pane,
+            line: line.to_owned(),
+            erase,
+            insert: insert.to_owned(),
+        })
+    }
+
+    /// Suggests a whole command line for the one being typed at `pane`'s
+    /// prompt, or none, as this call returns, in place of the plugin's last
+    /// one of the pane: the host draws what the typed text lacks after the
+    /// cursor, faint, in the frames whose line still starts it, until the
+    /// line ends, is emptied, or the user takes it with
+    /// `pane.take-suggestion`. A plugin that has nothing better for a
+    /// longer line keeps the one that it gave. Requires `decorate`.
+    pub fn suggest_line(
+        &mut self,
+        pane: PaneId,
+        suggestion: Option<crate::host::Suggestion>,
+    ) -> Result<(), Error> {
+        self.done(Request::SuggestLine { pane, suggestion })
+    }
+
+    /// Has the panes' shells rest the suggestions of their own, in place of
+    /// which the plugin's show, or not, as this call returns, while the
+    /// plugin runs: zsh-autosuggestions' in zsh, from each shell's next
+    /// prompt on, and back at the next one once no plugin asks it. Requires
+    /// `decorate`.
+    pub fn replace_shell_suggestions(&mut self, on: bool) -> Result<(), Error> {
+        self.done(Request::ReplaceShellSuggestions(on))
     }
 
     /// Runs `line` in `pane`'s shell, as this call returns: pasted at its

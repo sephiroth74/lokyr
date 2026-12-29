@@ -12,6 +12,12 @@ card-never = Don't show again
 
 # The tips of a command's keys, as the keymap binds them now: `$keys`.
 tip-palette = Press { $keys } for the command palette, which runs any command or menu item by its name, as Split Right.
+tip-suggestions = As you type a command, the rest of one that you ran before shows after the cursor, this folder's first: press the key in the small cap at its end to accept it, { $keys } to hide it, or click the cap to forget the command or turn the suggestions off.
+tip-zsh-autosuggestions = If you use zsh-autosuggestions, set [plugins.suggestions] replace-zsh-autosuggestions = true in the config to see Lokyr's suggestions in its place, with no change to your zsh files.
+tip-completions = At the prompt, press { $keys } to see what completes the word that you type: files, folders, commands, in zsh a command's options too, and the commands that you ran before. The arrows move, Return inserts, and Tab goes on into a folder.
+tip-completions-as-you-type = Set [plugins.completions] as-you-type = "parameters" in the config, and the completions show by themselves as you type a file or a folder after a command.
+tip-zsh-tab = Set [plugins.completions] replace-zsh-tab = true in the config, and Tab at zsh's prompt opens Lokyr's popup, in place of zsh's list or of fzf-tab's menu.
+tip-command-history = Type a space before a command, such as one that holds a password, and Lokyr never keeps nor suggests it; Clear Command History… in the command palette forgets every one that it kept.
 tip-search = Press { $keys } to find text in the pane, its scrollback with it.
 tip-find-all = Press { $keys } to search every tab's panes at once, and go to the match that you choose.
 tip-search-filter = In the find bar, the filter toggle shows only the lines that match, new output's too as it comes.
@@ -39,11 +45,17 @@ tip-agents-list = Press { $keys } to list every AI agent of every window, the on
 tip-agents = A tab marks the AI agent in it, as Claude Code: a sparkle while it works, a dot while it waits for you, its request in the tab's tooltip, a tick once it is done.
 tip-agent-status = Agents that tell their status, as Claude Code and Codex, show it exactly on their tab: what they ask for, their message and their progress, whether the config lists them or not.
 tip-links = Hold ⌘ over a link to underline it, then click to open it.
+tip-quick-look = Point at a path or a link and press { $keys }, or force click it, to look at the file, the folder or the web page without opening it.
+tip-smart-select = Click four times to select a whole URL, path, address or hash, such as src/main.rs:42, or right-click it and choose Make Smart Selection; add patterns of your own under [plugins.links.smart-selection].
+tip-pattern-links = Turn your ticket numbers into links: give a pattern and its url under [plugins.links.hints], and ⌘-click on PROJ-42 opens its page.
+tip-show-in-finder = Right-click a path and choose Show in Finder to find its file or its folder there.
 tip-prompt-click = Click in the command line to move the cursor there, in zsh, bash and fish; select part of it and press Backspace, or type, to replace it.
 tip-copy-output = Press { $keys } to copy the output of the last command, without its prompt; its context menu copies any command's.
 tip-editor-line = Set editor under [links] to "vscode", "cursor" or "zed", and ⌘-click on src/main.rs:42 opens your editor at line 42.
 tip-remote-editor-line = In a pane over ssh, ⌘-click on src/main.rs:42 opens the host's file at line 42 in VS Code, Cursor or Zed, once editor under [links] names it.
 tip-connect-to-host = Press { $keys } to connect to a host of your tailnet or of your ~/.ssh/config in a new tab: Option-Return opens it in a split, Shift-Return in a new window.
+tip-program-drag = Drag a file out of yazi with the mouse, and drop it in the Finder or in another app. Hold Shift to select text there instead.
+tip-program-drop = Drop files from the Finder on yazi's middle column to copy or move them into its folder. Hold Shift as you drop to paste their paths instead.
 tip-taildrop = Drop files from the Finder on a pane over ssh to a host of your tailnet, and choose Send with Taildrop: a notice tells how far the files have gone.
 tip-ssh-terminfo = Set term under [terminal] to "xterm-lokyr" for styled underlines and 24-bit color in the programs that read terminfo. Over ssh, a host needs Lokyr's terminfo entry first: with a session open, choose Shell › Install Lokyr Integration on Host….
 tip-ssh-shells = Commands in zsh, bash and fish over ssh get their marks, and jumps between their prompts, once their host has Lokyr's integration: with a session open, choose Shell › Install Lokyr Integration on Host….
@@ -64,6 +76,7 @@ tip-themes = View › Choose Theme… previews each theme as you move through th
 tip-themes-folder = Put a .toml or .itermcolors theme in the folder that View › Open Themes Folder shows in the Finder, and Choose Theme… lists it.
 tip-new-theme = New… on the Themes page makes a theme of every key of Lokyr's own; View › New Theme from Current… one of the theme in force, and a card's context menu duplicates any theme.
 tip-import-themes = View › Import Themes…, or Import… on the Themes page, copies .itermcolors and .toml themes into your themes folder, several at once.
+tip-rename-theme = Rename… in the context menu of a theme of yours, on the Themes page, renames its file and writes the new name wherever your config or another theme uses it.
 tip-long-command = A long command tells you as it ends while Lokyr is in the background: [notifications] long-command in the config sets how long.
 tip-look-up = Right-click a word to look it up, or to search the web or the man pages for it.
 tip-services = In the Finder, right-click a folder and choose Services › New Lokyr Tab Here for a terminal there.
@@ -86,6 +99,9 @@ tip-smooth-scroll = Set smooth-scroll = true under [window] in the config, and t
 tip-animations = Split panes slide into place, and floating panes and popups fade in and out. Set animations = false under [window] in the config, and they show and hide at once, as the tab bar, the find bar and the notices do then.
 tip-press-and-hold = Set press-and-hold = false under [keyboard] in the config, and a held letter repeats, as vim's h, j, k and l want, rather than showing its accents.
 tip-cursor-guide = Press { $keys }, or View › Show Cursor Guide, for a band across the cursor's row that shows where it is.
+tip-cursor-trail = Set trail = true under [cursor] in the config, and the cursor leaves a trail that fades as it jumps, such as from paragraph to paragraph in vim.
+tip-background-image = In the settings window's Window section, the folder button of background-image chooses a photo to show behind the text, and background-image-opacity's slider says how much of it shows.
+tip-list-fonts = Run lokyr +list-fonts --monospace to see a line of text in each monospaced font you have, then write the name of the one you like as family under [font] in the config.
 tip-password-lock = At a password's prompt, such as sudo's, the cursor shows a lock: what you type stays hidden, and other apps can't read your keys until the prompt is done.
 tip-transparency = Press { $keys }, or View › Use Transparency, to show a translucent window opaque while you read, and again to see through it; your config stays as it is.
 tip-sleip = Plugins come from the registry: `sleip search` lists them, and `sleip add` installs one.
@@ -93,6 +109,7 @@ tip-settings-window = Lokyr › Open Settings Window shows every setting by its 
 tip-settings-keys = On the settings window's Keys page, type in its filter to find a shortcut, click its keys and press the new ones, or Add a shortcut of your own: every default is there, and Restore gives one back.
 tip-settings-themes = The settings window's Themes page shows every theme of a preview of its colors: a click uses it.
 tip-theme-editor = Editor, on the settings window's Themes page, shows every color of a theme and where it comes from, and edits your own: click a color's row to type its value, or its swatch to pick it in the color panel. Edit, in a theme card's context menu, shows that theme in it.
+tip-theme-editor-online = Make a theme in your browser at lokyr.dev/theme-editor: start from any of Lokyr's themes, change its colors, then download it and choose View › Import Themes….
 tip-settings-search = In the settings window, type in the search field at the sidebar's top to find a setting by its name, what it does, or a shortcut's keys.
 tip-settings-plugin-on = Turn a bundled plugin, such as Blocks, on or off with the Enabled switch at the top of its section in Settings.
 tip-plugins = Lokyr › Plugins… lists every plugin, its state and what it may do, disables, updates or removes one, and installs those of the registry.

@@ -42,7 +42,7 @@ This document describes Lokyr as a whole. Each subsystem has its own document wi
 | UI engine | `ui-core`, `text-core`, `render-core` | View tree, layout, widgets, text, display list. Platform-independent |
 | Per-OS backends | `platform-*`, `render-*`, `font-*` | Windows and events, GPU, fonts. One crate per OS and engine, behind the traits of the `*-core` crates |
 | Plugins | `plugin-sdk`, `plugin-host-luau`, `plugins/*` | API and Rust SDK, Luau host, first-party plugins |
-| Packages | `pkg-model`, `themes`, `sleip/*`, `registry/*` | Shared formats, themes' format, package manager, registry |
+| Packages | `pkg-model`, `themes`, `themes-web`, `sleip/*`, `registry/*` | Shared formats, themes' format and its module for the browser, package manager, registry |
 
 ## Kernel data model
 
@@ -78,6 +78,8 @@ Workspace
 | Plugin executor | Calls into third-party plugins, with a deadline per call; its watchdog runs only while a plugin executes | Sit on the output path |
 | Plugin workers, one per native plugin that asks for one (F3) | Every call of that plugin, its renders too, by messages, as the executor's | Hold a lock of the kernel's, or a pane's: a read of much text runs on a host worker |
 | Workers | Search, reflow of very large scrollbacks | Hold the grid lock for long |
+| The commands' history and the completions, one each, from a plugin's first ask of it · Since 1.10 | Finding the commands run before; reading the folders of the word that is typed, within 200 ms and 10 000 entries, never one of a volume that may not answer; waiting for what a pane's zsh was asked for, 5.5 seconds at most | Hold a lock of the kernel's, or a pane's; sleep between asks but on their channel |
+| Shells' completions, one, from the first ask of a pane's zsh · Since 1.10 | Reading what a copy of a pane's zsh tells of the word at its cursor, from a socket of the app's, within 2 seconds and 8 MiB each | Hold a lock of the kernel's, or a pane's; wake at rest: it sleeps on the socket |
 
 **From program output to the screen**
 1. The reader thread reads the PTY into a batch of at most 64 KiB, while the I/O thread parses the one before it, so that the program never waits for the parse. A macOS terminal queues about 1 KiB of output, which a program that writes more fills again within microseconds of each read: a reader that parsed between its reads kept the program waiting through each parse, and waited itself through each refill, a KiB for two wakeups. Once a batch holds a full queue, the reader bridges the refills, with up to 16 reads that do not wait, then waits of 1 ms while the I/O thread has a batch to parse, for about 3 ms in all, so that a batch holds many refills; less than a full queue, as a shell's echo, goes to the I/O thread at once, and so does what the reader holds as soon as the I/O thread runs out of batches. Past four batches, the reader stops, and the terminal's queue holds the program back.
@@ -99,6 +101,7 @@ Workspace
 - **Pacing source**: `NSView.displayLink` (macOS 14+), registered in the *common run-loop modes* so it keeps running during live resize and while menus are open. `CVDisplayLink` is deprecated.
 - **Idle**: the display link runs only when there is something to draw, and stops when idle (zero wakeups).
 - **Scrolling by pixels**: while a trackpad's events come, macOS paces the display link by them, its ticks uneven, 8 to 33 ms apart at 60 Hz, as the events come 11 to 25 ms apart; a scroll that eases the view toward where the events take it paces its frames itself, by a timer of no tolerance a little quicker than the refresh (`Platform::request_frame_at`), so that every refresh has a frame while the view moves.
+- **Animated images**: an image of the graphics protocol that runs has a frame of the app's at the time of each frame of its own (`Platform::request_frame_at`), as the terminal's snapshot tells when the next is due, the earliest of the panes that the window shows, and one a refresh at most, however short its gaps · Since 1.10. One that is stopped, over, scrolled out of the view or in a tab that does not show asks for none, and a window that others cover keeps its last. The app's own frames, rather than the window server's keyframes, as an image draws under the text, cut by its pane and by its cells, and as its frames are made as they show, of the pixels that each changes, rather than all held whole. A frame takes the main thread some 1.5 ms at 480 by 270 pixels, 3.6 ms at 1280 by 720 and 6 ms at 1920 by 1080, most of it the upload of its picture.
 - **Live resize**: `presentsWithTransaction = true` plus synchronous drawing, so the content follows the window edge without tearing; once a refresh, as a second draw within one would wait a refresh for a drawable, which the display link's next frame draws instead.
 - **Presentation**: the Metal layers present without the display's sync (`displaySyncEnabled = false`), so that a frame goes to the window server as soon as it is drawn, which composes it at its next refresh, where it waited for the layer's own refresh first: a key's echo shows about 20 ms sooner, at 60 Hz as at 120. The window server's composition keeps each frame whole, in a window and in full screen.
 - **No partial present**: CAMetalLayer redraws the whole drawable every frame. Dirty-row tracking therefore saves CPU time (snapshot, shaping), not GPU time. GPU cost stays low thanks to instanced rendering.
@@ -106,6 +109,7 @@ Workspace
 - **The layers**: the cursor's cell goes into a layer of its own over the window's surface, which the window server blinks and fades without a frame of the app's; the text that blinks, into another, under the cursor's, over the rows that hold it, which the window server switches as the grid draws that text hidden.
 - **A share of a row**: while a pane's view is scrolled a share of a row past its first row, the frame draws its rows that share up, rounded to whole pixels, the row past the view's last at the bottom, and what lies on them with them, the selection, the matches, the blocks' tints and dividers, the gutter's bars, the decorations, the labels and the inline images, within the band of the grid's rows across the pane, a clip of the frame's; the pinned prompt rows, the panels and the scroll bars stay, the pinned rows moving with the rows alone while their block's end pushes them up. The window server cuts no layer, so the cursor's and the blinking text's layers move by the share and draw the part of their cells within the band alone, of a clip of their own, a layer past it hidden. At no share the frame draws as it did. A trackpad's points move the share as they come, a frame each, and a wheel's step glides over its rows in 150 ms, eased out, the app putting the view as each frame starts at the step's place from where the glide started, by the rows' numbers, so that no step's rounding adds up, until the glide ends, and ending it as the view moves another way, such as a key's; the pointer takes the cell drawn under it, of the last frame's share. The scroll bar's knob takes the share too, its drag puts the view at a place of a share of a row, `Terminal::scroll_viewport_to`, and a click on its track glides a page or to the spot as a wheel's step glides · Since 1.4.
 - **Translucency**: the frame's colors are premultiplied by their opacity, and the cells of the default background are clear. Below an opacity of 1 `[window] background-opacity` the window, its content view and the view's layer turn non-opaque, and the window's own background takes the terminal's default background with that opacity, under its whole shape, the titlebar and the rounded corners too, while the frame clears to nothing over it and the titlebar turns transparent, without its separator; the blur behind the window takes `CGSSetWindowBackgroundBlurRadius`, a private call of the window server, the only one of the app, as macOS has no public one. The app ships with a Developer ID, outside the App Store, which private calls would keep it from.
+- **The background image**: the frame draws `[window] background-image` over its background and under the cells, of the panes' boxes where they show as cards, by a pipeline of its own, made with the first list that holds one, whose blend takes the opacity of what is under it (`Item::Wallpaper`), so that a translucent window stays as translucent; the bands that take the rows' place, as the pinned prompt rows', and a pane that slides draw their part of it again · Since 1.10. A thread reads and decodes the file at the size that the largest window shows it, within some 16 million pixels, and every window shares its one picture; no window waits for it, and a file that changes shows once it is read again.
 
 **Linux** (F7): the same scheme, using Wayland frame callbacks (`wl_surface.frame`) or the Present extension on X11, and `wp_presentation` for measurement.
 
@@ -136,10 +140,11 @@ lokyr/
 │   ├── plugin-host-luau/  Luau host (mlua): one VM per plugin, the Luau front end, capabilities, limits (behind a feature); `luau/`: the API's types, `lokyr.d.luau`, and the template of `sleip new`
 │   ├── pkg-model/         plugin.toml, plugins.toml/.lock, the store, the archive, index format, dist (shared by app, sleip, registry)
 │   ├── themes/            the themes' native format, its parser and writer, iTerm2's .itermcolors, a theme's resolution (shared by the kernel and sleip)
+│   ├── themes-web/        `themes` built to WebAssembly for the site's Theme Editor, of a C interface that answers in JSON
 │   └── app/               the `lokyr` binary: `main`, the backends for the target, their wiring + distribution
 ├── plugins/               first-party: depend ONLY on plugin-sdk
 │   ├── core-actions/ links/ tabs/ splits/ search/ quick-terminal/
-│   ├── keymap-macos/ command-palette/ progress/ command-header/ blocks/ copy-mode/
+│   ├── keymap-macos/ command-palette/ progress/ command-header/ blocks/ copy-mode/ suggestions/
 │   ├── plugin-manager/ (F4) automation/ (F5b) keymap-linux/ (F7)
 │   └── (F5) blocks/ tmux-cc/ triggers/ images/ …
 ├── dist/                  default.toml, minimal.toml
@@ -169,7 +174,7 @@ app ─┬─▶ app-core ─▶ kernel
      ├─▶ plugin-host-luau ─▶ plugin-sdk              (feature `luau-plugins`)
      └─▶ plugins/* ─▶ plugin-sdk                     (selected by dist/*.toml)
 
-sleip/* ─▶ pkg-model, themes   registry/* ─▶ pkg-model
+sleip/* ─▶ pkg-model, themes   registry/* ─▶ pkg-model   themes-web ─▶ themes, plugin-sdk
 ```
 
 ### Dependency rules
@@ -230,7 +235,7 @@ Versions and maturity must be rechecked when coding starts.
 | Config (`config.toml`, `plugins.toml`, `plugins.lock`, `permissions.toml`, `themes/`) | `~/.config/lokyr/` (or `$XDG_CONFIG_HOME/lokyr/` if set) | `$XDG_CONFIG_HOME/lokyr/` |
 | Installed packages | `~/Library/Application Support/lokyr/store/` | `$XDG_DATA_HOME/lokyr/store/` |
 | Caches (fonts, compiled plugins) | `~/Library/Caches/lokyr/` | `$XDG_CACHE_HOME/lokyr/` |
-| State (the last window's directory, the windows kept as Lokyr quits; later, search history) | `~/Library/Application Support/lokyr/state/` | `$XDG_STATE_HOME/lokyr/` |
+| State (the last window's directory, the windows kept as Lokyr quits, the commands that the shells ran · Since 1.10; later, search history) | `~/Library/Application Support/lokyr/state/` | `$XDG_STATE_HOME/lokyr/` |
 | IPC socket | `$TMPDIR/lokyr-<uid>/` | `$XDG_RUNTIME_DIR/lokyr/` |
 
 On macOS too the config lives in `~/.config`, so it can be versioned with dotfiles, as Ghostty, Alacritty and kitty do.

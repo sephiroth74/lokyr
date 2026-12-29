@@ -22,6 +22,7 @@ export type Error = string
 export type Cx = {
     register_command: (command: Command) -> (true?, string?, number?),
     bind: (binding: Binding) -> (true?, string?, number?),
+    unbind: (text: string) -> (true?, string?, number?),
     subscribe: (names: { string }) -> (true?, string?, number?),
     emit: (name: string, schema: string, value: Data) -> (true?, string?, number?),
     commands: () -> ({ CommandInfo }?, string?, number?),
@@ -33,6 +34,7 @@ export type Cx = {
     copy_theme: (text: string) -> (number?, string?, number?),
     new_theme: (value: ThemeVariant) -> (number?, string?, number?),
     convert_theme: (text: string) -> (number?, string?, number?),
+    rename_theme: (text: string) -> (number?, string?, number?),
     preview_theme_value: (theme: string, name: string, value: string?) -> (true?, string?, number?),
     show_color_panel: (color: string, alpha: boolean) -> (true?, string?, number?),
     close_color_panel: () -> (true?, string?, number?),
@@ -64,6 +66,7 @@ export type Cx = {
     keep_awake: (awake: Awake) -> (true?, string?, number?),
     save_file: (window: WindowId?, name: string, bytes: string | buffer) -> (number?, string?, number?),
     choose_folder: (window: WindowId?, start: string?) -> (number?, string?, number?),
+    choose_file: (window: WindowId?, start: string?, extensions: { string }) -> (number?, string?, number?),
     notify: (text: string, level: NoticeLevel?, title: string?) -> (true?, string?, number?),
     packages: (call: Packages) -> (number?, string?, number?),
     show_page: (page: string) -> (true?, string?, number?),
@@ -103,6 +106,8 @@ export type Cx = {
     unmark_gutter: (pane: PaneId, id: number) -> (true?, string?, number?),
     open: (target: string) -> (true?, string?, number?),
     open_at: (target: string, line: number, column: number?) -> (true?, string?, number?),
+    reveal_file: (target: string) -> (true?, string?, number?),
+    quick_look: (target: string) -> (true?, string?, number?),
     opens: (target: string) -> (boolean?, string?, number?),
     opens_remote: (pane: PaneId) -> (boolean?, string?, number?),
     open_remote_at: (pane: PaneId, path: string, line: number, column: number?) -> (true?, string?, number?),
@@ -115,6 +120,12 @@ export type Cx = {
     send_mouse: (pane: PaneId, input: MouseInput) -> (true?, string?, number?),
     press_key: (pane: PaneId, keys: string) -> (true?, string?, number?),
     edited_line: (pane: PaneId) -> (string?, string?, number?),
+    typed_line: (pane: PaneId) -> (TypedLine?, string?, number?),
+    past_commands: (pane: PaneId, start: string, limit: number) -> (number?, string?, number?),
+    completions: (pane: PaneId, limit: number, shell: AskShell?) -> (number?, string?, number?),
+    complete_line: (pane: PaneId, line: string, erase: number, insert: string) -> (true?, string?, number?),
+    suggest_line: (pane: PaneId, suggestion: Suggestion?) -> (true?, string?, number?),
+    replace_shell_suggestions: (on: boolean) -> (true?, string?, number?),
     run_line: (pane: PaneId, line: string) -> (true?, string?, number?),
     scroll: (pane: PaneId, scroll: Scroll) -> (true?, string?, number?),
     font_size: () -> (number?, string?, number?),
@@ -227,6 +238,9 @@ export type Event =
     | { kind: "keys-changed" }
     | { kind: "window-focus", window: WindowId, focused: boolean }
     | { kind: "viewport-changed", pane: PaneId, viewport: Viewport }
+    | { kind: "line-changed", pane: PaneId, line: TypedLine? }
+    | { kind: "past-commands", id: number, pane: PaneId, commands: { PastCommand } }
+    | { kind: "completions", id: number, pane: PaneId, line: string, command: boolean, start: number, cell: { number }?, completions: { Completion }, complete: boolean, pending: boolean? }
     | { kind: "command-started", pane: PaneId, command: number }
     | { kind: "command-ended", pane: PaneId, command: number, status: number? }
     | { kind: "tab-bar-resized", width: number }
@@ -236,6 +250,7 @@ export type Event =
     | { kind: "color-panel-closed" }
     | { kind: "saved", id: number, path: string?, error: string? }
     | { kind: "folder-chosen", id: number, path: string?, error: string? }
+    | { kind: "file-chosen", id: number, path: string?, error: string? }
     | { kind: "popup-closed", pane: PaneId, status: number? }
     | { kind: "package", id: number, line: Data }
     | { kind: "automation", id: number, client: AutomationClient, request: AutomationRequest, front: WindowId? }
@@ -268,8 +283,8 @@ export type UiEvent =
     | { view: ViewId, key: string, kind: "focus" }
     | { view: ViewId, key: string, kind: "blur" }
     | { view: ViewId, key: string, kind: "set-value", value: string }
-    | { view: ViewId, key: string, kind: "input-changed", text: string, revision: number }
-    | { view: ViewId, key: string, kind: "submit", text: string, shift: boolean, alt: boolean }
+    | { view: ViewId, key: string, kind: "input-changed", text: string, revision: number? }
+    | { view: ViewId, key: string, kind: "submit", text: string, shift: boolean?, alt: boolean? }
     | { view: ViewId, key: string, kind: "toggle", on: boolean }
     | { view: ViewId, key: string, kind: "select", item: number }
     | { view: ViewId, key: string, kind: "activate", item: number }
@@ -278,9 +293,10 @@ export type UiEvent =
     | { view: ViewId, key: string, kind: "step", up: boolean }
     | { view: ViewId, key: string, kind: "recorded", keys: any? }
     | { view: ViewId, key: string, kind: "highlight", item: any? }
+    | { view: ViewId, key: string, kind: "slide", value: number, ended: boolean }
 
 export type Node = {
-    kind: "container" | "text" | "icon" | "keys" | "spacer" | "field" | "button" | "toggle" | "switch" | "checkbox" | "radios" | "pop-up" | "separator" | "group" | "list" | "scroll" | "progress" | "tabs" | "image" | "theme-preview" | "terminal-specimen" | "themed",
+    kind: "container" | "text" | "icon" | "keys" | "spacer" | "field" | "button" | "toggle" | "switch" | "checkbox" | "radios" | "pop-up" | "slider" | "separator" | "group" | "list" | "scroll" | "progress" | "tabs" | "image" | "theme-preview" | "terminal-specimen" | "themed",
     key: Key?,
     layout: NodeLayout?,
     style: Style?,
@@ -309,12 +325,17 @@ export type Node = {
     chosen: number?,
     across: boolean?,
     choices: { string }?,
+    value: number?,
+    min: number?,
+    max: number?,
+    step: number?,
     row: Node?,
     count: number?,
     first: number?,
     items: { ListItem }?,
     row_height: number?,
     menu: boolean?,
+    unselected: boolean?,
     progress: Progress?,
     tabs: { Tab }?,
     distribution: Distribution?,
@@ -389,6 +410,24 @@ export type TestHost = {
     -- first, as the reads of the commands tell them, their rows the
     -- screen's from 0, as `set_screen` gives them.
     set_commands: (commands: { ShellCommand }) -> (),
+    -- Gives the pane the line `line` typed at its prompt, as a read of it
+    -- gives it, or none, and tells it as `line-changed`.
+    set_typed_line: (line: TypedLine?) -> (),
+    -- Gives the history of the pane's shell the commands `commands`, in the
+    -- order that `past_commands` gives those that match, each of its line
+    -- as a whole.
+    set_past_commands: (commands: { PastCommand }) -> (),
+    -- Gives the word before the cursor of the line that `set_typed_line`
+    -- gives the completions `completions`, as `completions` gives them.
+    set_completions: (completions: { Completion }) -> (),
+    -- Gives that word the completions `completions` of the pane's own
+    -- shell, which an ask that asks the shell too gives in place of those
+    -- of `set_completions`; none of a shell that tells none.
+    set_shell_completions: (completions: { Completion }) -> (),
+    -- The line that the plugin suggests at the pane's prompt, if it
+    -- suggested one: none once the line that `set_typed_line` gives ended
+    -- or was emptied.
+    suggestion: () -> Suggestion?,
     -- The PNG on the clipboard, if the plugin put one there.
     clipboard_image: () -> string?,
     -- The saves whose panels show, in the order of their ids.
@@ -403,6 +442,13 @@ export type TestHost = {
     -- Closes the panel of the folder's choice `id` as the user chose the
     -- folder `path`, or cancelled, of none; the plugin hears of it.
     answer_folder: (id: number, path: string?) -> (),
+    -- The files' choices whose panels show, in the order of their ids, each
+    -- of the folder that it shows first and of the extensions of the files
+    -- that can be chosen.
+    file_choices: () -> { { id: number, start: string?, extensions: { string } } },
+    -- Closes the panel of the file's choice `id` as the user chose the file
+    -- `path`, or cancelled, of none; the plugin hears of it.
+    answer_file: (id: number, path: string?) -> (),
     -- The bytes of the file that a save wrote at `path`, if one did.
     saved_file: (path: string) -> string?,
     -- The bytes of the plugin's temporary file `name`, as it wrote them
@@ -490,6 +536,12 @@ export type AppliesWhen = {
     key: string,
     values: { Data },
 }
+
+export type AskShell =
+    | "never"
+    | "now"
+    | "again"
+    | "alone"
 
 export type AutomationAnswer =
     | "done"
@@ -655,6 +707,22 @@ export type CommandInfo = {
     when: string?,
     enabled: boolean?,
 }
+
+export type Completion = {
+    kind: CompletionKind,
+    name: string,
+    erase: number?,
+    insert: string,
+    goes_on: boolean?,
+    description: string?,
+}
+
+export type CompletionKind =
+    | "command"
+    | "folder"
+    | "file"
+    | "option"
+    | "argument"
 
 export type ConfigProblem = {
     message: string,
@@ -1003,6 +1071,12 @@ export type ParamKind =
     | "number"
     | "boolean"
 
+export type PastCommand = {
+    line: string,
+    here: boolean?,
+    time: number?,
+}
+
 export type PluginInfo = {
     name: string,
     namespace: string,
@@ -1250,6 +1324,11 @@ export type StyleRun = {
     style: TextStyle,
 }
 
+export type Suggestion = {
+    line: string,
+    key_cap: boolean?,
+}
+
 export type Tab = {
     label: string?,
     icon: string?,
@@ -1358,6 +1437,7 @@ export type ThemeInfo = {
     variant: ThemeVariant,
     origin: ThemeOrigin,
     format: ThemeFormat?,
+    lacks: string?,
 }
 
 export type ThemeOrigin =
@@ -1400,6 +1480,14 @@ export type TokenOrigin =
 export type Transition = {
     duration: number?,
     easing: Easing?,
+}
+
+export type TypedLine = {
+    before: string,
+    after: string,
+    suggested: boolean?,
+    below: boolean,
+    host: string?,
 }
 
 export type Underline =

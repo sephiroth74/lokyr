@@ -1,6 +1,6 @@
 //! How many cells a character, or a grapheme cluster, takes.
 
-use super::{EastAsianWidth, GraphemeBreak, Mark, Properties, properties};
+use super::{EastAsianWidth, GraphemeBreak, IMAGE_PLACEHOLDER, Mark, Properties, properties};
 
 /// How text splits into cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -106,7 +106,7 @@ impl Widths {
         }
         match east_asian {
             EastAsianWidth::Wide => 2,
-            EastAsianWidth::Ambiguous if self.ambiguous_wide => 2,
+            EastAsianWidth::Ambiguous if self.ambiguous_wide && c != IMAGE_PLACEHOLDER => 2,
             // A regional indicator's East Asian width is neutral.
             EastAsianWidth::Ambiguous | EastAsianWidth::Narrow
                 if properties.grapheme_break == GraphemeBreak::RegionalIndicator =>

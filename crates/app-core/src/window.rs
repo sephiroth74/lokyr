@@ -62,6 +62,10 @@ pub(crate) enum NativeMenu {
     /// The menu of files dropped on a pane of a tailnet host's shell, whose
     /// choice pastes their paths or sends them there.
     Drop(crate::app::taildrop::DropChoice),
+    /// The menu of the line suggested at the prompt, `line`, by the plugin
+    /// of the namespace `plugin`, which its choice takes, forgets or turns
+    /// off.
+    Suggestion { line: String, plugin: String },
 }
 
 /// A drag of the edge of a window's tab bar's column: the bar's plugin,
@@ -230,6 +234,8 @@ pub(crate) struct Window<B: Backend> {
     pub(crate) backdrop: Option<Backdrop>,
     /// The mouse over it.
     pub(crate) mouse: Mouse,
+    /// What another application drags over it, while it does.
+    pub(crate) dragged: Option<crate::app::drops::Dragging>,
     /// Whether the platform tells the pointer's moves without a button, as
     /// a program asked for them.
     pub(crate) mouse_moves: bool,
@@ -253,6 +259,10 @@ pub(crate) struct Window<B: Backend> {
     /// The selection that the mouse makes, or made last, which Shift's click
     /// extends.
     pub(crate) selecting: Option<Selecting>,
+    /// The pane, and its selections before, of the left button's press that
+    /// ran the command of `quadruple-click`, while the button is down: its
+    /// release copies what the command selected.
+    pub(crate) smart_held: Option<(PaneId, u64)>,
     /// The drag of the tab bar's column's edge under way, if one is.
     pub(crate) column_drag: Option<ColumnDrag>,
     /// The dividers of its active tab's panes, as its last frame laid them
@@ -296,6 +306,14 @@ pub(crate) struct Window<B: Backend> {
     /// The cursor's pane, its grid's corner, its cells' size and its view's
     /// offset at the last frame, of which a move of the cursor's own slides.
     pub(crate) cursor_steady: Option<CursorSteady>,
+    /// The trail that its cursor left last.
+    pub(crate) trail: crate::app::trail::Shown,
+    /// The line suggested at its prompt, as the last frame drew it, the
+    /// typed one at which the user hid it, and what the user typed that the
+    /// prompt does not show yet.
+    pub(crate) suggestion: Option<crate::app::suggestions::Shown>,
+    pub(crate) hidden_suggestion: Option<crate::app::suggestions::Hidden>,
+    pub(crate) ahead: Option<crate::app::suggestions::Ahead>,
     /// The title of the man page that it shows, as `man ls`, when it shows
     /// one: it takes the man page's colors, and keeps the page once `man`
     /// has ended.
@@ -543,6 +561,7 @@ impl<B: Backend> Window<B> {
             opaque: false,
             backdrop: None,
             mouse: Mouse::default(),
+            dragged: None,
             mouse_moves: false,
             pointer: PointerShape::Arrow,
             pointer_held: None,
@@ -551,6 +570,7 @@ impl<B: Backend> Window<B> {
             taken: Vec::new(),
             key_panes: Vec::new(),
             selecting: None,
+            smart_held: None,
             column_drag: None,
             dividers: Vec::new(),
             cards: Vec::new(),
@@ -568,6 +588,10 @@ impl<B: Backend> Window<B> {
             bar_paging: None,
             bar_due: None,
             cursor_steady: None,
+            trail: None,
+            suggestion: None,
+            hidden_suggestion: None,
+            ahead: None,
             page: None,
             place: (String::new(), String::new()),
             remote: false,
@@ -624,8 +648,16 @@ impl<B: Backend> Window<B> {
     /// pane's program holds.
     pub(crate) fn pressing(&self) -> bool {
         self.selecting.is_some_and(|selecting| selecting.held)
-            || self.captured.is_some()
+            || self.smart_held.is_some()
             || self.mouse.holder().is_some()
+            || self.pressing_beside()
+    }
+
+    /// Whether a press of the mouse goes on in it that is none of a pane's
+    /// rows: a view's node, the tab bar's column, a divider, a floating
+    /// pane's box or a scroll bar has it.
+    pub(crate) fn pressing_beside(&self) -> bool {
+        self.captured.is_some()
             || self.column_drag.is_some()
             || self.divider_drag.is_some()
             || self.floating_drag.is_some()

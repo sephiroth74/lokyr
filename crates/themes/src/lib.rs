@@ -37,7 +37,9 @@ use toml_edit::{Document, Item, TableLike, Value};
 mod edit;
 pub mod itermcolors;
 
-pub use edit::{removable, set_value, with_value};
+pub use edit::{
+    extended, extending, named, of_variant, refused, removable, renamed, set_value, with_value,
+};
 
 /// What does not read in a theme's file: the file, its place in it and
 /// what is wrong, as the app tells a config's errors.
@@ -49,6 +51,21 @@ pub struct Error {
     pub position: Option<Position>,
     /// What is wrong.
     pub message: String,
+    /// The theme looked for that nothing gives, by its name, where that is
+    /// what is wrong: the one asked for, or one that a theme extends, whose
+    /// file [`path`](Self::path) then is.
+    pub missing: Option<String>,
+}
+
+impl Error {
+    /// The theme that extends one that nothing gives, by its file's name,
+    /// and the one that it lacks, where that is what is wrong; none of the
+    /// theme asked for that is itself not there.
+    pub fn lacks(&self) -> Option<(String, &str)> {
+        let missing = self.missing.as_deref()?;
+        let by = self.path.file_stem()?.to_string_lossy().into_owned();
+        (by != missing).then_some((by, missing))
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -224,6 +241,7 @@ pub fn resolve(
     let sources = Sources {
         directory,
         held,
+        texts: &|_| None,
         builtins,
     };
     let mut files = Vec::new();
@@ -242,6 +260,76 @@ pub fn resolve(
     })
 }
 
+/// The theme that the one of `name`, found as [`resolve`] finds it, lacks,
+/// by its name: one that it extends, or that one of those extends, which
+/// nothing gives; none of a theme that lacks none, nor of a name of no
+/// theme. The files are read alone, no color worked out.
+pub fn lacking(
+    name: &str,
+    directory: Option<&Path>,
+    held: Option<&Path>,
+    builtins: &[Theme],
+) -> Option<String> {
+    let sources = Sources {
+        directory,
+        held,
+        texts: &|_| None,
+        builtins,
+    };
+    let error = load(name, &sources, &mut Vec::new(), &mut Vec::new()).err()?;
+    error.missing.filter(|missing| missing != name)
+}
+
+/// The theme of `text`, of the native format and of no file, as a page of
+/// the web holds it, which [`resolve`] would make of a file of that text:
+/// of the name that its `[theme]` gives, or else of `name`; of the theme
+/// that it extends, of the text that `texts` gives of its name, or else the
+/// built-in one of that name among `builtins`. The error of a text tells
+/// its place in it, and names it as the theme's file, `<name>.toml`. A
+/// theme is known by its file's name, which a text has not: whether it is
+/// one of those that it extends is its holder's to tell.
+pub fn resolve_text(
+    text: &str,
+    name: &str,
+    texts: &dyn Fn(&str) -> Option<String>,
+    builtins: &[Theme],
+) -> Result<Resolved, Error> {
+    let sources = Sources {
+        directory: None,
+        held: None,
+        texts,
+        builtins,
+    };
+    let path = file_of(name);
+    if text.len() as u64 > MOST_THEME_BYTES {
+        return Err(Error {
+            path,
+            position: None,
+            message: too_large(),
+            missing: None,
+        });
+    }
+    let file = parse(text, &path)?;
+    let name = file.partial.name.clone().unwrap_or_else(|| name.to_owned());
+    let mut chain = vec![String::new()];
+    let partial = extending_of(file, text, &path, &sources, &mut Vec::new(), &mut chain)?;
+    let credits = partial.credits.clone();
+    let (theme, notices, sources, terminal_sources) = partial.finish(&name, Some(&path))?;
+    Ok(Resolved {
+        theme,
+        credits,
+        files: Vec::new(),
+        notices,
+        sources,
+        terminal_sources,
+    })
+}
+
+/// The name of the file of the native format of the theme `name`.
+fn file_of(name: &str) -> PathBuf {
+    PathBuf::from(format!("{name}.toml"))
+}
+
 /// Whether `name` can name a theme: a file's name of the themes' folder,
 /// not empty, of no separator of paths, and not hidden.
 pub fn is_name(name: &str) -> bool {
@@ -250,10 +338,12 @@ pub fn is_name(name: &str) -> bool {
 
 /// Where a theme's name is looked for: the themes' folder, whose files a
 /// watch follows, the folder of the themes that the app holds, which never
-/// change, and the built-in themes.
+/// change, the texts of themes of no file, by their names, and the built-in
+/// themes.
 struct Sources<'a> {
     directory: Option<&'a Path>,
     held: Option<&'a Path>,
+    texts: &'a dyn Fn(&str) -> Option<String>,
     builtins: &'a [Theme],
 }
 
@@ -272,6 +362,7 @@ fn load(
         message: format!(
             "there is no theme `{name}`, of a file of the themes' folder, of Lokyr's own or built in"
         ),
+        missing: Some(name.to_owned()),
     };
     if !is_name(name) {
         return Err(Error {
@@ -280,6 +371,7 @@ fn load(
             message: format!(
                 "`{name}` is no theme's name, which names a file of the themes' folder"
             ),
+            missing: None,
         });
     }
     chain.push(name.to_owned());
@@ -302,6 +394,11 @@ fn load(
             load_native(&held.join(format!("{name}.toml")), sources, files, chain)?
     {
         return Ok(partial);
+    }
+    if let Some(text) = (sources.texts)(name) {
+        let path = file_of(name);
+        let file = parse(&text, &path)?;
+        return extending_of(file, &text, &path, sources, files, chain);
     }
     sources
         .builtins
@@ -337,12 +434,7 @@ pub fn read_file(path: &Path) -> io::Result<Vec<u8>> {
             "it is no regular file",
         ));
     }
-    let too_large = || {
-        io::Error::new(
-            io::ErrorKind::FileTooLarge,
-            format!("a theme's file is {} KiB at most", MOST_THEME_BYTES / 1024),
-        )
-    };
+    let too_large = || io::Error::new(io::ErrorKind::FileTooLarge, too_large());
     if metadata.len() > MOST_THEME_BYTES {
         return Err(too_large());
     }
@@ -352,6 +444,11 @@ pub fn read_file(path: &Path) -> io::Result<Vec<u8>> {
         return Err(too_large());
     }
     Ok(bytes)
+}
+
+/// What a theme's file past [`MOST_THEME_BYTES`] is refused with.
+fn too_large() -> String {
+    format!("a theme's file is {} KiB at most", MOST_THEME_BYTES / 1024)
 }
 
 /// The text of the theme's file at `path`, as [`read_file`] reads it, of
@@ -377,18 +474,33 @@ fn load_native(
                 path: path.to_owned(),
                 position: None,
                 message: format!("it cannot be read: {error}"),
+                missing: None,
             });
         }
     };
     let file = parse(&text, path)?;
+    extending_of(file, &text, path, sources, files, chain).map(Some)
+}
+
+/// The partial theme of `file`, which `text`, at `path`, reads as, over
+/// those that it extends, as [`load`] finds them.
+fn extending_of(
+    file: File,
+    text: &str,
+    path: &Path,
+    sources: &Sources<'_>,
+    files: &mut Vec<PathBuf>,
+    chain: &mut Vec<String>,
+) -> Result<Partial, Error> {
     let base = match &file.extends {
         Some((parent, span)) => {
-            let at = || Some(Position::at(&text, span.start));
+            let at = || Some(Position::at(text, span.start));
             if chain.iter().any(|known| known == parent) {
                 return Err(Error {
                     path: path.to_owned(),
                     position: at(),
                     message: format!("`{parent}` extends this theme, which extends it"),
+                    missing: None,
                 });
             }
             if chain.len() >= MOST_EXTENDED {
@@ -398,13 +510,27 @@ fn load_native(
                     message: format!(
                         "a theme extends {MOST_EXTENDED} others at most, one after another"
                     ),
+                    missing: None,
                 });
             }
-            Some(load(parent, sources, files, chain)?)
+            // One of no such theme told at the name's place, in the file
+            // that extends it.
+            let base = load(parent, sources, files, chain).map_err(|error| {
+                if error.missing.as_deref() != Some(parent.as_str()) && is_name(parent) {
+                    return error;
+                }
+                Error {
+                    path: path.to_owned(),
+                    position: at(),
+                    message: format!("it extends `{parent}`, and {}", error.message),
+                    missing: error.missing,
+                }
+            })?;
+            Some(base)
         }
         None => None,
     };
-    Ok(Some(file.partial.over(base)))
+    Ok(file.partial.over(base))
 }
 
 /// The `.itermcolors` file of `directory` that holds the theme `name`, as
@@ -450,6 +576,7 @@ fn load_itermcolors(
                     path,
                     position: None,
                     message: format!("it cannot be read: {error}"),
+                    missing: None,
                 });
             }
         };
@@ -472,6 +599,7 @@ fn load_itermcolors(
                 "the file holds the themes {}, of the light and the dark appearance: name one of them",
                 names.join(" and ")
             ),
+            missing: None,
         });
     }
     Ok(None)
@@ -701,6 +829,7 @@ pub fn themes_of(path: &Path) -> Result<Vec<(String, ThemeVariant)>, Error> {
         path: path.to_owned(),
         position: None,
         message,
+        missing: None,
     };
     let stem = path
         .file_stem()
@@ -873,6 +1002,7 @@ impl Partial {
             message: format!(
                 "the theme `{name}` gives no {what} of `[terminal]`, nor does one that it extends"
             ),
+            missing: None,
         };
         let background = self.background.ok_or_else(|| missing("background"))?;
         let foreground = self.foreground.ok_or_else(|| missing("foreground"))?;
@@ -915,6 +1045,7 @@ impl Partial {
                 path,
                 position,
                 message: format!("`{token}` is left out, as {why}"),
+                missing: None,
             });
         }
         let mut sources = self.sources;
@@ -964,6 +1095,7 @@ fn parse(text: &str, path: &Path) -> Result<File, Error> {
         path: path.to_owned(),
         position: span.map(|span| lines.position(text, span.start)),
         message,
+        missing: None,
     };
     let document = Document::parse(text).map_err(|e| error(e.span(), e.message().to_owned()))?;
     let mut partial = Partial::default();

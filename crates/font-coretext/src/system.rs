@@ -41,6 +41,7 @@ pub fn system_text(
     (foreground, background): ([u8; 3], [u8; 3]),
     smoothing: bool,
 ) -> Option<SystemText> {
+    crate::raster::ready();
     // SAFETY: the system's own font, of a size.
     let font = unsafe { CTFont::new_ui_font_for_language(CTFontUIFontType::System, points, None) }?;
     let string = CFString::from_str(text);

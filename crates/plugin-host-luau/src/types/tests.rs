@@ -61,6 +61,28 @@ fn every_request_is_a_function_of_cx_of_its_arguments_and_its_answer() {
 }
 
 #[test]
+fn a_view_s_event_s_field_of_a_default_is_optional_as_a_test_may_leave_it_out() {
+    let fields = |kind: UiEventKind| -> Vec<String> { defaulted(&kind).into_iter().collect() };
+    assert_eq!(
+        fields(UiEventKind::Submit {
+            text: String::new(),
+            shift: false,
+            alt: false
+        }),
+        ["alt", "shift"]
+    );
+    assert_eq!(
+        fields(UiEventKind::InputChanged {
+            text: String::new(),
+            revision: 0
+        }),
+        ["revision"]
+    );
+    assert!(fields(UiEventKind::DragMove { x: 0.0, y: 0.0 }).is_empty());
+    assert!(fields(UiEventKind::Click).is_empty());
+}
+
+#[test]
 fn every_event_view_s_event_and_node_s_kind_is_of_its_flat_shape() {
     let made = made();
     for kind in [
@@ -68,7 +90,9 @@ fn every_event_view_s_event_and_node_s_kind_is_of_its_flat_shape() {
         "    | { kind: \"keys-changed\" }",
         "    | { kind: \"panel-closed\", id: PanelId }",
         "    | { kind: \"custom\", name: string, schema: string, value: Data }",
-        "    | { view: ViewId, key: string, kind: \"submit\", text: string, shift: boolean, alt: boolean }",
+        "    | { view: ViewId, key: string, kind: \"submit\", text: string, shift: boolean?, alt: boolean? }",
+        "    | { view: ViewId, key: string, kind: \"input-changed\", text: string, revision: number? }",
+        "    | { view: ViewId, key: string, kind: \"drag-move\", x: number, y: number }",
         "    | { view: ViewId, key: string, kind: \"drop-on-pane\", pane: PaneId, edge: Edge }",
     ] {
         assert!(made.contains(kind), "{kind}");

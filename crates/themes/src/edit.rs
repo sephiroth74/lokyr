@@ -1,10 +1,13 @@
 //! A theme's file of Lokyr's format edited in place: one of its terminal's
-//! colors or of its tokens set or taken away, of `toml_edit`, the file's
-//! comments, its order and its other keys kept.
+//! colors or of its tokens set or taken away, its name, its variant, or the
+//! name of the theme that it extends, of `toml_edit`, the file's comments, its order
+//! and its other keys kept.
 
 use std::path::Path;
 
-use lokyr_plugin_sdk::theme::{TERMINAL_KEYS, ThemeColor, TokenValue, rules};
+use lokyr_plugin_sdk::theme::{
+    TERMINAL_KEYS, ThemeColor, ThemeVariant, TokenValue, is_terminal_color, rules,
+};
 use toml_edit::{Array, DocumentMut, Item, Table, TableLike, Value};
 
 use crate::{Error, Theme, parse, quoted};
@@ -35,6 +38,7 @@ pub fn set_value(
         path: path.to_owned(),
         position: None,
         message,
+        missing: None,
     };
     if value.is_none() {
         removable(text, path, name)?;
@@ -116,6 +120,73 @@ pub fn set_value(
     Ok(written)
 }
 
+/// `text`, the file of Lokyr's format of a theme at `path`, of the name
+/// `name` in its `[theme]`, its comments and its order kept: the text as
+/// it is of a file that gives none, whose file's name alone names it. A
+/// text that does not read as a theme, refused.
+pub fn renamed(text: &str, path: &Path, name: &str) -> Result<String, Error> {
+    let gives = parse(text, path)?.partial.name;
+    if gives.is_none_or(|gives| gives == name) {
+        return Ok(text.to_owned());
+    }
+    theme_key(text, path, "name", name)
+}
+
+/// The theme that `text`, the file of Lokyr's format of a theme at `path`,
+/// extends, by its name; none of one that extends none, or of a text that
+/// does not read as a theme.
+pub fn extended(text: &str, path: &Path) -> Option<String> {
+    let (name, _) = parse(text, path).ok()?.extends?;
+    Some(name)
+}
+
+/// `text`, the file of Lokyr's format of a theme at `path`, extending the
+/// theme `name` in place of the one that it extends, its comments and its
+/// order kept. A text that does not read as a theme, refused.
+pub fn extending(text: &str, path: &Path, name: &str) -> Result<String, Error> {
+    theme_key(text, path, "extends", name)
+}
+
+/// `text`, the file of Lokyr's format of a theme at `path`, of the name
+/// `name` in its `[theme]`, written there where it gave none, its comments
+/// and its order kept. A text that does not read as a theme, refused.
+pub fn named(text: &str, path: &Path, name: &str) -> Result<String, Error> {
+    theme_key(text, path, "name", name)
+}
+
+/// [`named`]'s, of the appearance `variant`.
+pub fn of_variant(text: &str, path: &Path, variant: ThemeVariant) -> Result<String, Error> {
+    let variant = match variant {
+        ThemeVariant::Light => "light",
+        ThemeVariant::Dark => "dark",
+    };
+    theme_key(text, path, "variant", variant)
+}
+
+/// `text`, the file of a theme at `path`, of the key `key` of its
+/// `[theme]`, made where there is none, set to `value`, which reads as a
+/// theme still.
+fn theme_key(text: &str, path: &Path, key: &str, value: &str) -> Result<String, Error> {
+    let error = |message: String| Error {
+        path: path.to_owned(),
+        position: None,
+        message,
+        missing: None,
+    };
+    let mut document: DocumentMut = text
+        .parse()
+        .map_err(|e: toml_edit::TomlError| error(e.message().to_owned()))?;
+    let theme = document
+        .entry("theme")
+        .or_insert_with(|| Item::Table(Table::new()))
+        .as_table_like_mut()
+        .ok_or_else(|| error("`theme` is no section of the file".to_owned()))?;
+    set_like(theme, key, value);
+    let written = document.to_string();
+    parse(&written, path)?;
+    Ok(written)
+}
+
 /// The keys of `[terminal]` that a theme gives, of its own or of the theme
 /// that it extends.
 const NEEDED: [&str; 2] = ["background", "foreground"];
@@ -129,6 +200,7 @@ pub fn removable(text: &str, path: &Path, name: &str) -> Result<(), Error> {
         path: path.to_owned(),
         position: None,
         message,
+        missing: None,
     };
     if rules::PALETTE.contains(&name) {
         return Err(error(format!(
@@ -313,12 +385,40 @@ fn set_palette(terminal: &mut Table, at: usize, value: &str, colors: &[ThemeColo
     terminal.insert("palette", toml_edit::value(array));
 }
 
+/// Why the color `name` of `theme` does not take `value`, none where it
+/// does: of a value that does not read, or of a token's that makes a problem
+/// that the theme had not, as a name of no color or tokens that name each
+/// other, as the rules resolve it.
+pub fn refused(theme: &Theme, name: &str, value: &str) -> Option<String> {
+    if is_terminal_color(name) {
+        return value
+            .parse::<ThemeColor>()
+            .err()
+            .map(|error| error.to_string());
+    }
+    let given = match value.parse::<TokenValue>() {
+        Ok(given) => given,
+        Err(error) => return Some(error.to_string()),
+    };
+    let before = rules::problems(&theme.terminal, &theme.tokens);
+    let mut tokens = theme.tokens.clone();
+    tokens.insert(name.to_owned(), given);
+    let (token, why) = rules::problems(&theme.terminal, &tokens)
+        .into_iter()
+        .find(|problem| !before.contains(problem))?;
+    Some(if token == name {
+        why.to_string()
+    } else {
+        format!("`{token}`: {why}")
+    })
+}
+
 /// `theme` of the color `name` of `value` in place of its own, as a value
 /// shown before it is written: a key of `[terminal]` or a color of its
 /// palette, a color, or a token, a color or an expression; why not of a
 /// value that does not read.
 pub fn with_value(theme: &mut Theme, name: &str, value: &str) -> Result<(), String> {
-    if !lokyr_plugin_sdk::theme::is_terminal_color(name) {
+    if !is_terminal_color(name) {
         let value = value
             .parse::<TokenValue>()
             .map_err(|e| format!("`{name}` is left out, as {e}"))?;

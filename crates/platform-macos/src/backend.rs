@@ -7,11 +7,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use lokyr_platform_core::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
-    DoubleTaps, DragImage, DragMotion, Error, Fill, GlobalKey, Layer, LayerPlace, MainMenu,
-    MenuItem, MenuRole, Modifier, Platform, Point, PointerArea, PointerShape, PopUpButton,
-    QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target,
-    TimerId, Titlebar, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle, WindowId,
-    WindowSize,
+    DoubleTaps, DragAnswer, DragImage, DragMotion, DragOut, Error, Fill, GlobalKey, Layer,
+    LayerPlace, MainMenu, MenuItem, MenuRole, Modifier, Pixels, Platform, Point, PointerArea,
+    PointerShape, PopUpButton, PreviewFile, QuickPlace, SavePanelId, ScreenPoint, ScreenRect,
+    Scrollers, Shortcut, Size, Sweep, Target, TimerId, Titlebar, Trail, Usage, Waker,
+    WindowAttributes, WindowEvent, WindowHandle, WindowId, WindowSize,
 };
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
@@ -130,6 +130,27 @@ pub(crate) struct Backend {
 pub(crate) type AutomationReply = Box<dyn FnOnce(lokyr_platform_core::automation::Answer)>;
 
 impl Backend {
+    /// Closes the system's preview if `window`, which goes or hides, asked
+    /// for what it shows.
+    fn close_preview_of(&self, window: WindowId) {
+        if let Some(shared) = self.shared.upgrade()
+            && let Some(preview) = shared.preview()
+        {
+            preview.close_of(window);
+        }
+    }
+
+    /// The application ends: its preview closes, and what it showed of its
+    /// own goes, as nothing is dropped where the system ends the process.
+    fn end(&mut self) {
+        self.quit = true;
+        if let Some(shared) = self.shared.upgrade()
+            && let Some(preview) = shared.preview()
+        {
+            preview.leave();
+        }
+    }
+
     pub(crate) fn new(mtm: MainThreadMarker, shared: Weak<Shared>, waker: Waker) -> Self {
         Self {
             mtm,
@@ -255,7 +276,7 @@ impl Backend {
     /// Ends the application now, without waiting for the app: its handler
     /// panicked.
     pub(crate) fn quit_now(&mut self) {
-        self.quit = true;
+        self.end();
     }
 
     /// Notes whether the system started the app of its own.
@@ -416,6 +437,40 @@ impl Backend {
         self.last_id += 1;
         self.last_id
     }
+
+    /// Opens the open panel of a folder on `window`, or of a file of the
+    /// extensions `files` where given, which shows `start` first, of
+    /// `message` over it.
+    fn show_open_panel(
+        &mut self,
+        window: WindowId,
+        (files, start, message): (Option<&[String]>, Option<&std::path::Path>, &str),
+    ) -> SavePanelId {
+        let id = SavePanelId::new(self.next_id());
+        match self.windows.get(&window) {
+            Some(shown) => {
+                let panel = crate::open_panel::begin_one(
+                    self.mtm,
+                    shown.ns_window(),
+                    (files, start, message),
+                    self.shared.clone(),
+                    id,
+                );
+                self.save_panels.insert(id, Some((panel, window)));
+            }
+            // Of a window not there, a panel that the user never saw.
+            None => {
+                self.save_panels.insert(id, None);
+                if let Some(shared) = self.shared.upgrade() {
+                    shared.enqueue(Pending::App(AppEvent::SavePanelClosed {
+                        panel: id,
+                        path: None,
+                    }));
+                }
+            }
+        }
+        id
+    }
 }
 
 impl Platform for Backend {
@@ -424,7 +479,7 @@ impl Platform for Backend {
     }
 
     fn quit(&mut self) {
-        self.quit = true;
+        self.end();
     }
 
     fn refuse_quit(&mut self) {
@@ -662,6 +717,11 @@ impl Platform for Backend {
     }
 
     fn show_quick_window(&mut self, window: WindowId, place: Option<&QuickPlace>) {
+        // The preview gives the keyboard back before the window hides, which
+        // gives it back to the app that had it.
+        if place.is_none() {
+            self.close_preview_of(window);
+        }
         if let Some(window) = self.windows.get(&window) {
             window.show_quick(place);
         }
@@ -679,6 +739,7 @@ impl Platform for Backend {
         let Some(closing) = self.windows.remove(&window) else {
             return;
         };
+        self.close_preview_of(window);
         // One that left full screen to hide waits for nothing more, nor
         // does anything wait for it.
         let waiting = self.full_screen.closed(window);
@@ -748,6 +809,12 @@ impl Platform for Backend {
         }
     }
 
+    fn show_trail(&mut self, window: WindowId, trail: Option<&Trail>) {
+        if let Some(window) = self.windows.get(&window) {
+            window.show_trail(trail);
+        }
+    }
+
     fn request_frame(&mut self, window: WindowId) {
         let Some(open) = self.windows.get(&window) else {
             return;
@@ -809,6 +876,7 @@ impl Platform for Backend {
         // Shown, it waits for the windows that leave full screen to hide;
         // hidden, nothing waits for it any more, its latest wish.
         if hidden {
+            self.close_preview_of(window);
             self.full_screen.hidden(window);
         } else if self.full_screen.holds() {
             self.full_screen.wait(window, Waiting::Show);
@@ -1048,30 +1116,17 @@ impl Platform for Backend {
         start: Option<&std::path::Path>,
         message: &str,
     ) -> SavePanelId {
-        let id = SavePanelId::new(self.next_id());
-        match self.windows.get(&window) {
-            Some(shown) => {
-                let panel = crate::open_panel::begin_folder(
-                    self.mtm,
-                    shown.ns_window(),
-                    (start, message),
-                    self.shared.clone(),
-                    id,
-                );
-                self.save_panels.insert(id, Some((panel, window)));
-            }
-            // Of a window not there, a panel that the user never saw.
-            None => {
-                self.save_panels.insert(id, None);
-                if let Some(shared) = self.shared.upgrade() {
-                    shared.enqueue(Pending::App(AppEvent::SavePanelClosed {
-                        panel: id,
-                        path: None,
-                    }));
-                }
-            }
-        }
-        id
+        self.show_open_panel(window, (None, start, message))
+    }
+
+    fn show_file_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        extensions: &[String],
+        message: &str,
+    ) -> SavePanelId {
+        self.show_open_panel(window, (Some(extensions), start, message))
     }
 
     fn choose_files(&mut self, window: WindowId, extensions: &[&str], message: &str) {
@@ -1211,6 +1266,34 @@ impl Platform for Backend {
         }
     }
 
+    fn answer_drag(&mut self, window: WindowId, answer: DragAnswer) {
+        if let Some(window) = self.windows.get(&window) {
+            window.answer_drag(answer);
+        }
+    }
+
+    fn dragged_data(&self, window: WindowId, kind: &str, most: usize) -> Option<Vec<u8>> {
+        self.windows.get(&window)?.dragged_data(kind, most)
+    }
+
+    fn start_drag_out(&mut self, window: WindowId, drag: DragOut) -> bool {
+        self.windows
+            .get(&window)
+            .is_some_and(|window| window.start_drag_out(&drag))
+    }
+
+    fn show_drag_out(&mut self, window: WindowId, picture: Option<Pixels>) {
+        if let Some(window) = self.windows.get(&window) {
+            window.show_drag_out(picture.as_ref());
+        }
+    }
+
+    fn cancel_drag_out(&mut self, window: WindowId) {
+        if let Some(window) = self.windows.get(&window) {
+            window.cancel_drag_out();
+        }
+    }
+
     fn set_pointer_shape(&mut self, window: WindowId, shape: PointerShape) {
         if let Some(window) = self.windows.get(&window) {
             window.set_pointer_shape(shape);
@@ -1344,6 +1427,27 @@ impl Platform for Backend {
         open::reveal(target)
     }
 
+    fn preview_texts(&self) -> lokyr_platform_core::PreviewTexts {
+        std::sync::Arc::new(crate::quick_look::text_of)
+    }
+
+    fn quick_look(
+        &mut self,
+        window: WindowId,
+        target: &Target,
+        text: Option<PreviewFile>,
+    ) -> Result<(), Error> {
+        target.check_previewed()?;
+        let (Some(open), Some(shared)) = (self.windows.get(&window), self.shared.upgrade()) else {
+            return Err(Error::Open(
+                target.location.clone(),
+                "its window closed".to_owned(),
+            ));
+        };
+        let over = (window, open.ns_window());
+        crate::quick_look::show(self.mtm, &shared, over, (target, text))
+    }
+
     fn open_in_text_editor(&mut self, path: &Path) -> Result<(), Error> {
         open::in_text_editor(path, self.waker.clone())
     }
@@ -1388,6 +1492,14 @@ impl Platform for Backend {
         Some(std::sync::Arc::new(|data: &[u8]| {
             objc2::rc::autoreleasepool(|_| decoded(data))
         }))
+    }
+
+    fn image_sizer(&self) -> Option<lokyr_platform_core::ImageSizer> {
+        Some(std::sync::Arc::new(
+            |data: memmap2::MmapMut, wanted: &dyn Fn((u32, u32)) -> (u32, u32)| {
+                objc2::rc::autoreleasepool(|_| crate::image_files::sized(data, wanted))
+            },
+        ))
     }
 
     fn set_app_icon(&mut self, icon: Option<&Path>) -> Result<(), Error> {
@@ -1597,46 +1709,14 @@ const MOST_DECODED: usize = 16_000_000;
 /// premultiplied RGBA; none of data that does not decode, or of an image
 /// of more pixels than [`MOST_DECODED`].
 fn decoded(data: &[u8]) -> Option<lokyr_platform_core::Pixels> {
-    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-    use objc2_core_graphics::{
-        CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo,
-        CGImageByteOrderInfo, kCGColorSpaceSRGB,
-    };
     let data = NSData::with_bytes(data);
     let rep = objc2_app_kit::NSBitmapImageRep::imageRepWithData(&data)?;
     let image = rep.CGImage()?;
-    let (width, height) = (CGImage::width(Some(&image)), CGImage::height(Some(&image)));
-    if width == 0 || height == 0 || width.saturating_mul(height) > MOST_DECODED {
+    let (width, height) = crate::image_files::size_of(&image);
+    if width.saturating_mul(height) > MOST_DECODED {
         return None;
     }
-    let mut rgba = vec![0_u8; width * height * 4];
-    // SAFETY: the framework's constant, a name that it keeps.
-    let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
-    let info = CGImageAlphaInfo::PremultipliedLast.0 | CGImageByteOrderInfo::Order32Big.0;
-    // SAFETY: the buffer holds `height` rows of `width` pixels of four
-    // bytes, which the context writes while it lives, within this function.
-    let context = unsafe {
-        CGBitmapContextCreate(
-            rgba.as_mut_ptr().cast(),
-            width,
-            height,
-            8,
-            width * 4,
-            Some(&space),
-            info,
-        )
-    }?;
-    let whole = CGRect::new(
-        CGPoint::new(0.0, 0.0),
-        CGSize::new(width as f64, height as f64),
-    );
-    CGContext::draw_image(Some(&context), whole, Some(&image));
-    drop(context);
-    Some(lokyr_platform_core::Pixels {
-        width: u32::try_from(width).ok()?,
-        height: u32::try_from(height).ok()?,
-        rgba,
-    })
+    crate::image_files::pixels_of(&image)
 }
 
 #[cfg(test)]

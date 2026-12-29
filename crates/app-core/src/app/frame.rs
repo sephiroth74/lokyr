@@ -32,9 +32,12 @@ use lokyr_vt_core::terminal::{MouseTracking, StickyWhileRunning};
 
 use super::access;
 use super::chrome;
+use super::input::REFRESH;
 use super::menus::menu_context;
 use super::pane_motion;
+use super::suggestions;
 use super::surfaces;
+use super::trail;
 use super::{App, FLASH_OPACITY, GLYPHS_BUDGET, PointerTold, UNDRAWN_CELL};
 use crate::drawing::{Backend, Drawing};
 use crate::output_bench::Phases;
@@ -692,6 +695,8 @@ impl<B: Backend> App<B> {
         let size = platform.window_size(window)?;
         let room = self.windows.get(&window)?.panes_room?;
         let (width, height) = self.cell_pixels(size.scale);
+        let pixels = (size.pixels.width, size.pixels.height);
+        let wallpaper = self.wallpaper_of(platform, window, pixels, size.scale);
         // The picture of the panes alone, of no cards.
         let gap = self.gap(platform, size.scale, false);
         let variant = self.variant(platform, window);
@@ -708,6 +713,15 @@ impl<B: Backend> App<B> {
             None,
         );
         let background = cells::background(self.workspace.pane(shown.active_pane())?.snapshot());
+        // The background's image, its part behind the room.
+        let room_shown = Rect {
+            x: 0,
+            y: 0,
+            width: room.width,
+            height: room.height,
+        };
+        let image =
+            wallpaper.and_then(|image| image.from_corner((room.x, room.y)).over(room_shown));
         let drawing = self.drawing.as_mut()?;
         let oldest = drawing.renderer.drawing_from();
         drawing.font.set_drawing(oldest);
@@ -740,7 +754,10 @@ impl<B: Backend> App<B> {
         }
         let list = DisplayList {
             background,
-            items: batches.into_iter().map(Item::Cells).collect(),
+            items: image
+                .into_iter()
+                .chain(batches.into_iter().map(Item::Cells))
+                .collect(),
             frame: drawing.font.atlas_frame(),
         };
         let updates = drawing.font.texture_updates();
@@ -873,6 +890,10 @@ impl<B: Backend> App<B> {
         // The panes' views that changed, for the plugins that follow them.
         let tells_viewports = self.plugins.subscribes(plugins::VIEWPORT_CHANGED);
         let mut viewports = Vec::new();
+        // The lines typed at their prompts that changed, likewise.
+        let tells_lines =
+            self.plugins.subscribes(plugins::LINE_CHANGED) || self.keymap.mentions(super::PROMPT);
+        let mut lines = Vec::new();
         // The half of a pane that a tab's drag lights up.
         let lit = self.lit_half(window);
         // A window of no pane, as of the settings tab, draws its chrome and
@@ -1067,6 +1088,9 @@ impl<B: Backend> App<B> {
             .tmux_room
             .take()
             .and_then(|(tab, cells)| self.workspace.tell_tmux_size(&tab, cells, now));
+        // When the first of the animated images that the panes show has
+        // another frame.
+        let mut images_due: Option<Instant> = None;
         let mut others = false;
         let mut split_output = false;
         // The panes other than the split pane and the one with the keyboard
@@ -1109,9 +1133,12 @@ impl<B: Backend> App<B> {
             if view.pane != active {
                 pane.set_sticky_prompts(sticky);
                 pane.set_sticky_while_running(while_running);
+                pane.set_tells_line(tells_lines);
                 let share = pane.snapshot().fraction();
                 let updated = pane.update();
+                images_due = sooner(images_due, pane.images_due());
                 viewports.extend(pane.viewport_changed().map(|now| (view.pane, now)));
+                lines.extend(pane.line_changed().map(|line| (view.pane, line)));
                 others |= updated;
                 split_output |= updated && Some(view.pane) == split;
                 if updated && Some(view.pane) != split && pane.runs_program() {
@@ -1142,10 +1169,13 @@ impl<B: Backend> App<B> {
         // Output starts the cursor blinking again, on, as a key does.
         pane.set_sticky_prompts(sticky);
         pane.set_sticky_while_running(while_running);
+        pane.set_tells_line(tells_lines);
         let share = pane.snapshot().fraction();
         let output = pane.update();
+        images_due = sooner(images_due, pane.images_due());
         self.pointer_shifted |= shifted_under(self.pointer_told, active, pane, share);
         viewports.extend(pane.viewport_changed().map(|now| (active, now)));
+        lines.extend(pane.line_changed().map(|line| (active, line)));
         if tells_viewports {
             for (pane, viewport) in viewports {
                 self.plugins.post(plugins::Event::ViewportChanged {
@@ -1154,7 +1184,17 @@ impl<B: Backend> App<B> {
                 });
             }
         }
+        for (pane, line) in lines {
+            self.plugins.post(plugins::Event::LineChanged {
+                pane: plugins::host::PaneId(pane.get()),
+                line,
+            });
+        }
         self.pointer_text_changed |= output && text_changed_under(self.pointer_told, active, pane);
+        if output {
+            suggestions::settle_typed(state, pane);
+            suggestions::settle_hidden(state, pane);
+        }
         let copied = started.map(|_| Instant::now());
         if output {
             state.blink.restart(now);
@@ -1292,6 +1332,9 @@ impl<B: Backend> App<B> {
                 state.backdrop = backdrop;
             }
         }
+        // The image over that background, once its file is read.
+        let pixels = (size.pixels.width, size.pixels.height);
+        let wallpaper = self.wallpaper_of(&*platform, window, pixels, size.scale);
         // The title reads over the background, as the window takes the
         // appearance of its background where it is not the app's.
         let own = appearance_over(background, platform.appearance());
@@ -1328,6 +1371,10 @@ impl<B: Backend> App<B> {
             Some(_) => self.workspace.pane(active).map(|pane| {
                 let mut context = menu_context(pane.snapshot(), pane.read_only());
                 super::input::hold_selected_blocks(&self.plugins, pane, &mut context);
+                super::hold_prompt(pane, &mut context);
+                if state.suggestion.is_some() {
+                    context.hold(suggestions::CONTEXT);
+                }
                 context
             }),
             None => Some(lokyr_kernel::keymap::Context::new(Vec::<&str>::new())),
@@ -1638,12 +1685,56 @@ impl<B: Backend> App<B> {
             );
             other_batches = other_cells(&others_drawn, &cell, colors, hollow, look, dim, font);
         }
+        // The theme's tokens of the window's look, which its chrome takes.
+        if state
+            .chrome_tokens
+            .as_ref()
+            .is_none_or(|(kept, _)| *kept != chrome_look)
+        {
+            state.chrome_tokens = Some((chrome_look, chrome_tokens(&self.theme, chrome_look)));
+        }
         // A search's matches over the cells, and the plugins' decorations
         // over the text and their labels, under the composition.
         cells::highlight(&mut batch, snapshot, match_colors);
         cells::decorate(&mut batch, snapshot, &cell);
         cells::annotate(&mut batch, snapshot, &cell, look.annotation);
         cells::labels(&mut batch, snapshot, &cell, label_colors, font);
+        // The line suggested for the one typed at the prompt, after the
+        // cursor, and the key that takes it.
+        let (suggested, key_caps) = self
+            .plugins
+            .subscribes(plugins::LINE_CHANGED)
+            .then(|| suggestions::shown(&self.plugins, state, pane))
+            .flatten()
+            .and_then(|shown| {
+                let writer = platform.shortcut_writer();
+                let keys = shown
+                    .key_cap
+                    .then(|| suggestions::keys(&self.keymap, super::TAKE_SUGGESTION, writer))
+                    .flatten();
+                let (_, tokens) = state.chrome_tokens.as_ref()?;
+                suggestions::draw(
+                    (&mut batch, snapshot),
+                    (active, &shown, keys.as_deref()),
+                    rows.corner((x, y)),
+                    text.faint_opacity.value(),
+                    (tokens, size.scale as f32, chrome_dark),
+                    font,
+                )
+            })
+            .unzip();
+        let key_caps = key_caps.unwrap_or_default();
+        // A client of accessibility reads the line as it comes and goes.
+        let line = |shown: &Option<suggestions::Shown>| {
+            shown.as_ref().map(|shown| (shown.pane, shown.line.clone()))
+        };
+        if asked && line(&suggested) != line(&state.suggestion) {
+            state.access_changed = true;
+            if self.access_timer.is_none() {
+                self.access_timer = Some(platform.start_timer(now + access::RATE));
+            }
+        }
+        state.suggestion = suggested;
         if let Some(preedit) = &state.preedit {
             cells::preedit(&mut batch, snapshot, &cell, preedit, font);
         }
@@ -1713,6 +1804,7 @@ impl<B: Backend> App<B> {
                     (snapshot, *corner, (size.columns, size.rows), rows)
                 }),
             );
+            let mut key_caps = Some(key_caps);
             let batches = std::iter::once(batch).chain(other_batches);
             let ids = std::iter::once(active).chain(others.iter().map(|(pane, _)| pane.id()));
             for (((snapshot, corner, size, rows), batch), id) in shown.zip(batches).zip(ids) {
@@ -1721,6 +1813,7 @@ impl<B: Backend> App<B> {
                     &*platform,
                     snapshot.images(),
                     super::inline_images::Grid {
+                        pane: id.get(),
                         corner,
                         up: rows.up,
                         cell: cell_size,
@@ -1737,6 +1830,8 @@ impl<B: Backend> App<B> {
                     drawn.extend(layers.under);
                     drawn.push(Item::Cells(text));
                 }
+                // The first pane is the one with the keyboard.
+                drawn.extend(key_caps.take().unwrap_or_default());
                 // A floating pane's, over the layout's, in its own layer,
                 // and one's that slides.
                 if layered(id) {
@@ -1756,15 +1851,7 @@ impl<B: Backend> App<B> {
             (size.scale, bar_padding),
             (now, reduced),
         );
-        // The slots' views over the panes, of the theme's tokens of the
-        // window's look.
-        if state
-            .chrome_tokens
-            .as_ref()
-            .is_none_or(|(kept, _)| *kept != chrome_look)
-        {
-            state.chrome_tokens = Some((chrome_look, chrome_tokens(&self.theme, chrome_look)));
-        }
+        // The slots' views over the panes.
         let Some((_, tokens)) = state.chrome_tokens.as_ref() else {
             return;
         };
@@ -1819,12 +1906,26 @@ impl<B: Backend> App<B> {
             .filter(|(pane, _)| !slides(*pane))
             .map(|&(_, card)| card)
             .collect();
+        // The background's image over the window's background, or over each
+        // card's, under all that the panes draw and under an opaque
+        // titlebar.
+        let mut beneath: Vec<Item> = Vec::new();
         if !resting.is_empty() {
-            items.insert(
-                0,
-                lokyr_ui_core::cards::boxes(&resting, card_look, size.scale),
-            );
+            beneath.push(lokyr_ui_core::cards::boxes(&resting, card_look, size.scale));
         }
+        if let Some(image) = &wallpaper {
+            if cards.is_empty() {
+                beneath.extend(image.over(Rect {
+                    x: 0,
+                    y: 0,
+                    width: size.pixels.width,
+                    height: size.pixels.height,
+                }));
+            } else {
+                beneath.extend(resting.iter().filter_map(|card| image.over(card.room)));
+            }
+        }
+        items.splice(0..0, beneath);
         // The commands' blocks as the plugins ask: a failed one's tint and
         // their dividers across each pane, its paddings too, then the marks
         // of the panes' gutters, in their paddings at the cells' left, along
@@ -1967,7 +2068,13 @@ impl<B: Backend> App<B> {
                 .find(|&&(of, _)| of == pane)
                 .and_then(|&(_, room)| cards.iter().find(|card| card.room == room))
                 .map_or(background.with_alpha(opacity), |card| card.fill);
-            pinned.push(Item::Shapes(vec![band(at.1, height, under, true)]));
+            let under = band(at.1, height, under, true);
+            // Of the background's image as the rows show it, which a
+            // floating pane has none of.
+            let image = wallpaper.as_ref().filter(|_| !floating_ids.contains(&pane));
+            let image = image.and_then(|image| image.over(under.rect));
+            pinned.push(Item::Shapes(vec![under]));
+            pinned.extend(image);
             let mut batch = cells::cells_with(sticky, &cell, at, None, None, look, font);
             cells::fade(&mut batch, background, dim);
             pinned.push(Item::Cells(batch));
@@ -2492,6 +2599,7 @@ impl<B: Backend> App<B> {
                     }]));
                 }
             }
+            strata.extend(wallpaper.as_ref().and_then(|image| image.over(slide.tile)));
             let rings = [
                 (&broadcasting, "broadcast.ring"),
                 (&waiting, "progress.paused"),
@@ -2676,6 +2784,10 @@ impl<B: Backend> App<B> {
                 .filter(|bar| bar.look.opacity > 0.0 && !floating_ids.contains(&bar.pane))
                 .map(|bar| points(&bar.area, PointerShape::Arrow)),
         );
+        // The arrow over a suggestion's key, whose click opens its menu.
+        if let Some(caps) = state.suggestion.as_ref().and_then(|shown| shown.caps) {
+            areas.push(points(&caps, PointerShape::Arrow));
+        }
         // The hand over the decorations that ask for it, as a link's that
         // Command underlines, of every pane, under the bar.
         for &(pane, corner) in &pointed {
@@ -2829,6 +2941,12 @@ impl<B: Backend> App<B> {
         // bar fades or a pane animates.
         if chrome::animating(&state.chrome, now) || bars.fading || state.pane_motions.moving() {
             platform.request_frame(window);
+        }
+        // The next frame of the animated images at its own time, of no frame
+        // between, nor faster than the display shows them.
+        if let Some(due) = images_due {
+            let refresh = platform.refresh_interval(window).unwrap_or(REFRESH);
+            platform.request_frame_at(window, due.max(now + refresh));
         }
         // The grid's size, at the content's centre, while the window
         // resizes.
@@ -3018,6 +3136,11 @@ impl<B: Backend> App<B> {
         // headroom: its layer of extended range, its color brighter.
         let hdr = (config.hdr && headroom > 1.0).then(|| config.hdr_brightness.encoded());
         state.cursor_layer.extend(hdr.is_some());
+        // Its shape, which a jump's trail takes, of white at most.
+        let cursor_shape = cursor_cells
+            .as_ref()
+            .and_then(|(_, _, cells)| cells.cursor)
+            .filter(|_| config.trail);
         let cursor_cells = cursor_cells.map(|(column, row, mut cells)| {
             if let (Some(factor), Some(cursor)) = (hdr, cells.cursor.as_mut()) {
                 cursor.color = brighter(cursor.color, factor);
@@ -3057,6 +3180,7 @@ impl<B: Backend> App<B> {
                 duration,
                 easing: easing_of(curve),
             });
+        let was = state.cursor_layer.place;
         show_layer(
             platform,
             drawing,
@@ -3066,6 +3190,32 @@ impl<B: Backend> App<B> {
             size.scale,
             (shown_cursor.and_then(|(_, blink)| blink), slide),
         );
+        // A jump of the cursor's own, as the user's keys have it go, leaves
+        // a trail, as the config says, but where nothing animates; what
+        // moves under a trail that shows takes it away.
+        let drawn_at = Instant::now();
+        let answers = pane.answers(drawn_at)
+            || self
+                .plugins
+                .holds_cursor(lokyr_kernel::plugins::host::PaneId(active.get()));
+        #[cfg(test)]
+        let answers = self.cursor_answers.unwrap_or(answers);
+        if !moved_alone {
+            trail::end(platform, window, &mut state.trail, drawn_at);
+        } else if let Some(shape) = &cursor_shape
+            && answers
+            && !reduced
+        {
+            let moved = trail::Move {
+                was,
+                is: state.cursor_layer.place,
+                shape,
+                cell: (cell.width, cell.height),
+                scale: size.scale,
+                slide,
+            };
+            trail::follow(platform, window, &mut state.trail, &moved, drawn_at);
+        }
         // The text that blinks, into its layer, over its rows, with a cell's
         // margin on each side, which glyphs that go past their cells take.
         let text_shown = text_cells.map(|(row, mut cells)| {
@@ -3170,6 +3320,12 @@ fn note_shown(note: &str, width: f32, scale: f32) -> String {
     shown.truncate(shown.trim_end().len());
     shown.push('…');
     shown
+}
+
+/// The sooner of two times that a frame is due at, of which either may be
+/// none.
+fn sooner(due: Option<Instant>, other: Option<Instant>) -> Option<Instant> {
+    due.into_iter().chain(other).min()
 }
 
 /// The glyph of `shown`, of the terminal's font, for a text of the app's
@@ -4231,7 +4387,7 @@ fn brighter(color: Color, factor: f32) -> Color {
 }
 
 /// The platform's curve of `curve`.
-fn easing_of(curve: cursor::Curve) -> Easing {
+pub(super) fn easing_of(curve: cursor::Curve) -> Easing {
     match curve {
         cursor::Curve::Linear => Easing::Linear,
         cursor::Curve::EaseIn => Easing::EaseIn,

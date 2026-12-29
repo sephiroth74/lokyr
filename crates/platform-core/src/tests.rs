@@ -860,6 +860,27 @@ fn the_fake_draws_the_fills_as_a_test_says_and_keeps_them() {
 }
 
 #[test]
+fn the_fake_keeps_the_trails_that_the_app_shows_and_takes_away() {
+    let (mut fake, _, window) = started();
+    let trail = Trail {
+        tail: Point { x: 10.0, y: 20.0 },
+        head: Point { x: 10.0, y: 20.0 },
+        to: Point { x: 90.0, y: 20.0 },
+        size: Size {
+            width: 8.0,
+            height: 16.0,
+        },
+        color: [0.0, 0.5, 1.0, 0.5],
+        duration: Duration::from_millis(200),
+        easing: Easing::EaseOut,
+        slide: None,
+    };
+    fake.show_trail(window, Some(&trail));
+    fake.show_trail(window, None);
+    assert_eq!(fake.window(window).unwrap().trails, [Some(trail), None]);
+}
+
+#[test]
 fn a_frame_on_no_screen_goes_onto_the_nearest_within_its_area() {
     let main = ScreenRect {
         x: 0.0,

@@ -31,6 +31,14 @@ pub enum StringEnd {
 /// rest of it never reaches the handler.
 #[allow(unused_variables)]
 pub trait Handler {
+    /// Starts the bytes that the parser is given, once each time that it is
+    /// given some, before anything that it finds in them.
+    fn input_start(&mut self) {}
+
+    /// Ends the bytes that [`Handler::input_start`] started, after all that
+    /// the parser found in them, or in those that it took before it stopped.
+    fn input_end(&mut self) {}
+
     /// Prints a character.
     fn print(&mut self, c: char) {}
 
@@ -100,6 +108,18 @@ pub trait Handler {
 
     /// Ends the APC string.
     fn apc_end(&mut self, end: StringEnd) {}
+
+    /// Whether the bytes after the APC or the DCS string that just ended, or
+    /// after the part of a DCS string that just came, are to wait: for what
+    /// is the caller's to give first, as the file of an image that a string
+    /// names, or for the caller to hand on what it holds as it parses, after
+    /// strings of much work. [`Parser::advance_until`] stops there. False by
+    /// default.
+    ///
+    /// [`Parser::advance_until`]: super::Parser::advance_until
+    fn holds(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

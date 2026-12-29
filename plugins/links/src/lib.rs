@@ -5,31 +5,37 @@
 //! around it, a relative path from the working directory of the program in
 //! the pane's foreground. A file opens in its application, a directory in
 //! the file manager. Its other commands of a cell, which the pane's context
-//! menu lists, copy what would open, and open a window or a tab in the
-//! folder of the path there. Its hints label what the focused pane shows
+//! menu lists, copy what would open, show it in the system's preview, which
+//! a force click and a key do too, and open a window or a tab in the folder
+//! of the path there. Its hints label what the focused pane shows
 //! that the keyboard may pick, URLs, paths, a path's line, hashes of git's
 //! and IP addresses, of one or two letters each, the shortest for those
 //! nearest the cursor, which the letters typed pick and Escape leaves.
-//! It depends on the plugin SDK, and on `regex-automata` for the hints'
-//! patterns of the config.
+//! Its smart selection, which the system's keymap binds to four clicks,
+//! selects what the cell is part of, whole: a link's text, a URL, a path and
+//! its line, a mail or an IP address, a hash, a match of the config's
+//! patterns, or the text between quotes. It depends on the plugin SDK, and
+//! on `regex-automata` for the patterns of the config.
 
 #![forbid(unsafe_code)]
 
 mod hints;
 mod scan;
+mod smart;
 
 use lokyr_plugin_sdk::command::{
     Args, Capability, Category, Code, Command, Error, Kind, Param, Value,
 };
 use lokyr_plugin_sdk::host::{
     DecorationLook, LONGEST_NOTICE, MOST_REACH, NoticeLevel, OPEN_SCHEMES, PaneId, Underline,
-    file_host, scheme_opens, url_scheme,
+    file_host, is_previewed, scheme_opens, url_scheme,
 };
 use lokyr_plugin_sdk::message::Data;
 use lokyr_plugin_sdk::message::{Event, POINTER};
 use lokyr_plugin_sdk::plugin::{Cx, Plugin};
 use lokyr_plugin_sdk::ui::{Anchor, Corner, PanelId, PanelOptions, Role, UiEvent, ViewId};
 use lokyr_plugin_sdk::view::{Edges, Layout, Length, Node, Style, Token, UiEventKind};
+use regex_automata::meta::Regex;
 
 pub use scan::{Found, Place, find};
 
@@ -53,6 +59,17 @@ const HINTS: &str = "links.hints";
 /// select, around, while the hints show.
 const HINTS_ACTION: &str = "links.hints-action";
 
+/// Shows the file or the folder of the path at the cell in the file
+/// manager, selected.
+const REVEAL: &str = "links.reveal";
+/// Shows the file, the folder or the page at the cell in the system's
+/// preview; of none, as a key gives it over another pane, at the pointer's
+/// while Command is held.
+const QUICK_LOOK: &str = "links.quick-look";
+/// Selects what the cell of its `column` and `row` is part of, in the
+/// focused pane.
+const SMART_SELECT: &str = "links.smart-select";
+
 /// The panel of the hints, whose field takes the letters typed, and its
 /// field's key.
 const HINTS_PANEL: &str = "hints";
@@ -74,7 +91,7 @@ static CATALOGS: [(&str, &str); 2] = [
 
 /// The English of the messages that the plugin shows, where the host gives
 /// none, as English's catalog has them.
-const ENGLISH: [(&str, &str); 10] = [
+const ENGLISH: [(&str, &str); 14] = [
     ("hints-placeholder", "Type a hint"),
     ("hints-action-open", "Open"),
     ("hints-action-copy", "Copy"),
@@ -93,6 +110,14 @@ const ENGLISH: [(&str, &str); 10] = [
         "The hints' alphabet `{ $alphabet }` isn't lowercase letters and digits, each once: the hints keep the default",
     ),
     (
+        "smart-pattern-refused",
+        "The smart selection `{ $name }` has a pattern that doesn't read: { $error }",
+    ),
+    (
+        "smart-url-refused",
+        "The smart selection `{ $name }` has a URL that doesn't open, `{ $url }`: only { $schemes } URLs open",
+    ),
+    (
         "hints-pick-failed",
         "Couldn't use the hint `{ $hint }`: { $error }",
     ),
@@ -100,6 +125,14 @@ const ENGLISH: [(&str, &str); 10] = [
         "path-elsewhere",
         "`{ $path }` is on { $host }, not on this Mac. A file's line opens there in an editor \
          that reaches it over ssh, such as VS Code, when `[links] editor` names it",
+    ),
+    (
+        "quick-look-elsewhere",
+        "`{ $path }` is on { $host }, not on this Mac: Quick Look shows this Mac's files alone",
+    ),
+    (
+        "quick-look-nothing",
+        "No link or path under the pointer. Point at one, then use Quick Look's shortcut",
     ),
 ];
 
@@ -141,7 +174,9 @@ type Candidate = (String, Option<Span>, Option<Place>);
 
 /// The plugin of the links, and the link that it underlines, while
 /// Command is held over it: its pane, its cells and its decoration; the
-/// hints that it shows; and the patterns of its config.
+/// cell under the pointer meanwhile; the hints that it shows; and the
+/// patterns of its config, of the hints and
+/// of the smart selection.
 ///
 /// A call that fails loses its writes, and the plugin's state stays as the
 /// call found it: each call changes the state last, once nothing more can
@@ -149,11 +184,15 @@ type Candidate = (String, Option<Span>, Option<Place>);
 #[derive(Debug, Default)]
 pub struct Links {
     underlined: Option<(PaneId, Span, u64)>,
+    /// The pane and the cell under the pointer while Command is held, as the
+    /// host tells every move of it alone meanwhile.
+    pointed: Option<(PaneId, (u16, i64))>,
     hints: Option<Shown>,
     /// The closes of the hints' panel that the plugin made itself, whose
     /// events it skips, as the hints that show then are new ones.
     closing: usize,
     patterns: Vec<hints::Pattern>,
+    smart: Vec<hints::Pattern>,
     /// The letters of the labels, of the config's `alphabet`; the
     /// default's of none.
     alphabet: Option<String>,
@@ -262,6 +301,26 @@ impl Plugin for Links {
                 Category::Clipboard,
                 Some(Capability::ClipboardWrite),
             ),
+            (
+                SMART_SELECT,
+                "Make Smart Selection",
+                Category::Edit,
+                Some(Capability::PaneView),
+            ),
+            // A page loads with no question: the user's own keys and menus,
+            // and a plugin that runs commands as the user does, alone.
+            (
+                QUICK_LOOK,
+                "Quick Look",
+                Category::View,
+                Some(Capability::UserCommands),
+            ),
+            (
+                REVEAL,
+                "Show in Finder",
+                Category::View,
+                Some(Capability::Open),
+            ),
             (NEW_WINDOW, "New Window at Folder", Category::Windows, None),
             (NEW_TAB, "New Tab at Folder", Category::Tabs, None),
         ];
@@ -337,8 +396,9 @@ impl Plugin for Links {
         }) else {
             return Ok(());
         };
+        self.pointed = at.filter(|_| mods.command).map(|at| (pane, at));
         let wanted = match at {
-            Some(at) if mods.command => hovered(cx, pane, at)?.map(|span| (pane, span)),
+            Some(at) if mods.command => self.hovered(cx, pane, at)?.map(|span| (pane, span)),
             _ => None,
         };
         if self.underlined.map(|(pane, span, _)| (pane, span)) == wanted {
@@ -358,7 +418,7 @@ impl Plugin for Links {
     fn on_command(&mut self, cx: &mut Cx<'_>, name: &str, args: Args) -> Result<(), Error> {
         match name {
             // A path's line opens in the editor at it.
-            OPEN => match aimed(cx, &args)? {
+            OPEN => match self.aimed(cx, &args)? {
                 Aimed::Opens(target, Some(place)) => cx.open_at(&target, place.line, place.column),
                 Aimed::Opens(target, None) => cx.open(&target),
                 // A file's line of another machine's opens there, in an
@@ -374,20 +434,42 @@ impl Plugin for Links {
                 }
                 Aimed::Nothing => Ok(()),
             },
-            COPY => match opening(cx, &args)? {
+            COPY => match self.opening(cx, &args)? {
                 Some(target) => cx.set_clipboard_text(&target),
                 None => Ok(()),
             },
-            NEW_WINDOW => match folder(cx, &args)? {
+            NEW_WINDOW => match self.local(cx, &args)? {
                 Some(folder) => cx.open_window_in(&folder),
                 None => Ok(()),
             },
             NEW_TAB => {
-                let (Some(folder), Some(window)) = (folder(cx, &args)?, cx.focused_window()) else {
+                let (Some(folder), Some(window)) = (self.local(cx, &args)?, cx.focused_window())
+                else {
                     return Ok(());
                 };
                 let (tab, _) = cx.new_tab_in(window, None, &folder)?;
                 cx.activate_tab(tab)
+            }
+            SMART_SELECT => match self.around(cx, &args)? {
+                Some((pane, (first, last))) => cx.select_cells(pane, first, last),
+                None => Ok(()),
+            },
+            REVEAL => match self.local(cx, &args)? {
+                Some(path) => cx.reveal_file(&path),
+                None => Ok(()),
+            },
+            QUICK_LOOK => {
+                let told = match self.previewed(cx, &args)? {
+                    Previewed::Shows(target) => return cx.quick_look(&target),
+                    Previewed::Elsewhere(path, host) => message(
+                        cx,
+                        "quick-look-elsewhere",
+                        &[("path", &path), ("host", &host)],
+                    ),
+                    Previewed::Nothing => message(cx, "quick-look-nothing", &[]),
+                };
+                let _ = cx.notify(&notice_text(&told), NoticeLevel::Info, None);
+                Ok(())
             }
             HINTS => {
                 let action = match args.get("action") {
@@ -419,18 +501,22 @@ impl Plugin for Links {
         }
     }
 
-    /// Whether the cell holds a link, a URL or a path that is there, which
-    /// opening and its copy take; and a path there, of a folder or of a
-    /// file, which a window or a tab opens in.
+    /// Whether the cell holds a link, a URL or a path that is there, or a
+    /// match that opens a URL, which opening and its copy take; a path
+    /// there, of a folder or of a file, which the file manager shows and a
+    /// window or a tab opens in; what the preview shows; and what the smart
+    /// selection takes.
     fn applies(&mut self, cx: &mut Cx<'_>, name: &str, args: &Args) -> bool {
         match name {
-            OPEN => match aimed(cx, args) {
+            OPEN => match self.aimed(cx, args) {
                 Ok(Aimed::Opens(target, _)) => cx.opens(&target).unwrap_or(false),
                 Ok(Aimed::Remote(..)) => true,
                 _ => false,
             },
-            COPY => opening(cx, args).ok().flatten().is_some(),
-            NEW_WINDOW | NEW_TAB => folder(cx, args).ok().flatten().is_some(),
+            COPY => self.opening(cx, args).ok().flatten().is_some(),
+            REVEAL | NEW_WINDOW | NEW_TAB => self.local(cx, args).ok().flatten().is_some(),
+            QUICK_LOOK => matches!(self.previewed(cx, args), Ok(Previewed::Shows(_))),
+            SMART_SELECT => self.around(cx, args).ok().flatten().is_some(),
             HINTS => cx.focused_pane().is_some(),
             HINTS_ACTION => self.hints.is_some(),
             _ => false,
@@ -654,6 +740,48 @@ impl Links {
         Ok(())
     }
 
+    /// The cells of what the cell of `args` is part of in the focused pane,
+    /// whole: the longest of the text of the link that the program gave it,
+    /// of the config's patterns' matches, the smart selection's and the
+    /// hints', and of what [`smart::things`] finds by its shape, or of a
+    /// name of a file that is there; else the text between the quotes around
+    /// it; `None` of none, and of an empty cell.
+    fn around(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Option<(PaneId, Span)>, Error> {
+        let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
+            return Ok(None);
+        };
+        let Some(line) = cx.line_text(pane, at.1, REACH)? else {
+            return Ok(None);
+        };
+        let Some(index) = index_at(&line.cells, at) else {
+            return Ok(None);
+        };
+        let chars: Vec<char> = line.text.chars().collect();
+        let mut found: Vec<smart::Range> = smart::matches(&line.text, index, self.every_pattern())
+            .into_iter()
+            .map(|(range, _)| range)
+            .collect();
+        if let Some(link) = cx.link_at(pane, at.0, at.1)? {
+            found.push(link_chars(cx, pane, &line.cells, index, &link)?);
+        }
+        found.extend(smart::things(&chars, index));
+        // A name that no slash tells, as `Makefile`, or of spaces between
+        // quotes: a path where a file has it, on this machine alone, as
+        // nothing tells of another's.
+        if remote_of(cx, pane).is_none() {
+            for (range, path) in smart::files(&chars, index) {
+                if let Some(target) = whole_path(cx, pane, &path)?
+                    && cx.opens(&target)?
+                {
+                    found.push(range);
+                }
+            }
+        }
+        Ok(smart::longest(found)
+            .or_else(|| smart::quoted(&chars, index))
+            .map(|(first, end)| (pane, cells_of(&line.cells, first, end))))
+    }
+
     /// Takes the hints that show away, their labels with them.
     fn end_hints(&mut self, cx: &mut Cx<'_>) {
         let Some(shown) = self.hints.take() else {
@@ -667,36 +795,41 @@ impl Links {
 }
 
 impl Links {
-    /// Takes the patterns of its config's `hints`, each a table of its name
-    /// of a `pattern` and a `url`, and its `alphabet`; a pattern that does
-    /// not read, a URL of a scheme that does not open, and an alphabet of
-    /// another character or of a letter twice, are left out and told in a
-    /// notice, once while the config keeps them.
+    /// Takes the patterns of its config's `hints` and `smart-selection`,
+    /// each a table of its name of a `pattern` and a `url`, and its
+    /// `alphabet`; a pattern that does not read, a URL of a scheme that does
+    /// not open, and an alphabet of another character or of a letter twice,
+    /// are left out and told in a notice, once while the config keeps them.
     fn configure(&mut self, cx: &mut Cx<'_>) {
         let Ok(config) = cx.config() else {
             return;
         };
-        let (patterns, refused) = patterns_of(&config);
-        self.patterns = patterns;
         let mut problems = Vec::new();
-        for refusal in refused {
-            problems.push(match refusal {
-                Refusal::Pattern(name, error) => message(
-                    cx,
-                    "hints-pattern-refused",
-                    &[("name", &name), ("error", &error)],
-                ),
+        let mut take = |key: &str, compiled: Compile, messages: (&str, &str)| {
+            let (patterns, refused) = patterns_of(&config, key, compiled);
+            let schemes = OPEN_SCHEMES.join(", ");
+            problems.extend(refused.into_iter().map(|refusal| match refusal {
+                Refusal::Pattern(name, error) => {
+                    message(cx, messages.0, &[("name", &name), ("error", &error)])
+                }
                 Refusal::Url(name, url) => message(
                     cx,
-                    "hints-url-refused",
-                    &[
-                        ("name", &name),
-                        ("url", &url),
-                        ("schemes", &OPEN_SCHEMES.join(", ")),
-                    ],
+                    messages.1,
+                    &[("name", &name), ("url", &url), ("schemes", &schemes)],
                 ),
-            });
-        }
+            }));
+            patterns
+        };
+        self.patterns = take(
+            "hints",
+            |pattern| Regex::new(pattern).map_err(|error| smart::why(&error)),
+            ("hints-pattern-refused", "hints-url-refused"),
+        );
+        self.smart = take(
+            "smart-selection",
+            smart::compiled,
+            ("smart-pattern-refused", "smart-url-refused"),
+        );
         self.alphabet = None;
         if let Data::Map(config) = &config
             && let Some(Data::Text(alphabet)) = config.get("alphabet")
@@ -801,28 +934,32 @@ enum Refusal {
     Url(String, String),
 }
 
-/// The patterns of `config`'s `hints`, in the order of their names, and
-/// those left out, each of why: a pattern that does not read, or a URL
-/// whose template starts with a scheme that does not open, as its opening
-/// would fail. A template that starts with a match's text is left to its
-/// opening.
-fn patterns_of(config: &Data) -> (Vec<hints::Pattern>, Vec<Refusal>) {
+/// What makes the regular expression of a pattern of the config, or tells
+/// what is wrong with it.
+type Compile = fn(&str) -> Result<Regex, String>;
+
+/// The patterns of the tables of `config`'s `key`, in the order of their
+/// names, each made by `compiled`, and those left out, each of why: a
+/// pattern that does not read, or a URL whose template starts with a scheme
+/// that does not open, as its opening would fail. A template that starts
+/// with a match's text is left to its opening.
+fn patterns_of(config: &Data, key: &str, compiled: Compile) -> (Vec<hints::Pattern>, Vec<Refusal>) {
     let mut patterns = Vec::new();
     let mut refused = Vec::new();
     let Data::Map(config) = config else {
         return (patterns, refused);
     };
-    let Some(Data::Map(hints)) = config.get("hints") else {
+    let Some(Data::Map(tables)) = config.get(key) else {
         return (patterns, refused);
     };
-    for (name, hint) in hints {
-        let Data::Map(hint) = hint else {
+    for (name, table) in tables {
+        let Data::Map(table) = table else {
             continue;
         };
-        let Some(Data::Text(pattern)) = hint.get("pattern") else {
+        let Some(Data::Text(pattern)) = table.get("pattern") else {
             continue;
         };
-        let url = match hint.get("url") {
+        let url = match table.get("url") {
             Some(Data::Text(url)) if !url.is_empty() => Some(url.clone()),
             _ => None,
         };
@@ -834,9 +971,9 @@ fn patterns_of(config: &Data) -> (Vec<hints::Pattern>, Vec<Refusal>) {
             refused.push(Refusal::Url(name.clone(), url.unwrap_or_default()));
             continue;
         }
-        match regex_automata::meta::Regex::new(pattern) {
+        match compiled(pattern) {
             Ok(regex) => patterns.push(hints::Pattern { regex, url }),
-            Err(error) => refused.push(Refusal::Pattern(name.clone(), error.to_string())),
+            Err(error) => refused.push(Refusal::Pattern(name.clone(), error)),
         }
     }
     (patterns, refused)
@@ -989,19 +1126,7 @@ fn screen_hints(
     Ok(found)
 }
 
-/// What a click on the cell of `args`' `column` and `row` opens, in the
-/// focused pane: the cell's link, or the URL or the path around it, with
-/// the working directory before a relative one, and the line and the
-/// column after a path; of the text between quotes and the word around
-/// it, the first that is there, else the word's; `None` for nothing.
-fn target(cx: &mut Cx<'_>, args: &Args) -> Result<Option<(String, Option<Place>)>, Error> {
-    Ok(match aimed(cx, args)? {
-        Aimed::Opens(target, place) => Some((target, place)),
-        Aimed::Remote(..) | Aimed::Elsewhere(..) | Aimed::Nothing => None,
-    })
-}
-
-/// What a click on the cell of `args` aims at, as [`aimed`] finds it.
+/// What a click on a cell aims at, as [`Links::aimed`] finds it.
 enum Aimed {
     /// What it opens, a URL or a path, and the line and the column after
     /// a path.
@@ -1018,53 +1143,274 @@ enum Aimed {
     Nothing,
 }
 
-/// What a click on the cell of `args` aims at, as [`target`] tells what
-/// it opens: in a pane whose shell is on another machine, as over `ssh`,
-/// a path, or a `file:` URL, names a file there, which opens nothing
-/// here, unless a URL is there too; its line opens there, as
-/// [`remote_file`] finds it.
-fn aimed(cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
-    // The registry checked that both are there, whole numbers; a row that
-    // the pane no longer holds finds nothing.
+/// What the system's preview shows of a cell, as [`Links::previewed`] finds
+/// it.
+enum Previewed {
+    /// A path that is there, or a page's URL.
+    Shows(String),
+    /// A path, as the pane shows it, of a file on another machine, of its
+    /// name, whose files the preview does not show.
+    Elsewhere(String, String),
+    /// Nothing.
+    Nothing,
+}
+
+impl Links {
+    /// What a click on the cell of `args`' `column` and `row` aims at, in the
+    /// focused pane, of what [`candidates`](Self::candidates) finds there:
+    /// the first that opens, as [`hovered`](Self::hovered) underlines it,
+    /// else the last, which a click tries even when it is not there. In a
+    /// pane whose shell is on another machine, as over `ssh`, a path, or a
+    /// `file:` URL, names a file there, which opens nothing here, but its
+    /// line opens there, as [`remote_file`] finds it.
+    fn aimed(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Aimed, Error> {
+        let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
+            return Ok(Aimed::Nothing);
+        };
+        let remote = remote_of(cx, pane);
+        // The first that names a file there which does not open, and the last
+        // of the others, an OSC 8 link, alone, or the word's.
+        let (mut elsewhere, mut last) = (None, None);
+        for (target, _, place) in self.candidates(cx, pane, at, remote.is_some())? {
+            if let Some(remote) = &remote
+                && names_file(&target)
+            {
+                if let Some((file, place)) = remote_file(cx, pane, remote, &target, place)? {
+                    return Ok(Aimed::Remote(pane, file, place));
+                }
+                elsewhere.get_or_insert(target);
+            } else if cx.opens(&target).unwrap_or(false) {
+                return Ok(Aimed::Opens(target, place));
+            } else {
+                last = Some((target, place));
+            }
+        }
+        Ok(match (last, elsewhere, remote) {
+            (Some((target, place)), ..) => Aimed::Opens(target, place),
+            (None, Some(path), Some(remote)) => Aimed::Elsewhere(path, remote.host),
+            _ => Aimed::Nothing,
+        })
+    }
+
+    /// What the cell of `args` holds that opens, as [`aimed`](Self::aimed)
+    /// finds it, if it opens here.
+    fn opening(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Option<String>, Error> {
+        Ok(match self.aimed(cx, args)? {
+            Aimed::Opens(target, _) => Some(target),
+            Aimed::Remote(..) | Aimed::Elsewhere(..) | Aimed::Nothing => None,
+        }
+        .filter(|target| cx.opens(target).unwrap_or(false)))
+    }
+
+    /// The path at the cell of `args` that is there, of a file or of a
+    /// folder, which the file manager shows, and a window or a tab opens in:
+    /// a path, or an OSC 8 link of a local file's URL, whatever a match of
+    /// the config's patterns opens there; `None` for a URL of another place,
+    /// for nothing there, and in a pane whose shell is on another machine.
+    fn local(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Option<String>, Error> {
+        let (Some(at), Some(pane)) = (cell_of(args), cx.focused_pane()) else {
+            return Ok(None);
+        };
+        if remote_of(cx, pane).is_some() {
+            return Ok(None);
+        }
+        for (target, ..) in self.candidates(cx, pane, at, false)? {
+            if let Some(path) = local_path(&target)
+                && cx.opens(&target).unwrap_or(false)
+            {
+                return Ok(Some(path));
+            }
+        }
+        Ok(None)
+    }
+
+    /// What the system's preview shows of the cell of `args` in the focused
+    /// pane, or, of no cell, of the one under the pointer while Command is
+    /// held: the first of what [`candidates`](Self::candidates) finds there
+    /// that is a file or a folder that is there, or a page's URL. In a pane
+    /// whose shell is on another machine, a path, or a `file:` URL, names a
+    /// file there, which this machine's preview does not show.
+    fn previewed(&self, cx: &mut Cx<'_>, args: &Args) -> Result<Previewed, Error> {
+        let cell = match cell_of(args) {
+            Some(at) => cx.focused_pane().map(|pane| (pane, at)),
+            None => self.pointed,
+        };
+        let Some((pane, at)) = cell else {
+            return Ok(Previewed::Nothing);
+        };
+        let remote = machine_of(cx, pane);
+        let mut elsewhere = None;
+        for (target, ..) in self.candidates(cx, pane, at, remote.is_some())? {
+            if remote.is_some() && names_file(&target) {
+                elsewhere.get_or_insert(target);
+            } else if is_previewed(&target) && cx.opens(&target).unwrap_or(false) {
+                return Ok(Previewed::Shows(target));
+            }
+        }
+        Ok(match (elsewhere, remote) {
+            (Some(path), Some(remote)) => Previewed::Elsewhere(path, remote.host),
+            _ => Previewed::Nothing,
+        })
+    }
+
+    /// The link that the cell `at` of `pane` holds and that opens, which
+    /// Command underlines: the cells of its text; `None` for none.
+    fn hovered(
+        &self,
+        cx: &mut Cx<'_>,
+        pane: PaneId,
+        at: (u16, i64),
+    ) -> Result<Option<Span>, Error> {
+        // A pane whose shell is on another machine underlines a path, which
+        // names a file there, where its line opens there.
+        let remote = remote_of(cx, pane);
+        for (target, span, place) in self.candidates(cx, pane, at, remote.is_some())? {
+            if let Some(remote) = &remote
+                && names_file(&target)
+            {
+                if remote_file(cx, pane, remote, &target, place)?.is_some() {
+                    return Ok(span);
+                }
+                continue;
+            }
+            if cx.opens(&target)? {
+                return Ok(span);
+            }
+        }
+        Ok(None)
+    }
+
+    /// What the cell `at` of `pane` holds that a click could open, each with
+    /// the cells of its text, where the line holds its text, its place's too,
+    /// and the line and the column after a path: the cell's OSC 8 link alone;
+    /// else the URLs and the paths around it, of the text between quotes and
+    /// of the word, the word's last, with the working directory before a
+    /// relative one, but of a pane whose shell is on another machine, of
+    /// `remote`, whose relative path is as the line holds it. The matches of
+    /// the config's patterns there, the hints' too, which open a URL, come
+    /// before those that are not longer.
+    fn candidates(
+        &self,
+        cx: &mut Cx<'_>,
+        pane: PaneId,
+        at: (u16, i64),
+        remote: bool,
+    ) -> Result<Vec<Candidate>, Error> {
+        let (column, row) = at;
+        let Some(line) = cx.line_text(pane, row, REACH)? else {
+            return Ok(Vec::new());
+        };
+        let Some(index) = index_at(&line.cells, at) else {
+            return Ok(Vec::new());
+        };
+        if let Some(link) = cx.link_at(pane, column, row)? {
+            let (first, end) = link_chars(cx, pane, &line.cells, index, &link)?;
+            return Ok(vec![(link, Some(cells_of(&line.cells, first, end)), None)]);
+        }
+        let found = find(&line.text, index);
+        let directory = if !remote
+            && found
+                .iter()
+                .any(|found| matches!(found, Found::Path(path, _) if is_relative(path)))
+        {
+            cx.working_directory(pane)?
+        } else {
+            None
+        };
+        let found = found.into_iter().filter_map(|found| {
+            let (text, target, place) = match found {
+                Found::Url(url) => (url.clone(), url, None),
+                Found::Path(path, place) if remote && is_relative(&path) => {
+                    (path.clone(), path, place)
+                }
+                Found::Path(path, place) if is_relative(&path) => {
+                    let directory = directory.as_ref()?;
+                    let target = normal(&format!("{directory}/{path}"));
+                    (path, target, place)
+                }
+                Found::Path(path, place) => {
+                    let target = normal(&path);
+                    (path, target, place)
+                }
+            };
+            // A path's place underlined with it; a path of escaped spaces,
+            // as a shell's completion writes it, is found without its
+            // backslashes, which the line holds.
+            let placed = place.as_ref().map(|place| format!("{text}{}", place.text));
+            let range = placed
+                .and_then(|placed| span_of(&line.text, &placed, index))
+                .or_else(|| span_of(&line.text, &text, index))
+                .or_else(|| span_of(&line.text, &text.replace(' ', "\\ "), index));
+            Some((target, range, place))
+        });
+        // The matches, the longest first.
+        let mut matched: Vec<(smart::Range, String)> =
+            smart::matches(&line.text, index, self.every_pattern())
+                .into_iter()
+                .filter_map(|(range, url)| Some((range, url?)))
+                .collect();
+        matched.sort_by_key(|&((first, end), _)| std::cmp::Reverse(end - first));
+        let mut matched = matched.into_iter().peekable();
+        let mut candidates: Vec<(String, Option<smart::Range>, Option<Place>)> = Vec::new();
+        for (target, range, place) in found {
+            let length = range.map_or(0, |(first, end)| end - first);
+            while let Some((range, url)) =
+                matched.next_if(|&((first, end), _)| end - first >= length)
+            {
+                candidates.push((url, Some(range), None));
+            }
+            candidates.push((target, range, place));
+        }
+        candidates.extend(matched.map(|(range, url)| (url, Some(range), None)));
+        Ok(candidates
+            .into_iter()
+            .map(|(target, range, place)| {
+                let span = range.map(|(first, end)| cells_of(&line.cells, first, end));
+                (target, span, place)
+            })
+            .collect())
+    }
+
+    /// The patterns of the config, the smart selection's, then the hints'.
+    fn every_pattern(&self) -> impl Iterator<Item = &hints::Pattern> {
+        self.smart.iter().chain(&self.patterns)
+    }
+}
+
+/// The cell of `args`, of its `column` and its row's number, `row`. The
+/// registry checked that both are there, whole numbers; a row that the pane
+/// no longer holds finds nothing.
+fn cell_of(args: &Args) -> Option<(u16, i64)> {
     let number = |name| match args.get(name) {
         Some(&Value::Integer(value)) => Some(value),
         _ => None,
     };
-    let column = number("column").and_then(|column| u16::try_from(column).ok());
-    let (Some(column), Some(row)) = (column, number("row")) else {
-        return Ok(Aimed::Nothing);
-    };
-    let Some(pane) = cx.focused_pane() else {
-        return Ok(Aimed::Nothing);
-    };
-    let remote = remote_of(cx, pane);
-    let mut candidates = candidates(cx, pane, (column, row), remote.is_some())?;
-    if let Some(remote) = remote {
-        let (files, others): (Vec<Candidate>, Vec<Candidate>) = candidates
-            .into_iter()
-            .partition(|(target, ..)| names_file(target));
-        if others.is_empty() {
-            let Some((path, _, place)) = files.into_iter().next() else {
-                return Ok(Aimed::Nothing);
-            };
-            return Ok(match remote_file(cx, pane, &remote, &path, place)? {
-                Some((file, place)) => Aimed::Remote(pane, file, place),
-                None => Aimed::Elsewhere(path, remote.host),
-            });
-        }
-        candidates = others;
+    let column = number("column").and_then(|column| u16::try_from(column).ok())?;
+    Some((column, number("row")?))
+}
+
+/// The character of a line, whose characters' cells are `cells`, that the
+/// cell `at` holds: the last one that starts at its column or before it, as
+/// a wide one covers two.
+fn index_at(cells: &[(u16, i64)], at: (u16, i64)) -> Option<usize> {
+    let (column, row) = at;
+    cells.iter().rposition(|&(x, y)| y == row && x <= column)
+}
+
+/// The path that `path`, as `pane` shows it, names: from `/` or `~`, or of
+/// the working directory of the program in front, for a relative one; none
+/// of no such directory.
+fn whole_path(cx: &mut Cx<'_>, pane: PaneId, path: &str) -> Result<Option<String>, Error> {
+    if !is_relative(path) {
+        return Ok(Some(normal(path)));
     }
-    // An OSC 8 link, alone; else the word's, the last, which a click tries
-    // even when it is not there.
-    let last = candidates.pop();
-    for (target, _, place) in candidates {
-        if cx.opens(&target).unwrap_or(false) {
-            return Ok(Aimed::Opens(target, place));
-        }
-    }
-    Ok(last.map_or(Aimed::Nothing, |(target, _, place)| {
-        Aimed::Opens(target, place)
-    }))
+    let directory = cx.working_directory(pane)?;
+    Ok(directory.map(|directory| normal(&format!("{directory}/{path}"))))
+}
+
+/// Whether `path` is of the working directory, neither from `/` nor `~`.
+fn is_relative(path: &str) -> bool {
+    !(path.starts_with('/') || path == "~" || path.starts_with("~/"))
 }
 
 /// The other machine that a pane's shell is on, as over `ssh`.
@@ -1083,6 +1429,18 @@ fn remote_of(cx: &mut Cx<'_>, pane: PaneId) -> Option<Remote> {
     Some(Remote {
         host: label.host?,
         folder: label.folder,
+    })
+}
+
+/// The other machine whose files the paths in `pane` name: the one that its
+/// shell tells, as [`remote_of`] gives it, or the one that the `ssh` in it
+/// connects to, of no folder, where no shell there tells one.
+fn machine_of(cx: &mut Cx<'_>, pane: PaneId) -> Option<Remote> {
+    remote_of(cx, pane).or_else(|| {
+        Some(Remote {
+            host: cx.pane_label(pane).ok()?.ssh_host?,
+            folder: None,
+        })
     })
 }
 
@@ -1129,20 +1487,6 @@ fn names_file(target: &str) -> bool {
     file_host(target).is_some() || url_scheme(target).is_none()
 }
 
-/// What the cell of `args` holds that opens, as [`target`] finds it, if
-/// it opens.
-fn opening(cx: &mut Cx<'_>, args: &Args) -> Result<Option<String>, Error> {
-    let target = target(cx, args)?.map(|(target, _)| target);
-    Ok(target.filter(|target| cx.opens(target).unwrap_or(false)))
-}
-
-/// The path at the cell of `args` that is there, which a window or a tab
-/// opens in: a path, or an OSC 8 link of a local file's URL; `None` for a
-/// URL of another place, or nothing there.
-fn folder(cx: &mut Cx<'_>, args: &Args) -> Result<Option<String>, Error> {
-    Ok(opening(cx, args)?.and_then(|target| local_path(&target)))
-}
-
 /// The path that `target`, which opens, names: itself, absolute or from
 /// `~`, or a `file:` URL's, its escapes decoded, of whatever host, as one
 /// that opens is this machine's, as `ls --hyperlink`, ripgrep and `fd`
@@ -1182,111 +1526,17 @@ fn decoded(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// The link that the cell `at` of `pane` holds and that opens, which
-/// Command underlines: the cells of its text; `None` for none.
-fn hovered(cx: &mut Cx<'_>, pane: PaneId, at: (u16, i64)) -> Result<Option<Span>, Error> {
-    // A pane whose shell is on another machine underlines a path, which
-    // names a file there, where its line opens there.
-    let remote = remote_of(cx, pane);
-    for (target, span, place) in candidates(cx, pane, at, remote.is_some())? {
-        if let Some(remote) = &remote
-            && names_file(&target)
-        {
-            if remote_file(cx, pane, remote, &target, place)?.is_some() {
-                return Ok(span);
-            }
-            continue;
-        }
-        if cx.opens(&target)? {
-            return Ok(span);
-        }
-    }
-    Ok(None)
-}
-
-/// What the cell `at` of `pane` holds that a click could open, each with
-/// the cells of its text, where the line holds its text, its place's too,
-/// and the line and the column after a path: the cell's OSC 8 link alone;
-/// else the URLs and the paths around it, of the text between quotes and
-/// of the word, the word's last, with the working directory before a
-/// relative one, but of a pane whose shell is on another machine, of
-/// `remote`, whose relative path is as the line holds it.
-fn candidates(
-    cx: &mut Cx<'_>,
-    pane: PaneId,
-    at: (u16, i64),
-    remote: bool,
-) -> Result<Vec<Candidate>, Error> {
-    let (column, row) = at;
-    let Some(line) = cx.line_text(pane, row, REACH)? else {
-        return Ok(Vec::new());
-    };
-    // The character whose cell holds the column: the last one that starts
-    // at it or before it, as a wide one covers two.
-    let Some(index) = line
-        .cells
-        .iter()
-        .rposition(|&(x, y)| y == row && x <= column)
-    else {
-        return Ok(Vec::new());
-    };
-    if let Some(link) = cx.link_at(pane, column, row)? {
-        let span = link_span(cx, pane, &line.cells, index, &link)?;
-        return Ok(vec![(link, Some(span), None)]);
-    }
-    let found = find(&line.text, index);
-    let relative = |path: &str| !(path.starts_with('/') || path == "~" || path.starts_with("~/"));
-    let directory = if !remote
-        && found
-            .iter()
-            .any(|found| matches!(found, Found::Path(path, _) if relative(path)))
-    {
-        cx.working_directory(pane)?
-    } else {
-        None
-    };
-    Ok(found
-        .into_iter()
-        .filter_map(|found| {
-            let (text, target, place) = match found {
-                Found::Url(url) => (url.clone(), url, None),
-                Found::Path(path, place) if remote && relative(&path) => {
-                    (path.clone(), path, place)
-                }
-                Found::Path(path, place) if relative(&path) => {
-                    let directory = directory.as_ref()?;
-                    let target = normal(&format!("{directory}/{path}"));
-                    (path, target, place)
-                }
-                Found::Path(path, place) => {
-                    let target = normal(&path);
-                    (path, target, place)
-                }
-            };
-            // A path's place underlined with it; a path of escaped spaces,
-            // as a shell's completion writes it, is found without its
-            // backslashes, which the line holds.
-            let placed = place.as_ref().map(|place| format!("{text}{}", place.text));
-            let span = placed
-                .and_then(|placed| span_of(&line.text, &placed, index))
-                .or_else(|| span_of(&line.text, &text, index))
-                .or_else(|| span_of(&line.text, &text.replace(' ', "\\ "), index))
-                .map(|(first, end)| cells_of(&line.cells, first, end));
-            Some((target, span, place))
-        })
-        .collect())
-}
-
-/// The cells of the OSC 8 link `link`, around the character `index` of a
-/// line whose characters' cells are `cells`: those of the same link next
-/// to it, [`MOST_LINK_CELLS`] at most.
-fn link_span(
+/// The characters of the OSC 8 link `link`, from the first to the one
+/// before the end, around the character `index` of a line whose characters'
+/// cells are `cells`: those of the same link next to it,
+/// [`MOST_LINK_CELLS`] at most.
+fn link_chars(
     cx: &mut Cx<'_>,
     pane: PaneId,
     cells: &[(u16, i64)],
     index: usize,
     link: &str,
-) -> Result<Span, Error> {
+) -> Result<(usize, usize), Error> {
     let same = |cx: &mut Cx<'_>, at: usize| -> Result<bool, Error> {
         let (column, row) = cells[at];
         Ok(cx.link_at(pane, column, row)?.as_deref() == Some(link))
@@ -1301,7 +1551,7 @@ fn link_span(
     while last < highest && same(cx, last + 1)? {
         last += 1;
     }
-    Ok(cells_of(cells, first, last + 1))
+    Ok((first, last + 1))
 }
 
 /// The characters, from the first to the one before the end, that `found`

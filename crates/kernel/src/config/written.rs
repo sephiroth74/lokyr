@@ -30,6 +30,7 @@ const EXAMPLES: &[(&str, &str, &str)] = &[
     ("font", "bold-italic-style", "\"Bold Italic\""),
     ("font", "non-ascii-family", "\"Hiragino Sans\""),
     ("cursor", "thickness", "2"),
+    ("window", "background-image", "\"~/Pictures/hills.jpg\""),
     ("interface", "font-family", "\"Helvetica Neue\""),
     ("slots", "tab-bar", "\"lokyr/tabs\""),
     ("slots", "pane-header", "\"lokyr/command-header\""),

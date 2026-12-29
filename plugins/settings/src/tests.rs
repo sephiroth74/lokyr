@@ -1968,6 +1968,8 @@ fn each_section_has_an_icon_of_its_own_of_the_host_s() {
         "command-header",
         "blocks",
         "quick-tips",
+        "suggestions",
+        "completions",
     ];
     let mut icons: Vec<&str> = app
         .iter()
@@ -2309,6 +2311,299 @@ fn a_list_of_folders_chooses_a_row_s_folder_in_the_open_panel() {
         text_of(&tree, "refused:folders").as_deref(),
         Some("setting-table-taken")
     );
+}
+
+/// A host of the settings of [`settings`], its `window` section of a share
+/// of `opacity` from 0.1 to 1, of a slider, and of an image's file `picture`,
+/// each of its value; and the plugin, that section chosen.
+fn host_of_a_picture(opacity: Option<Data>, picture: Option<&str>) -> (FakeHost, SettingsPage) {
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    host.focus(Some(PaneId(1)));
+    let mut all = settings();
+    let share = SettingKind::Number {
+        minimum: Some(0.1),
+        maximum: Some(1.0),
+        step: Some(0.05),
+        integer: false,
+    };
+    let window = all
+        .sections
+        .iter_mut()
+        .find(|section| section.name == "window")
+        .unwrap();
+    window.keys.push(SettingKey {
+        control: Some("slider".to_owned()),
+        ..key("opacity", opacity, Some(Data::Number(0.3)), share)
+    });
+    window
+        .keys
+        .push(controlled("picture", picture, "image-file"));
+    host.set_settings(all);
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    choose(&mut host, &mut plugin, "window");
+    let _ = written(&mut host);
+    (host, plugin)
+}
+
+/// The one file's choice whose panel shows, and its id.
+fn asked_file(host: &FakeHost) -> (u64, lokyr_plugin_sdk::fake::FileChoice) {
+    let choices = host.file_choices();
+    assert_eq!(choices.len(), 1);
+    let (id, choice) = choices.first_key_value().expect("a panel");
+    (*id, choice.clone())
+}
+
+/// The slider of `key` in `tree`.
+fn slider_of(tree: &Node, key: &str) -> Option<lokyr_plugin_sdk::view::Slider> {
+    match &find_node(tree, key)?.kind {
+        Kind::Slider(slider) => Some(slider.clone()),
+        _ => None,
+    }
+}
+
+/// The value of the slider of `key` in the page rendered anew, and the text
+/// that the field beside it holds.
+fn slid_to(host: &mut FakeHost, plugin: &mut SettingsPage, key: &str) -> (f64, Option<String>) {
+    let tree = rendered(host, plugin);
+    let slider = slider_of(&tree, &format!("slide:{key}")).expect("its slider");
+    let (text, _) = held(&tree, &format!("field:{key}")).expect("its field");
+    (slider.value, text)
+}
+
+#[test]
+fn a_share_has_a_slider_beside_its_field_of_its_range_and_of_the_value_shown() {
+    let (mut host, mut plugin) = host_of_a_picture(Some(Data::Number(0.45)), None);
+    let tree = rendered(&mut host, &mut plugin);
+    let slider = slider_of(&tree, "slide:opacity").expect("a slider");
+    assert_eq!((slider.min, slider.max, slider.step), (0.1, 1.0, 0.05));
+    assert_eq!((slider.value, slider.disabled), (0.45, false));
+    assert_eq!(
+        find_node(&tree, "slide:opacity").unwrap().label.as_deref(),
+        Some("opacity"),
+        "what accessibility calls it"
+    );
+    // A number of no such control has its field alone.
+    choose(&mut host, &mut plugin, "font");
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, "field:size").is_some());
+    assert!(find_node(&tree, "slide:size").is_none());
+    choose(&mut host, &mut plugin, "window");
+    // Its knob follows the number typed, within its range, and stays where
+    // the value in force is while the text is no number.
+    let mut typed = |text: &str| {
+        let kind = UiEventKind::InputChanged {
+            text: text.to_owned(),
+            revision: 1,
+        };
+        host.ui_event(&mut plugin, &on("field:opacity", kind))
+            .unwrap();
+        slid_to(&mut host, &mut plugin, "opacity").0
+    };
+    assert_eq!(typed(" 0.8"), 0.8);
+    assert_eq!(typed("7"), 1.0);
+    assert_eq!(typed("-3"), 0.1);
+    assert_eq!(typed("0.x"), 0.45);
+    assert_eq!(typed("nan"), 0.45);
+    // Whole, as the config may write it; and unset, at its start.
+    let (mut host, mut plugin) = host_of_a_picture(Some(Data::Integer(1)), None);
+    assert_eq!(slid_to(&mut host, &mut plugin, "opacity").0, 1.0);
+    let (mut host, mut plugin) = host_of_a_picture(None, None);
+    assert_eq!(slid_to(&mut host, &mut plugin, "opacity").0, 0.1);
+}
+
+#[test]
+fn a_drag_of_a_slider_shows_in_its_field_and_is_written_as_it_rests_or_ends() {
+    let (mut host, mut plugin) = host_of_a_picture(Some(Data::Number(0.3)), None);
+    let slide = |value: f64, ended: bool| on("slide:opacity", UiEventKind::Slide { value, ended });
+    let opacity = |value: Data| app_key("window", "opacity", Some(value));
+    let wait = |host: &mut FakeHost, plugin: &mut SettingsPage, millis: u64| {
+        host.advance(std::time::Duration::from_millis(millis));
+        host.deliver(plugin).unwrap();
+    };
+    // On the way: the page renders its values, and nothing is written.
+    for value in [0.35, 0.4, 0.45] {
+        host.ui_event(&mut plugin, &slide(value, false)).unwrap();
+        assert!(host.take_done().contains(&Request::RequestRender(page())));
+        wait(&mut host, &mut plugin, 100);
+        assert!(written(&mut host).is_empty(), "{value}");
+        assert_eq!(
+            slid_to(&mut host, &mut plugin, "opacity"),
+            (value, Some(value.to_string()))
+        );
+    }
+    // At rest while the knob is still held: written, once, sooner than a
+    // field typed into.
+    wait(&mut host, &mut plugin, 60);
+    assert_eq!(written(&mut host), [opacity(Data::Number(0.45))]);
+    // Let go there: the value in force, written no more.
+    host.ui_event(&mut plugin, &slide(0.45, true)).unwrap();
+    assert!(written(&mut host).is_empty());
+    // Let go elsewhere: at once, and its pause writes nothing after.
+    host.ui_event(&mut plugin, &slide(0.95, false)).unwrap();
+    host.ui_event(&mut plugin, &slide(1.0, false)).unwrap();
+    host.ui_event(&mut plugin, &slide(1.0, true)).unwrap();
+    assert_eq!(written(&mut host), [opacity(Data::Integer(1))]);
+    wait(&mut host, &mut plugin, 1000);
+    assert!(written(&mut host).is_empty());
+    // A key's step, written as it comes.
+    host.ui_event(&mut plugin, &slide(0.95, true)).unwrap();
+    assert_eq!(written(&mut host), [opacity(Data::Number(0.95))]);
+    assert_eq!(slid_to(&mut host, &mut plugin, "opacity").0, 0.95);
+}
+
+#[test]
+fn an_image_s_button_chooses_its_file_in_the_open_panel_from_its_folder() {
+    let home = std::env::home_dir().map_or_else(
+        || "/Users/me".to_owned(),
+        |home| home.to_string_lossy().trim_end_matches('/').to_owned(),
+    );
+    let (mut host, mut plugin) = host_of_a_picture(None, Some("~/Pictures/sea.png"));
+    let window = host.pane(PaneId(1)).window;
+    let click = |key: &str| on(key, UiEventKind::Click);
+    let tree = rendered(&mut host, &mut plugin);
+    let button = find_node(&tree, "image:picture").expect("its button");
+    assert_eq!(button.label.as_deref(), Some("setting-image"));
+    // An image's alone.
+    choose(&mut host, &mut plugin, "font");
+    let tree = rendered(&mut host, &mut plugin);
+    assert!(find_node(&tree, "field:family").is_some());
+    assert!(find_node(&tree, "image:family").is_none());
+    choose(&mut host, &mut plugin, "window");
+    // The panel of its file's folder, of images alone.
+    host.ui_event(&mut plugin, &click("image:picture")).unwrap();
+    let (id, choice) = asked_file(&host);
+    assert_eq!(choice.window, window);
+    assert_eq!(choice.start.as_deref(), Some("~/Pictures"));
+    for extension in ["png", "jpg", "heic"] {
+        assert!(choice.extensions.iter().any(|own| own == extension));
+    }
+    // The end of a panel that is not its own.
+    let other = Event::FileChosen {
+        id: id + 100,
+        path: Some("/opt/art/z.png".to_owned()),
+        error: None,
+    };
+    host.events(&mut plugin, &[other]).unwrap();
+    assert!(written(&mut host).is_empty());
+    // Chosen: written, from `~` in the home folder.
+    host.answer_file(id, Some(&format!("{home}/Pictures/hills.heic")));
+    host.deliver(&mut plugin).unwrap();
+    let picture = |path: &str| {
+        app_key(
+            "window",
+            "picture",
+            Some(Data::Text(lokyr_plugin_sdk::host::home_abbreviated(path))),
+        )
+    };
+    assert_eq!(
+        written(&mut host),
+        [picture(&format!("{home}/Pictures/hills.heic"))]
+    );
+    // From the folder of the text typed, which a cancel leaves.
+    let typed = |text: &str| {
+        let kind = UiEventKind::InputChanged {
+            text: text.to_owned(),
+            revision: 1,
+        };
+        on("field:picture", kind)
+    };
+    host.ui_event(&mut plugin, &typed("/opt/art/x.png"))
+        .unwrap();
+    host.ui_event(&mut plugin, &click("image:picture")).unwrap();
+    let (id, choice) = asked_file(&host);
+    assert_eq!(choice.start.as_deref(), Some("/opt/art"));
+    host.answer_file(id, None);
+    host.deliver(&mut plugin).unwrap();
+    assert!(written(&mut host).is_empty());
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        held(&tree, "field:picture").and_then(|(text, _)| text),
+        Some("/opt/art/x.png".to_owned())
+    );
+    // Chosen, in place of the text typed, which its pause writes no more.
+    host.ui_event(&mut plugin, &click("image:picture")).unwrap();
+    let (id, _) = asked_file(&host);
+    host.answer_file(id, Some("/opt/art/y.png"));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(written(&mut host), [picture("/opt/art/y.png")]);
+    host.advance(std::time::Duration::from_secs(1));
+    host.deliver(&mut plugin).unwrap();
+    assert!(written(&mut host).is_empty());
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        held(&tree, "field:picture").and_then(|(text, _)| text),
+        Some("/opt/art/y.png".to_owned())
+    );
+}
+
+#[test]
+fn a_plugin_s_image_goes_to_its_section_though_the_app_has_one_of_its_name() {
+    let (mut host, mut plugin) = host_of_a_picture(None, Some("/opt/art/x.png"));
+    let mut all = host.settings().clone();
+    let mut theirs = all.sections[1].clone();
+    assert_eq!(theirs.name, "window");
+    theirs.plugin = Some("lokyr/window".to_owned());
+    all.sections.push(theirs);
+    host.set_settings(all);
+    host.deliver(&mut plugin).unwrap();
+    choose_under(&mut host, &mut plugin, Some("sidebar-built-in"), "window");
+    let click = on("image:picture", UiEventKind::Click);
+    host.ui_event(&mut plugin, &click).unwrap();
+    let (id, _) = asked_file(&host);
+    host.answer_file(id, Some("/opt/art/y.png"));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(
+        written(&mut host),
+        [(
+            "window".to_owned(),
+            Some("lokyr/window".to_owned()),
+            "picture".to_owned(),
+            Some(Data::Text("/opt/art/y.png".to_owned()))
+        )]
+    );
+}
+
+#[test]
+fn an_image_s_panel_starts_where_the_system_likes_of_no_folder_and_of_a_key_gone_writes_nothing() {
+    let (mut host, mut plugin) = host_of_a_picture(None, None);
+    let click = on("image:picture", UiEventKind::Click);
+    host.ui_event(&mut plugin, &click).unwrap();
+    let (id, choice) = asked_file(&host);
+    assert_eq!(choice.start, None);
+    // The key goes while the panel shows, as its section does.
+    host.set_settings(settings());
+    host.answer_file(id, Some("/opt/art/y.png"));
+    host.deliver(&mut plugin).unwrap();
+    assert!(written(&mut host).is_empty());
+    // A file's folder: of a path alone.
+    for (text, folder) in [
+        ("", None),
+        ("sea.png", None),
+        ("Pictures/sea.png", None),
+        ("/sea.png", Some("/")),
+        ("~/sea.png", Some("~")),
+        (" /a/b/sea.png ", Some("/a/b")),
+    ] {
+        assert_eq!(folder_of(text).as_deref(), folder, "{text:?}");
+    }
+}
+
+#[test]
+fn a_key_that_does_not_apply_dims_its_slider_and_its_image_s_button() {
+    let tree = super::dimmed(row_of(
+        vec![
+            Node::slider(0.5, (0.0, 1.0), 0.0).key("slide:x"),
+            icon_button("folder", "image:x", "x".to_owned(), (24.0, 24.0)),
+        ],
+        4.0,
+    ));
+    for key in ["slide:x", "image:x"] {
+        assert!(find_node(&tree, key).unwrap().kind.disabled(), "{key}");
+    }
 }
 
 #[test]
@@ -2905,6 +3200,7 @@ fn many_themes() -> lokyr_plugin_sdk::host::Themes {
         variant,
         origin,
         format,
+        lacks: None,
     };
     let lokyr = ThemeFormat::Lokyr;
     lokyr_plugin_sdk::host::Themes {
@@ -3028,6 +3324,35 @@ fn the_themes_page_shows_the_themes_of_an_appearance_of_its_sidebar_the_one_in_f
 }
 
 #[test]
+fn a_theme_that_lacks_another_says_so_on_its_card_in_place_of_its_preview() {
+    let (mut host, mut plugin) = host();
+    let mut themes = many_themes();
+    let night = themes
+        .themes
+        .iter_mut()
+        .find(|theme| theme.name == "Night")
+        .unwrap();
+    night.lacks = Some("Harbor".to_owned());
+    host.set_themes(themes);
+    host.set_message(
+        "themes-lacks",
+        &[("name", Data::Text("Harbor".to_owned()))],
+        Some("It extends Harbor"),
+    );
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    let tree = host.render(&mut plugin, &themes_page()).unwrap();
+    let card = find_node(&tree, "theme:dark:Night").expect("Night's card");
+    let shown = snapshot(card);
+    assert!(shown.contains("It extends Harbor"), "{shown}");
+    assert!(!shown.contains("theme-preview"), "{shown}");
+    assert_eq!(card.label.as_deref(), Some("Night"));
+    // The others of their previews.
+    let other = find_node(&tree, "theme:dark:Dracula").unwrap();
+    assert!(matches!(&other.children[0].kind, Kind::ThemePreview(name) if name == "Dracula"));
+}
+
+#[test]
 fn the_themes_page_shows_a_progress_while_their_list_is_read() {
     let (mut host, mut plugin) = host();
     let mut reading = many_themes();
@@ -3056,7 +3381,7 @@ fn the_themes_page_shows_a_progress_while_their_list_is_read() {
 }
 
 #[test]
-fn a_theme_s_card_s_context_menu_uses_it_or_makes_a_new_theme_of_it_and_import_imports() {
+fn a_theme_s_card_s_context_menu_uses_it_copies_or_renames_it_and_import_imports() {
     use lokyr_plugin_sdk::command::Command;
     // The app's commands, which the plugin's manifest says it runs.
     let import_themes = Command {
@@ -3117,11 +3442,16 @@ fn a_theme_s_card_s_context_menu_uses_it_or_makes_a_new_theme_of_it_and_import_i
             .unwrap();
         assert!(find_node(&tree, THEME_USE).is_some());
         assert!(find_node(&tree, THEME_DUPLICATE).is_some());
-        // Edit, dimmed of a theme that the app holds or builds in.
-        match find_node(&tree, THEME_EDIT).map(|node| &node.kind) {
-            Some(Kind::Button(button)) => button.disabled,
-            other => panic!("{other:?}"),
-        }
+        // Edit and Rename…, dimmed of a theme that the app holds or builds
+        // in.
+        let dimmed = [THEME_EDIT, THEME_RENAME].map(|key| {
+            match find_node(&tree, key).map(|node| &node.kind) {
+                Some(Kind::Button(button)) => button.disabled,
+                other => panic!("{other:?}"),
+            }
+        });
+        assert_eq!(dimmed[0], dimmed[1]);
+        dimmed[0]
     };
     // Duplicate…: a copy of the card's theme, held, whose Edit is dimmed,
     // its name asked by the app, of no editor opened.
@@ -3137,6 +3467,22 @@ fn a_theme_s_card_s_context_menu_uses_it_or_makes_a_new_theme_of_it_and_import_i
         "{done:?}"
     );
     assert!(host.panels().get(&PanelId::from(THEME_MENU)).is_none());
+    // Rename… of a theme of the folder, of either format: its new name
+    // asked by the app.
+    for (card, name) in [
+        ("theme:light:Paper", "Paper"),
+        ("theme:dark:Night", "Night"),
+    ] {
+        assert!(!opened(&mut host, &mut plugin, card));
+        host.ui_event(&mut plugin, &event(&menu, THEME_RENAME, UiEventKind::Click))
+            .unwrap();
+        let done = host.take_done();
+        assert!(
+            done.contains(&Request::RenameTheme(name.to_owned())),
+            "{done:?}"
+        );
+        assert!(host.panels().get(&PanelId::from(THEME_MENU)).is_none());
+    }
     // Use: named for its appearance, as a click does.
     assert!(opened(&mut host, &mut plugin, "theme:dark:Dracula"));
     host.ui_event(&mut plugin, &event(&menu, THEME_USE, UiEventKind::Click))
@@ -4387,6 +4733,97 @@ fn the_themes_page_s_search_shows_the_cards_of_its_words_whatever_their_case() {
         cards_of(&tree, "dark"),
         ["Lokyr Dark", "Dracula", "Nord", "Night"]
     );
+}
+
+/// The settings of the tests, whose `[theme]` names `light` and `dark`.
+fn settings_of_themes(light: &str, dark: &str) -> Settings {
+    let mut settings = settings();
+    let section = settings
+        .sections
+        .iter_mut()
+        .find(|section| section.name == "theme")
+        .unwrap();
+    for (key, name) in section.keys.iter_mut().zip([light, dark]) {
+        key.value = Some(Data::Text(name.to_owned()));
+    }
+    settings
+}
+
+#[test]
+fn the_themes_in_use_come_first_as_the_page_opens_and_the_cards_stay_where_they_are() {
+    let (mut host, mut plugin) = host();
+    host.set_settings(settings_of_themes("Paper", "Night"));
+    // Opened as the app reads the themes still.
+    let mut reading = many_themes();
+    (reading.themes, reading.loading) = (Vec::new(), true);
+    host.set_themes(reading);
+    host.show_page(THEMES);
+    host.deliver(&mut plugin).unwrap();
+    host.render(&mut plugin, &themes_page()).unwrap();
+    host.set_themes(many_themes());
+    host.deliver(&mut plugin).unwrap();
+    let cards = |host: &mut FakeHost, plugin: &mut SettingsPage, variant: &str| {
+        let row = format!("{SIDE}{variant}");
+        host.ui_event(plugin, &on_themes(&row, UiEventKind::Click))
+            .unwrap();
+        cards_of(&host.render(plugin, &themes_page()).unwrap(), variant)
+    };
+    let dark = ["Night", "Lokyr Dark", "Dracula", "Nord"];
+    let light = ["Paper", "Lokyr Light"];
+    assert_eq!(cards(&mut host, &mut plugin, "dark"), dark);
+    assert_eq!(cards(&mut host, &mut plugin, "light"), light);
+    // Others chosen: the cards stay, whichever appearance shows between, of
+    // the words of a search too.
+    host.set_settings(settings_of_themes("Lokyr Light", "Nord"));
+    host.deliver(&mut plugin).unwrap();
+    assert_eq!(cards(&mut host, &mut plugin, "dark"), dark);
+    assert_eq!(cards(&mut host, &mut plugin, "light"), light);
+    host.ui_event(&mut plugin, &themes_filter("n")).unwrap();
+    assert_eq!(cards(&mut host, &mut plugin, "dark"), ["Night", "Nord"]);
+    host.ui_event(&mut plugin, &themes_filter("")).unwrap();
+    // The first renamed: first still.
+    let menu = ViewId::Panel(PanelId::from(THEME_MENU));
+    host.ui_event(
+        &mut plugin,
+        &on_themes("theme:dark:Night", UiEventKind::ContextMenu),
+    )
+    .unwrap();
+    host.render(&mut plugin, &menu).unwrap();
+    host.ui_event(
+        &mut plugin,
+        &UiEvent {
+            view: menu,
+            key: THEME_RENAME.into(),
+            kind: UiEventKind::Click,
+        },
+    )
+    .unwrap();
+    let (id, _) = plugin.renaming.clone().expect("a question");
+    let mut renamed = many_themes();
+    renamed.themes.last_mut().unwrap().name = "Evening".to_owned();
+    host.set_themes(renamed);
+    host.post(Event::Answered {
+        id,
+        text: Some("Evening".to_owned()),
+    });
+    host.deliver(&mut plugin).unwrap();
+    let dark = ["Evening", "Lokyr Dark", "Dracula", "Nord"];
+    assert_eq!(cards(&mut host, &mut plugin, "dark"), dark);
+    // The page opened again: those in use now, none of a name that no theme
+    // has.
+    for (named, dark) in [
+        ("Nord", ["Nord", "Lokyr Dark", "Dracula", "Evening"]),
+        ("Gone", ["Lokyr Dark", "Dracula", "Nord", "Evening"]),
+    ] {
+        host.set_settings(settings_of_themes("Lokyr Light", named));
+        host.hide_page();
+        host.deliver(&mut plugin).unwrap();
+        host.show_page(THEMES);
+        host.deliver(&mut plugin).unwrap();
+        assert_eq!(cards(&mut host, &mut plugin, "dark"), dark);
+        let light = ["Lokyr Light", "Paper"];
+        assert_eq!(cards(&mut host, &mut plugin, "light"), light);
+    }
 }
 
 #[test]

@@ -20,6 +20,7 @@
 //! fade-out-curve = "ease-in-out"
 //! hidden = 500
 //! movement = "instant"         # instant | snappy
+//! trail = false                # a trail behind it as it jumps
 //! ```
 
 use std::time::{Duration, Instant};
@@ -71,6 +72,9 @@ pub struct CursorConfig {
     pub hidden: Span,
     /// How it moves to a new cell.
     pub movement: Movement,
+    /// Whether it leaves a trail, which fades, as it jumps to a cell
+    /// further than the next.
+    pub trail: bool,
     /// Whether a band across its row shows where it is, the cursor guide,
     /// of the theme's token `cursor.guide`.
     pub guide: bool,
@@ -151,6 +155,7 @@ impl Default for CursorConfig {
             fade_out_curve: breathing.fade_out_curve,
             hidden: Span(breathing.hidden),
             movement: Movement::Instant,
+            trail: false,
             guide: false,
             hdr: false,
             hdr_brightness: Brightness::default(),
@@ -458,6 +463,26 @@ impl Movement {
             Self::Snappy => Some((Duration::from_millis(80), Curve::EaseOut)),
         }
     }
+}
+
+/// How long the cursor's trail takes: its tail to reach the cursor, and all
+/// of it to fade.
+pub const TRAIL: Duration = Duration::from_millis(250);
+
+/// The curve of the trail's tail: fast at first, so that the trails of a
+/// key held down, each of which goes on from where the last one's tail is,
+/// follow the cursor by some of its jumps.
+pub const TRAIL_CURVE: Curve = Curve::EaseOut;
+
+/// The trail's opacity at the cursor, as it starts, over the text, which
+/// reads through it; it goes to none at its tail.
+pub const TRAIL_OPACITY: f32 = 0.6;
+
+/// Whether a move of `columns` and `rows`, whichever way, leaves a trail: a
+/// jump, not a step to a cell beside, as a typed key's echo makes, over a
+/// wide character's two cells too, or an arrow key.
+pub fn leaves_trail(columns: f64, rows: f64) -> bool {
+    columns.abs().round() > 2.0 || rows.abs().round() > 1.0
 }
 
 /// How a fade goes, from its start to its end.

@@ -18,6 +18,7 @@ Hold ⌘ and move the pointer over the address: it's underlined, and the pointer
 
 - **⌘-click** on a URL, a path, or a link that a program printed.
 - **A path with a line**, such as `src/main.rs:42`, opens at that line in your editor.
+- **Quick Look**: a force click or ⌘Y shows a file, a folder or a web page over the window, without opening it. · Since 1.10
 - **The context menu** opens a link, copies its address, or opens a window or a tab in its folder.
 - **A question before opening**, which you can turn off for URLs, for files, or for both.
 - **Hints**: ⇧⌘E labels every URL, path, git hash and IP address on the screen, to open or copy one from the keyboard. · Since 1.3
@@ -106,12 +107,45 @@ files = "reveal"   # "ask" asks first, "open" opens the file in its app
 
 **Try it**: ⌘-click `/etc/hosts` in the output of [Try it](#try-it) above: the question offers Open, Show in Finder and Cancel. Click Show in Finder: the Finder shows the file, selected.
 
+## Look at a file or a page without opening it
+
+<sub>Platforms: macOS · Since 1.10 · [`[keys]`](CONFIGURATION.md#keys)</sub>
+
+Quick Look shows what a path or a link leads to in a panel over the window, as in the Finder: a picture, a PDF, a text, a folder's size, or a web page. Point at the path or the link, then:
+
+- **Force click** it: press, then press harder, on a trackpad that feels the force.
+- **Press ⌘Y**, with the pointer still over it.
+- **Right-click** it and choose Quick Look.
+
+Press Space, Escape or ⌘Y again to close the panel. While it shows, force click another path to look at that one instead.
+
+- Nothing opens or runs, not even a script, so Lokyr doesn't ask first, whatever [`urls` and `files`](#choose-whether-lokyr-asks-first) say.
+- A web page loads in the panel as it does in a browser, so the site sees your visit.
+- A force click works in programs that use the mouse too, such as `vim`. The program still gets the click.
+- A text file shows its text, whatever its name, such as `main.rs`, `Cargo.lock`, `index.ts`, `go.mod` or `Dockerfile`, which the Finder shows as an icon. For these, the panel shows a copy that Lokyr deletes when you close it, and **Open with** opens the file itself. A file of more than 10 MB, or one that isn't UTF-8 text, still shows as an icon.
+- In a pane where `ssh` runs, a path names a file on the host, which Quick Look can't show: ⌘Y shows a notice that names the host. A web page shows as usual.
+
+With Tap with Three Fingers chosen for Look up & data detectors in System Settings › Trackpad, that tap works like a force click. With Force Click and haptic feedback off there, a force click does nothing.
+
+Both are bindings of [`[keys]`](CONFIGURATION.md#bindings), which you can change or turn off:
+
+```toml
+[keys]
+"force-click" = false                # a force click does nothing
+"cmd+shift+y" = "links.quick-look"  # a key of your own, for the link under the pointer
+```
+
+**Try it**: run `echo /System/Library/CoreServices/DefaultDesktop.heic`, point at the path and press ⌘Y: the picture shows. Press Space to close it.
+
 ## Use the context menu
 
 Right-click a link, a URL or a path, or ⌃-click it, for these items:
 
 - **Open Link** opens it, as a ⌘-click does.
 - **Copy Link Address** copies the link, the URL, or the path from `/`.
+- **Make Smart Selection** selects the whole thing under the pointer, such as a hash, an IP address or `src/main.rs:42:7`, as [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) do, ready to copy · Since 1.10.
+- **Quick Look** shows the file, the folder or the web page, as [above](#look-at-a-file-or-a-page-without-opening-it) · Since 1.10.
+- **Show in Finder** shows the path's file or folder in the Finder, selected, and opens nothing, so that Lokyr doesn't ask first · Since 1.10.
 - **New Window at Folder** and **New Tab at Folder** open a shell in the path's folder, or in the folder that holds its file.
 
 An item that doesn't apply is dimmed: a URL of the web has no folder. For a selection of one line, the menu also has Search the Web, which opens the search engine that [`search-engine`](CONFIGURATION.md#search-engine) names.
@@ -155,7 +189,7 @@ url = "https://jira.example.com/browse/$0"
 
 - **The table's name**, `tickets` here, is yours to choose. Lokyr uses it in the notices about that pattern, and when two patterns match the same text, the one whose name comes first wins, capital letters before lowercase ones, so that `Zeta` comes before `alpha`.
 - **`pattern`** is a [regular expression](https://docs.rs/regex/latest/regex/#syntax). It is case-sensitive; start it with `(?i)` to ignore case. Write it between single quotes, as above, so that TOML keeps its backslashes as they are. Between double quotes, each backslash is doubled: `"PROJ-\\d+"`.
-- **`url`** is what picking the hint opens. In it, `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It must open an `http`, `https`, `mailto` or `file` URL, or a path from `/` or `~`. A `url` that starts with another scheme, such as `vscode:` or `jira:`, is left out, and a notice reports it.
+- **`url`** is what picking the hint opens, and ⌘-click on the match too, as below. In it, `$0` stands for the whole text that the pattern matched, `$1` to `$9` for the parts of the pattern between parentheses, and `$$` for a `$`. It must open an `http`, `https`, `mailto` or `file` URL, or a path from `/` or `~`. A `url` that starts with another scheme, such as `vscode:` or `jira:`, is left out, and a notice reports it. The matched text goes into the `url` as it is: a space or an `&` in it isn't encoded, so match the part that the address takes.
 - **Without a `url`**, picking the hint copies its text.
 
 **Try it**: add the table above to your config and save it, then run this command and press ⇧⌘E:
@@ -166,6 +200,19 @@ echo "Fixed in PROJ-42, see PROJ-7 too"
 
 `PROJ-42` and `PROJ-7` get a label each, and typing a label opens `https://jira.example.com/browse/PROJ-42` or `https://jira.example.com/browse/PROJ-7`.
 
+### Open a match with a ⌘-click
+
+<sub>Platforms: macOS · Since 1.10</sub>
+
+A match of a pattern with a `url` is a link wherever it shows, with no need for the hints: hold ⌘ over it and it is underlined, ⌘-click opens the `url`, and the [context menu](#use-the-context-menu) has Open Link and Copy Link Address for it. The patterns of the [four clicks](mouse-and-selection.md#add-patterns-to-the-four-clicks) take a `url` too, for a match that opens and that no hint labels.
+
+- When a match is part of a longer URL, or of a longer path that is there, the longer one opens: ⌘-click on the `PROJ-42` of `https://jira.example.com/browse/PROJ-42` opens that address.
+- Lokyr looks for your patterns only while you hold ⌘ over the text, on a ⌘-click and as the context menu opens. An ordinary pattern takes a tenth of a millisecond.
+
+**Try it**: with the table above in your config, run its `echo` command again, then hold ⌘ over `PROJ-42` and click: its page opens.
+
+### More patterns
+
 When only part of the match goes into the URL, put that part between parentheses and use `$1`. The ticket's number alone, for example:
 
 ```toml
@@ -175,7 +222,7 @@ pattern = 'PROJ-(\d+)'
 url = "https://tracker.example.com/issue?id=$1"
 ```
 
-More patterns:
+A GitHub issue, and a UUID with no `url`:
 
 ```toml
 # A GitHub issue, such as #128, of one repository.
@@ -190,7 +237,7 @@ pattern = '(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 
 A pattern that doesn't read is left out, and a notice reports why. A pick that fails, such as a `url` that starts with `$0` and turns into a URL that doesn't open, shows a notice too, and the labels go. The [`hints`](CONFIGURATION.md#hints) key of the configuration guide lists the same rules.
 
-You can also add, change and remove your patterns in the settings window, which Lokyr › Open Settings Window opens, under Hints in its Links section:
+You can also add, change and remove your patterns in the settings window, which Lokyr › Open Settings Window opens, under Hints and Smart Selection in its Links section:
 
 - **Add a pattern**: type its name, its `pattern` and its `url` in the fields of New entry, then click Add.
 - **Change a pattern**: edit its `pattern` or its `url`. Lokyr saves it when you stop typing, press Return or leave the field. Empty the `url` to make picking copy the text.
@@ -211,7 +258,7 @@ search-engine = "google"
 
 [`[links]`](CONFIGURATION.md#links) tells each key, and [`[plugins.links]`](CONFIGURATION.md#pluginslinks) the hints' [`alphabet`](CONFIGURATION.md#alphabet) and [`hints`](CONFIGURATION.md#hints).
 
-In the settings window, which Lokyr › Open Settings Window opens, the Links section holds these keys, and under Hints the hints' keys, your patterns among them. · Since 1.3
+In the settings window, which Lokyr › Open Settings Window opens, the Links section holds these keys, and under Hints and Smart Selection the hints' keys, your patterns among them. · Since 1.3
 
 ## Commands and keys
 
@@ -235,7 +282,7 @@ Hints read the screen's lines once, when you press ⇧⌘E, and cost nothing whi
 
 - **macOS's own `ls` prints no links**: GNU's does, with `--hyperlink`, such as Homebrew's `gls`.
 - **A URL that a program cuts with its own line breaks** opens only the part you click. Lokyr joins only the rows that a line wraps over.
-- **A path on another machine**, such as one that a program prints over `ssh`, doesn't open: Lokyr looks for it on this Mac. Once the host holds Lokyr's [shell integration](shell-integration.md#what-a-remote-pane-shows), Lokyr knows that the pane's paths are the host's: ⌘-click on one opens nothing on your Mac, even where a file of the same path is there, and a notice names the host. Open Link leaves it out unless it opens on the host, Copy Link Address, New Window at Folder and New Tab at Folder leave it out, and its hint copies it unless it opens on the host. URLs open as they do in any pane. A path with its line opens on the host in an editor that connects over ssh, as [Open a file on an ssh host](#open-a-file-on-an-ssh-host) tells. · Since 1.8
+- **A path on another machine**, such as one that a program prints over `ssh`, doesn't open: Lokyr looks for it on this Mac. Once the host holds Lokyr's [shell integration](shell-integration.md#what-a-remote-pane-shows), Lokyr knows that the pane's paths are the host's: ⌘-click on one opens nothing on your Mac, even where a file of the same path is there, and a notice names the host. Open Link leaves it out unless it opens on the host, Copy Link Address, Show in Finder, New Window at Folder and New Tab at Folder leave it out, and its hint copies it unless it opens on the host. URLs open as they do in any pane. A path with its line opens on the host in an editor that connects over ssh, as [Open a file on an ssh host](#open-a-file-on-an-ssh-host) tells. · Since 1.8
 - **A remote file opens through the host's name** that you typed after `ssh`: the editor connects on its own, as your ssh config tells it. A port, a jump host or another option that only the `ssh` command line gives isn't passed on, so name the host in your ssh config instead. When you run `ssh` again on the host, to a second one, the editor opens the path on the first. · Since 1.8
 - **Hints label the screen**, not the scrollback above it: scroll to bring a link into view first. · Since 1.3
 - **Patterns open only** `http`, `https`, `mailto` and `file` URLs and paths, not other schemes such as `vscode:`. · Since 1.3
@@ -276,6 +323,6 @@ editor = "vscode"
 ## See also
 
 - [The `links` plugin](plugins/links.md), its commands and permissions
-- [Mouse and selection](mouse-and-selection.md)
+- [Mouse and selection](mouse-and-selection.md), whose four clicks [select a whole URL, path or address](mouse-and-selection.md#select-a-whole-url-path-or-address) · Since 1.10
 - [Escape codes](escape-codes.md), OSC 8 among them
 - [AI agents](agents.md), whose paths open at their lines

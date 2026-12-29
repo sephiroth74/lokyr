@@ -84,6 +84,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "android_system_properties"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "204ddd8b860c1ff4b89d3cef1d23180caa4d0c34d34c9c2b009bc441ffb94d0f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "anes"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -115,9 +124,9 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "autocfg"
-version = "1.5.1"
+version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "base64"
@@ -151,9 +160,9 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
 name = "block-buffer"
-version = "0.12.2"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
 ]
@@ -233,9 +242,9 @@ checksum = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5"
 
 [[package]]
 name = "cc"
-version = "1.14.0"
+version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -317,16 +326,6 @@ name = "clap_lex"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
-
-[[package]]
-name = "combine"
-version = "4.6.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4975c25ba6a0c525b83d1595ce81a38c8fdfe494c9d54a16d4b5509c57f8dc22"
-dependencies = [
- "bytes",
- "memchr",
-]
 
 [[package]]
 name = "concurrent-queue"
@@ -895,32 +894,31 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jni"
-version = "0.22.4"
+version = "0.22.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5efd9a482cf3a427f00d6b35f14332adc7902ce91efb778580e180ff90fa3498"
+checksum = "4248e6ad2d64f22d2571c2797765524dd5b54edb4fa77179bdee2130d85baf34"
 dependencies = [
+ "android_system_properties",
  "cfg-if",
- "combine",
  "jni-macros",
  "jni-sys",
  "log",
  "simd_cesu8",
  "thiserror",
- "walkdir",
- "windows-link 0.2.1",
+ "windows-link 0.100.0",
 ]
 
 [[package]]
 name = "jni-macros"
-version = "0.22.4"
+version = "0.22.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a00109accc170f0bdb141fed3e393c565b6f5e072365c3bd58f5b062591560a3"
+checksum = "672258ce91341391d5c8d2cea722d54890592df5f63c388d8316d01814fb38f9"
 dependencies = [
  "proc-macro2",
  "quote",
  "rustc_version",
  "simd_cesu8",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -944,9 +942,9 @@ dependencies = [
 
 [[package]]
 name = "jobserver"
-version = "0.1.35"
+version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
+checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
 dependencies = [
  "getrandom 0.4.4",
  "libc",
@@ -974,9 +972,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "linux-raw-sys"
@@ -1001,9 +999,11 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lokyr-app"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
+ "base64 0.23.1",
  "lokyr-app-core",
+ "lokyr-completions",
  "lokyr-font-coretext",
  "lokyr-kernel",
  "lokyr-pkg-model",
@@ -1022,11 +1022,12 @@ dependencies = [
  "lokyr-ui-core",
  "lokyr-vt-core",
  "png",
+ "unicode-width",
 ]
 
 [[package]]
 name = "lokyr-app-core"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "accesskit",
  "libc",
@@ -1034,6 +1035,7 @@ dependencies = [
  "lokyr-blocks",
  "lokyr-command-header",
  "lokyr-command-palette",
+ "lokyr-completions",
  "lokyr-copy-mode",
  "lokyr-core-actions",
  "lokyr-kernel",
@@ -1051,10 +1053,12 @@ dependencies = [
  "lokyr-search-plugin",
  "lokyr-settings",
  "lokyr-splits",
+ "lokyr-suggestions",
  "lokyr-tabs",
  "lokyr-text-core",
  "lokyr-ui-core",
  "lokyr-vt-core",
+ "memmap2",
  "notify",
  "png",
  "serde_json",
@@ -1062,14 +1066,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-automation"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-blocks"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "unicode-width",
@@ -1077,28 +1081,35 @@ dependencies = [
 
 [[package]]
 name = "lokyr-command-header"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-command-palette"
-version = "1.9.1"
+version = "1.10.0"
+dependencies = [
+ "lokyr-plugin-sdk",
+]
+
+[[package]]
+name = "lokyr-completions"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-copy-mode"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-core-actions"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "unicode-width",
@@ -1106,7 +1117,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-differential"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -1117,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-e2e"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -1127,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-font-coretext"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-text-core",
  "objc2 0.6.5",
@@ -1139,7 +1150,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-kernel"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -1164,14 +1175,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-keymap-macos"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-links"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "regex-automata",
@@ -1179,7 +1190,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-pkg-model"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "ruzstd",
@@ -1193,27 +1204,30 @@ dependencies = [
 
 [[package]]
 name = "lokyr-platform-core"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "accesskit",
+ "memmap2",
  "raw-window-handle",
  "thiserror",
 ]
 
 [[package]]
 name = "lokyr-platform-macos"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "accesskit",
  "accesskit_macos",
  "block2 0.6.2",
  "libc",
  "lokyr-platform-core",
+ "memmap2",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
+ "objc2-image-io",
  "objc2-quartz-core 0.3.2",
  "objc2-uniform-type-identifiers",
  "objc2-user-notifications",
@@ -1222,7 +1236,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-platform-macos-docktile"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "libc",
  "objc2 0.6.5",
@@ -1232,7 +1246,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-plugin-host-luau"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
  "mlua",
@@ -1242,14 +1256,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-plugin-manager"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-plugin-sdk"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "serde",
  "serde_json",
@@ -1257,14 +1271,14 @@ dependencies = [
 
 [[package]]
 name = "lokyr-progress"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-pty"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "libc",
  "thiserror",
@@ -1272,25 +1286,25 @@ dependencies = [
 
 [[package]]
 name = "lokyr-quick-terminal"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-quick-tips"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-render-core"
-version = "1.9.1"
+version = "1.10.0"
 
 [[package]]
 name = "lokyr-render-metal"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -1307,7 +1321,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-replay"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "anyhow",
  "insta",
@@ -1320,7 +1334,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-search"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "criterion",
  "lokyr-vt-core",
@@ -1332,46 +1346,54 @@ dependencies = [
 
 [[package]]
 name = "lokyr-search-plugin"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-session"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-pty",
  "lokyr-search",
  "lokyr-tmux",
  "lokyr-vt-core",
+ "sha2",
  "thiserror",
 ]
 
 [[package]]
 name = "lokyr-settings"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-splits"
-version = "1.9.1"
+version = "1.10.0"
+dependencies = [
+ "lokyr-plugin-sdk",
+]
+
+[[package]]
+name = "lokyr-suggestions"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-tabs"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
 ]
 
 [[package]]
 name = "lokyr-text-core"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -1380,7 +1402,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-themes"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "libc",
  "lokyr-plugin-sdk",
@@ -1389,15 +1411,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "lokyr-themes-web"
+version = "1.10.0"
+dependencies = [
+ "lokyr-plugin-sdk",
+ "lokyr-themes",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lokyr-tmux"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "lokyr-ui-core"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "accesskit",
  "criterion",
@@ -1413,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "lokyr-ui-gallery"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "accesskit",
  "lokyr-font-coretext",
@@ -1430,10 +1462,11 @@ dependencies = [
 
 [[package]]
 name = "lokyr-vt-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "criterion",
  "miniz_oxide 0.9.1",
+ "png",
  "proptest",
  "pty-process",
  "thiserror",
@@ -1480,6 +1513,15 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "miniz_oxide"
@@ -1567,9 +1609,9 @@ dependencies = [
 
 [[package]]
 name = "notify"
-version = "8.2.2"
+version = "9.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c41a04a5f59df9322cc657286dd2d79f90816119b22c5f847607c850110205ab"
+checksum = "e881f5cf1b314c98756a76a7e169f7108228ab74654c749b1c7bcf9127ce257f"
 dependencies = [
  "bitflags",
  "inotify",
@@ -1581,7 +1623,8 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-services",
  "walkdir",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -1775,6 +1818,16 @@ dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-image-io"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32b0446e98cf4a784cc7a0177715ff317eeaa8463841c616cfc78aa4f953c4ea"
+dependencies = [
+ "objc2-core-foundation",
+ "objc2-core-graphics",
 ]
 
 [[package]]
@@ -2217,9 +2270,9 @@ checksum = "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb"
 
 [[package]]
 name = "rustc-hash"
-version = "2.1.4"
+version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustc_version"
@@ -2536,7 +2589,7 @@ checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
 
 [[package]]
 name = "sleip-analyzer"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "cc",
  "lokyr-plugin-host-luau",
@@ -2545,7 +2598,7 @@ dependencies = [
 
 [[package]]
 name = "sleip-cli"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "base64 0.23.1",
  "fluent-syntax",
@@ -2566,7 +2619,7 @@ dependencies = [
 
 [[package]]
 name = "sleip-index"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -2583,7 +2636,7 @@ dependencies = [
 
 [[package]]
 name = "sleip-resolver"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "pubgrub",
  "semver",
@@ -2600,9 +2653,9 @@ dependencies = [
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "subtle"
@@ -2634,9 +2687,9 @@ dependencies = [
 
 [[package]]
 name = "taffy"
-version = "0.16.1"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b"
+checksum = "53d148f24fdaab91dc43a46c92c0f7e5723ed36d5a6b1f3c7bda93203420a574"
 dependencies = [
  "rustc-hash",
  "serde",
@@ -2646,9 +2699,9 @@ dependencies = [
 
 [[package]]
 name = "tar"
-version = "0.4.46"
+version = "0.4.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
 dependencies = [
  "filetime",
  "libc",
@@ -2780,9 +2833,9 @@ dependencies = [
 
 [[package]]
 name = "toml_edit"
-version = "0.25.21+spec-1.1.0"
+version = "0.25.22+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
+checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
 dependencies = [
  "indexmap",
  "serde_core",
@@ -3033,6 +3086,12 @@ checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
 name = "windows-link"
+version = "0.100.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415"
+
+[[package]]
+name = "windows-link"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
@@ -3148,7 +3207,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.9.1"
+version = "1.10.0"
 dependencies = [
  "anyhow",
  "cargo_metadata",
@@ -3166,6 +3225,12 @@ dependencies = [
  "toml",
  "toml_edit",
 ]
+
+[[package]]
+name = "xxhash-rust"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "zerocopy"
@@ -3211,9 +3276,9 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zmij"

@@ -28,6 +28,154 @@ _lokyr_report_cwd() {
     builtin print -nr -- $'\e]7;file://'"${HOST}${url}"$'\a'
 }
 
+# {{ The app's own panes alone, which a host's integration leaves out.
+# What the shell notes of itself before each prompt, of its token: its
+# process, and, where they changed since its last note, whether it tells its
+# completions, whether Escape alone does nothing in it, the file of its
+# history and the folders of its programs, `PATH`, their bytes but letters,
+# digits and `/._~:-` escaped. Its process alone gives its last note back, as
+# after another shell that it started.
+builtin typeset -g _lokyr_noted=""
+_lokyr_note() {
+    [[ -n "${_lokyr_token-}" ]] || builtin return 0
+    builtin emulate -L zsh -o extended_glob -o no_multibyte
+    _lokyr_look_at_escape
+    builtin local now="$_lokyr_idle_escape${HISTFILE-}"$'\n'"$PATH" told=""
+    if [[ "$now" != "$_lokyr_noted" ]]; then
+        _lokyr_noted="$now"
+        told=";shell=zsh"
+        (( _lokyr_completes )) && told+=";completes=1"
+        (( _lokyr_idle_escape )) && told+=";idle_escape=1"
+        told+=";histfile_url=${${HISTFILE-}//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
+        told+=";path_url=${PATH//(#m)[^A-Za-z0-9\/._~:-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
+    fi
+    if [[ "${widgets[zle-line-pre-redraw]-}" == *azhw:* ]] && (( _lokyr_follows )); then
+        told+=";line="
+        _lokyr_lined=""
+    fi
+    builtin print -nr -- $'\e]133;E'"$_lokyr_told;pid=$$$told"$'\a'
+}
+
+# Whether Escape alone does nothing at the prompt but wait for the next key,
+# as in emacs's keys, so that the terminal may take one: asked of zsh, of a
+# copy of it, at its first two prompts alone, as a plugin may set the keys at
+# one; and not any more once a line was in vi's command mode.
+builtin typeset -gi _lokyr_idle_escape=0 _lokyr_escapes=0
+_lokyr_look_at_escape() {
+    (( _lokyr_escapes++ < 2 )) || builtin return 0
+    _lokyr_idle_escape=0
+    [[ "$(builtin bindkey -M main '^[' 2>/dev/null)" == *' undefined-key' ]] &&
+        _lokyr_idle_escape=1
+    builtin return 0
+}
+
+# What the terminal cannot read of the line at the prompt on its screen,
+# told as it changes: that its keys are commands, as in vi's command mode
+# (`c`), and that text of it follows the cursor, spaces alone too (`t`). What
+# shows after the cursor with no such text is what a plugin suggests, or a
+# completion of zsh's own.
+builtin typeset -g _lokyr_lined=""
+builtin typeset -gi _lokyr_follows=0
+_lokyr_line_drawn() {
+    builtin local now=""
+    if [[ "${KEYMAP-}" == (vicmd|visual|viopp) ]]; then
+        now=c
+        _lokyr_idle_escape=0 _lokyr_escapes=2
+    fi
+    [[ -n "${RBUFFER-}" ]] && now+=t
+    [[ "$now" == "$_lokyr_lined" ]] && builtin return 0
+    _lokyr_lined="$now"
+    builtin print -nr -- $'\e]133;E'"$_lokyr_told;line=$now"$'\a'
+}
+
+# Has zsh call it before it draws the line, beside what else it calls then;
+# again before a next prompt, a few times, where a plugin took its place.
+_lokyr_follow_line() {
+    [[ -n "${_lokyr_token-}" ]] || builtin return 0
+    [[ "${widgets[zle-line-pre-redraw]-}" == *azhw:* ]] && (( _lokyr_follows )) &&
+        builtin return 0
+    (( _lokyr_follows++ < 4 )) || builtin return 0
+    (( ${+functions[add-zle-hook-widget]} )) ||
+        builtin autoload -Uz +X add-zle-hook-widget 2>/dev/null || builtin return 0
+    zle -N _lokyr_line_drawn
+    add-zle-hook-widget line-pre-redraw _lokyr_line_drawn
+    builtin return 0
+}
+
+# Whether the suggestions of zsh-autosuggestions rest here, while the
+# terminal shows its own in their place, as a file tells by being there: the
+# one that the variable names after the terminal of the pane's own shell, so
+# that a shell of a terminal inside, as tmux's, keeps its suggestions. The
+# plugin looks for its variable alone, set, whatever its value, and before
+# it loads too; one that the user set stays theirs, and so does one that
+# they unset, which the value of ours tells.
+builtin typeset -gi _lokyr_suggests=0
+_lokyr_suggestions() {
+    builtin emulate -L zsh
+    builtin local told="${LOKYR_SHELL_SUGGESTIONS-}"
+    if [[ -n "${TTY-}" && "$told" == "$TTY:"?* && -e "${told#*:}" ]]; then
+        if (( ! _lokyr_suggests )); then
+            _lokyr_suggests=1
+            (( ${+_ZSH_AUTOSUGGEST_DISABLED} )) ||
+                builtin typeset -g _ZSH_AUTOSUGGEST_DISABLED=lokyr
+        fi
+    elif (( _lokyr_suggests )); then
+        _lokyr_suggests=0
+        [[ "${_ZSH_AUTOSUGGEST_DISABLED-}" == lokyr ]] &&
+            builtin unset _ZSH_AUTOSUGGEST_DISABLED
+    fi
+    builtin return 0
+}
+
+# The completions of the word at the cursor, which the terminal asks for by a
+# key of its own, no keyboard's: a copy of the shell finds them and tells
+# them, as its file says, while the prompt goes on. It works as long as the
+# shell holds the pipe to it, which another ask and a line entered let go.
+builtin typeset -g _lokyr_dir="${${(%):-%x}:A:h}" _lokyr_copy="" _lokyr_line=""
+builtin typeset -gi _lokyr_completes=0
+_lokyr_complete() {
+    # Nor the options by which the copy's own file would not read as it is,
+    # or a word that nothing completes would end the shell.
+    builtin setopt local_options complete_in_word no_beep no_list_beep \
+        no_err_return no_err_exit no_ignore_braces no_ignore_close_braces
+    # The line as it is, without what the completion makes of its quotes.
+    _lokyr_line="$LBUFFER"
+    zle _lokyr_completer
+    builtin return 0
+}
+_lokyr_completer() {
+    _lokyr_leave_copy
+    builtin exec {_lokyr_copy}> >(builtin source "$_lokyr_dir/lokyr-completions")
+    compstate[insert]=""
+    compstate[list]=""
+}
+_lokyr_leave_copy() {
+    [[ -n "$_lokyr_copy" ]] && builtin exec {_lokyr_copy}>&-
+    _lokyr_copy=""
+}
+_lokyr_bind_completions() {
+    builtin local told="${LOKYR_SHELL_COMPLETIONS-}" map
+    [[ -n "${_lokyr_token-}" && -n "${TTY-}" && "$told" == "$TTY:"/* &&
+        -r "$_lokyr_dir/lokyr-completions" ]] || builtin return 0
+    zle -C _lokyr_completer complete-word _lokyr_completer || builtin return 0
+    zle -N _lokyr_complete
+    for map in emacs viins vicmd visual viopp; do
+        builtin bindkey -M "$map" $'\e[133~' _lokyr_complete
+    done 2>/dev/null
+    _lokyr_completes=1
+}
+
+# As a line is entered: whether it starts with a space, by which its user
+# leaves it out of the history, and which `hist_reduce_blanks` takes away
+# before the line reaches `_lokyr_preexec`.
+builtin typeset -gi _lokyr_spaced=0
+_lokyr_addhistory() {
+    _lokyr_spaced=0
+    [[ "$1" == ' '* ]] && _lokyr_spaced=1
+    builtin return 0
+}
+# }}
+
 # Before each prompt: the last command's end, of its status, the folder,
 # and the prompt's marks in PS1 and RPROMPT, which a theme may have set
 # anew; the prompt's start announces that ZLE moves its cursor by the left
@@ -41,6 +189,11 @@ _lokyr_precmd() {
         _lokyr_running=0
     fi
     _lokyr_report_cwd
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    _lokyr_follow_line
+    _lokyr_note
+    _lokyr_suggestions
+    # }}
     builtin local start=$'%{\e]133;A;cl=line'"$_lokyr_told"$'\a%}'
     builtin local input=$'%{\e]133;B'"$_lokyr_told"$'\a%}'
     builtin local right=$'%{\e]133;P;k=r\a%}'
@@ -61,12 +214,19 @@ _lokyr_precmd() {
 # shares.
 _lokyr_preexec() {
     builtin emulate -L zsh -o extended_glob -o no_multibyte
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    _lokyr_leave_copy
+    # }}
     # The line as typed, `$1`, which a hook that switches the history list
     # as the line is added leaves empty, as Oh My Zsh's per-directory-history
     # does of `share_history`: the text that runs, `$3`, of its aliases
     # expanded, in its place; either without the line feed that ends it.
     builtin local typed="${1:-$3}"
     typed="${typed%$'\n'}"
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    (( _lokyr_spaced )) && [[ "$typed" != ' '* ]] && typed=" $typed"
+    _lokyr_spaced=0
+    # }}
     builtin local line="${typed//(#m)[^A-Za-z0-9\/._~-]/%${(l:2::0:)$(( [##16] #MATCH ))}}"
     builtin print -nr -- $'\e]133;C;cmdline_url='"${line}${_lokyr_told}"$'\a'
     _lokyr_running=1
@@ -95,10 +255,14 @@ _lokyr_define_ssh() {
 # At the first prompt, once the user's files have loaded: the hooks last,
 # after the user's own, as a prompt's theme may set PS1 in its own.
 _lokyr_deferred() {
+    builtin emulate -L zsh
     precmd_functions=(${precmd_functions:#_lokyr_deferred})
     precmd_functions=(${precmd_functions:#_lokyr_precmd} _lokyr_precmd)
     preexec_functions=(${preexec_functions:#_lokyr_preexec} _lokyr_preexec)
     # {{ The app's own panes alone, which a host's integration leaves out.
+    builtin typeset -ga zshaddhistory_functions
+    zshaddhistory_functions=(${zshaddhistory_functions:#_lokyr_addhistory} _lokyr_addhistory)
+    _lokyr_bind_completions
     # ssh, unless the user has a function of that name. An alias of theirs
     # runs as they wrote it, and the ssh that it calls is this one; a global
     # alias, which would expand in the definition itself, leaves ssh alone.

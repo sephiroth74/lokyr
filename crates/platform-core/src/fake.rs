@@ -10,11 +10,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::{
     AboutPanel, Alert, AlertId, AppEvent, Appearance, Awake, Backdrop, ContentRect, ContextMenu,
-    DoubleTap, DoubleTaps, DragImage, DragMotion, Error, Fill, GlobalKey, Handler, Held, Layer,
-    LayerPlace, MainMenu, Modifier, Platform, Point, PointerArea, PointerShape, QuickPlace,
-    SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size, Sweep, Target, TargetKind,
-    TimerId, Titlebar, ToolLink, Usage, Waker, WindowAttributes, WindowEvent, WindowHandle,
-    WindowId, WindowSize,
+    DoubleTap, DoubleTaps, DragAnswer, DragImage, DragMotion, DragOut, Error, Fill, GlobalKey,
+    Handler, Held, Layer, LayerPlace, MainMenu, Modifier, Platform, Point, PointerArea,
+    PointerShape, QuickPlace, SavePanelId, ScreenPoint, ScreenRect, Scrollers, Shortcut, Size,
+    Sweep, Target, TargetKind, TimerId, Titlebar, ToolLink, Trail, Usage, Waker, WindowAttributes,
+    WindowEvent, WindowHandle, WindowId, WindowSize,
 };
 
 /// The scale of the fake's display when a test sets none: a Retina one.
@@ -41,6 +41,10 @@ const QUICK_SIZE: Size = Size {
     width: 800.0,
     height: 400.0,
 };
+
+/// The extensions of the files whose text the fake's preview does not know
+/// as text.
+const UNKNOWN: [&str; 2] = ["rs", "ts"];
 
 /// Where the fake puts the first window's content's top left corner on the
 /// screen, and how far down and to the right of it each next one goes.
@@ -85,8 +89,24 @@ pub struct FakeWindow {
     pub layers: HashMap<Layer, LayerPlace>,
     /// How many times the app placed a layer, or hid it.
     pub layer_places: usize,
+    /// The cursor's trails that the app showed, in their order, and `None`
+    /// where it took one away.
+    pub trails: Vec<Option<Trail>>,
     /// The sweeps that the app showed last.
     pub sweeps: Vec<Sweep>,
+    /// What the app answered last of what is dragged over it.
+    pub drag_answer: Option<DragAnswer>,
+    /// The data of the types of what is dragged over it, beside its files
+    /// and its text, as a test gave it.
+    pub dragged_data: Vec<(String, Vec<u8>)>,
+    /// What the app dragged out of it, from the first.
+    pub drags_out: Vec<DragOut>,
+    /// The pictures that the app showed of it since.
+    pub drag_out_pictures: Vec<Option<crate::Pixels>>,
+    /// How many times the app gave a drag out of it up.
+    pub drags_out_cancelled: usize,
+    /// Whether it starts no drag, as of a button let go already.
+    pub refuses_drags_out: bool,
     /// The fills that the app showed last.
     pub fills: Vec<Fill>,
     /// How many times the app showed fills.
@@ -148,6 +168,21 @@ impl FakeWindow {
     }
 }
 
+/// An open panel of a file, which shows until a test closes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FakeFilePanel {
+    /// The panel.
+    pub id: SavePanelId,
+    /// Its window.
+    pub window: WindowId,
+    /// The folder that it shows first.
+    pub start: Option<PathBuf>,
+    /// The extensions of the files that can be chosen; none, of any file.
+    pub extensions: Vec<String>,
+    /// Its message.
+    pub message: String,
+}
+
 /// An alert that is open, until a test answers it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FakeAlert {
@@ -185,6 +220,16 @@ pub struct FakeDefinition {
     pub font: Option<(String, f64)>,
 }
 
+/// The decoder of the files' images that a test gives, if it does.
+#[derive(Clone, Default)]
+struct Sizer(Option<crate::ImageSizer>);
+
+impl std::fmt::Debug for Sizer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Sizer").field(&self.0.is_some()).finish()
+    }
+}
+
 /// The fake platform. Its focus moves only with the
 /// [`WindowEvent::Focused`] events that a test sends, as a backend tells
 /// the focus through them.
@@ -209,6 +254,7 @@ pub struct Fake {
     keeps_windows: bool,
     /// Whether the system started the app of its own.
     default_launch: bool,
+    image_sizer: Sizer,
     /// The files that came from the internet, as a test says.
     downloaded: Vec<PathBuf>,
     /// Whether the app is the system's default terminal, and how many
@@ -263,6 +309,8 @@ pub struct Fake {
     /// The open panels of a folder that are open: each its id, its window,
     /// the folder that it showed first and its message.
     folder_panels: Vec<(SavePanelId, WindowId, Option<PathBuf>, String)>,
+    /// The open panels of a file shown, from the first.
+    file_panels: Vec<FakeFilePanel>,
     /// Whether the resolutions of targets off the main thread wait, as of
     /// a file system that does not answer, and what lets them go.
     held_targets: Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
@@ -333,6 +381,9 @@ pub struct Fake {
     /// back as the keyboard's.
     posted_keys: Vec<(WindowId, crate::KeyCode, String)>,
     revealed: Vec<String>,
+    previewed: Vec<(WindowId, String)>,
+    /// The text that the preview shows in its target's place.
+    preview_text: Option<crate::PreviewFile>,
     /// The keys that the app takes from every app, and those that another
     /// app takes, which the fake refuses.
     global_keys: Vec<GlobalKey>,
@@ -375,6 +426,7 @@ impl Fake {
             scrollers: Scrollers::default(),
             keeps_windows: false,
             default_launch: true,
+            image_sizer: Sizer::default(),
             downloaded: Vec::new(),
             default_terminal: false,
             default_terminal_asks: 0,
@@ -401,6 +453,7 @@ impl Fake {
             clipboard_image: None,
             save_panels: Vec::new(),
             folder_panels: Vec::new(),
+            file_panels: Vec::new(),
             held_targets: Arc::default(),
             ended_saves: Vec::new(),
             open_panels: Vec::new(),
@@ -435,6 +488,8 @@ impl Fake {
             started: SystemTime::now(),
             posted_keys: Vec::new(),
             revealed: Vec::new(),
+            previewed: Vec::new(),
+            preview_text: None,
             global_keys: Vec::new(),
             global_key_sets: 0,
             taken_keys: Vec::new(),
@@ -480,6 +535,11 @@ impl Fake {
     /// open files or for a service.
     pub fn set_default_launch(&mut self, default: bool) {
         self.default_launch = default;
+    }
+
+    /// Gives the decoder of the files' images.
+    pub fn set_image_sizer(&mut self, sizer: crate::ImageSizer) {
+        self.image_sizer = Sizer(Some(sizer));
     }
 
     /// Marks the file at `path` as one that came from the internet.
@@ -564,6 +624,7 @@ impl Fake {
             }
             WindowEvent::MouseMoved { position, .. }
             | WindowEvent::MouseButton { position, .. }
+            | WindowEvent::ForceClick { position, .. }
             | WindowEvent::Scroll { position, .. } => state.pointer_at = *position,
             WindowEvent::Focused(true) => self.focused = Some(window),
             WindowEvent::Focused(false) if self.focused == Some(window) => self.focused = None,
@@ -669,6 +730,11 @@ impl Fake {
         &self.folder_panels
     }
 
+    /// The open panels of a file shown, from the first.
+    pub fn file_panels(&self) -> &[FakeFilePanel] {
+        &self.file_panels
+    }
+
     /// Holds the resolutions of targets off the main thread, as a file
     /// system that does not answer would, of `true`, or lets them go.
     pub fn hold_targets(&self, held: bool) {
@@ -700,10 +766,14 @@ impl Fake {
         panel: SavePanelId,
         path: Option<PathBuf>,
     ) -> bool {
-        let (saves, folders) = (self.save_panels.len(), self.folder_panels.len());
+        let shown = |fake: &Self| {
+            fake.save_panels.len() + fake.folder_panels.len() + fake.file_panels.len()
+        };
+        let before = shown(self);
         self.save_panels.retain(|open| open.0 != panel);
         self.folder_panels.retain(|open| open.0 != panel);
-        if (saves, folders) == (self.save_panels.len(), self.folder_panels.len()) {
+        self.file_panels.retain(|open| open.id != panel);
+        if before == shown(self) {
             return false;
         }
         self.send_app(handler, AppEvent::SavePanelClosed { panel, path })
@@ -769,6 +839,23 @@ impl Fake {
     pub fn set_pointer(&mut self, window: WindowId, at: Point) {
         if let Some(state) = self.windows.get_mut(&window) {
             state.pointer_at = at;
+        }
+    }
+
+    /// Gives what is dragged over `window` the data of its types.
+    pub fn set_dragged_data(&mut self, window: WindowId, data: &[(&str, &[u8])]) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.dragged_data = data
+                .iter()
+                .map(|&(kind, data)| (kind.to_owned(), data.to_vec()))
+                .collect();
+        }
+    }
+
+    /// Has `window` start no drag that the app asks for, or start them.
+    pub fn refuse_drags_out(&mut self, window: WindowId, refuses: bool) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.refuses_drags_out = refuses;
         }
     }
 
@@ -963,6 +1050,19 @@ impl Fake {
     /// as the targets' locations tell them.
     pub fn revealed(&self) -> &[String] {
         &self.revealed
+    }
+
+    /// What the app showed in the system's preview, from the first: the
+    /// window that asked and the target's location.
+    pub fn previewed(&self) -> &[(WindowId, String)] {
+        &self.previewed
+    }
+
+    /// The text that the preview shows in the place of the last target that
+    /// the app showed in it, if it was given one.
+    pub fn preview_text(&self) -> Option<String> {
+        let text = self.preview_text.as_ref()?;
+        std::fs::read_to_string(text.path()).ok()
     }
 
     /// Gives what the process has used of the machine, which `usage` tells.
@@ -1264,7 +1364,14 @@ impl Platform for Fake {
                 remember: attributes.remember,
                 layers: HashMap::new(),
                 layer_places: 0,
+                trails: Vec::new(),
                 sweeps: Vec::new(),
+                drag_answer: None,
+                dragged_data: Vec::new(),
+                drags_out: Vec::new(),
+                drag_out_pictures: Vec::new(),
+                drags_out_cancelled: 0,
+                refuses_drags_out: false,
                 fills: Vec::new(),
                 fills_shown: 0,
                 restore: attributes.restore,
@@ -1311,7 +1418,14 @@ impl Platform for Fake {
                 remember: false,
                 layers: HashMap::new(),
                 layer_places: 0,
+                trails: Vec::new(),
                 sweeps: Vec::new(),
+                drag_answer: None,
+                dragged_data: Vec::new(),
+                drags_out: Vec::new(),
+                drag_out_pictures: Vec::new(),
+                drags_out_cancelled: 0,
+                refuses_drags_out: false,
                 fills: Vec::new(),
                 fills_shown: 0,
                 restore: false,
@@ -1416,6 +1530,12 @@ impl Platform for Fake {
         self.folder_panels = kept;
         self.ended_saves
             .extend(ended.into_iter().map(|open| open.0));
+        let (ended, kept) = std::mem::take(&mut self.file_panels)
+            .into_iter()
+            .partition::<Vec<_>, _>(|open| open.window == window);
+        self.file_panels = kept;
+        self.ended_saves
+            .extend(ended.into_iter().map(|open| open.id));
     }
 
     fn set_title(&mut self, window: WindowId, title: &str) {
@@ -1467,6 +1587,12 @@ impl Platform for Fake {
                 None => state.layers.remove(&layer),
             };
             state.layer_places += 1;
+        }
+    }
+
+    fn show_trail(&mut self, window: WindowId, trail: Option<&Trail>) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.trails.push(trail.copied());
         }
     }
 
@@ -1706,9 +1832,28 @@ impl Platform for Fake {
         id
     }
 
+    fn show_file_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        extensions: &[String],
+        message: &str,
+    ) -> SavePanelId {
+        let id = SavePanelId::new(self.next_id());
+        self.file_panels.push(FakeFilePanel {
+            id,
+            window,
+            start: start.map(std::path::Path::to_path_buf),
+            extensions: extensions.to_vec(),
+            message: message.to_owned(),
+        });
+        id
+    }
+
     fn dismiss_save_panel(&mut self, panel: SavePanelId) {
         self.save_panels.retain(|open| open.0 != panel);
         self.folder_panels.retain(|open| open.0 != panel);
+        self.file_panels.retain(|open| open.id != panel);
         self.ended_saves.retain(|&ended| ended != panel);
     }
 
@@ -1858,6 +2003,38 @@ impl Platform for Fake {
         self.abouts.push(about.clone());
     }
 
+    fn answer_drag(&mut self, window: WindowId, answer: DragAnswer) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.drag_answer = Some(answer);
+        }
+    }
+
+    fn dragged_data(&self, window: WindowId, kind: &str, most: usize) -> Option<Vec<u8>> {
+        let state = self.windows.get(&window)?;
+        let (_, data) = state.dragged_data.iter().find(|(name, _)| name == kind)?;
+        (data.len() <= most).then(|| data.clone())
+    }
+
+    fn start_drag_out(&mut self, window: WindowId, drag: DragOut) -> bool {
+        self.windows
+            .get_mut(&window)
+            .filter(|state| !state.refuses_drags_out)
+            .map(|state| state.drags_out.push(drag))
+            .is_some()
+    }
+
+    fn show_drag_out(&mut self, window: WindowId, picture: Option<crate::Pixels>) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.drag_out_pictures.push(picture);
+        }
+    }
+
+    fn cancel_drag_out(&mut self, window: WindowId) {
+        if let Some(state) = self.windows.get_mut(&window) {
+            state.drags_out_cancelled += 1;
+        }
+    }
+
     fn set_pointer_shape(&mut self, window: WindowId, shape: PointerShape) {
         if let Some(state) = self.windows.get_mut(&window) {
             state.pointer = shape;
@@ -1871,6 +2048,11 @@ impl Platform for Fake {
             height: 2,
             rgba: vec![255; 16],
         })
+    }
+
+    /// The one that a test gave, if any.
+    fn image_sizer(&self) -> Option<crate::ImageSizer> {
+        self.image_sizer.0.clone()
     }
 
     /// Fails for a file that does not exist, as a backend fails to read it.
@@ -1998,6 +2180,36 @@ impl Platform for Fake {
             ));
         }
         self.revealed.push(target.location.clone());
+        Ok(())
+    }
+
+    /// The text of a file whose name has no extension, or one of
+    /// [`UNKNOWN`].
+    fn preview_texts(&self) -> crate::PreviewTexts {
+        Arc::new(|target: &Target| {
+            let path = Path::new(&target.location);
+            let unknown = path
+                .extension()
+                .is_none_or(|extension| UNKNOWN.iter().any(|unknown| extension == *unknown));
+            (target.kind != TargetKind::Url && unknown)
+                .then(|| crate::PreviewFile::of_text(path))
+                .flatten()
+        })
+    }
+
+    /// Shows nothing, and records `target`'s location, the preview with the
+    /// keyboard, and its `text`; a URL of no page, and a target of no
+    /// absolute path, fail.
+    fn quick_look(
+        &mut self,
+        window: WindowId,
+        target: &Target,
+        text: Option<crate::PreviewFile>,
+    ) -> Result<(), Error> {
+        target.check_previewed()?;
+        self.focused = None;
+        self.preview_text = text;
+        self.previewed.push((window, target.location.clone()));
         Ok(())
     }
 

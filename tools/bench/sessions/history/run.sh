@@ -7,6 +7,11 @@ set -uo pipefail
 here=tools/bench/sessions/history
 steps=${*:-1-start 2-idle 3-latency 4-output 5-scroll 6-motion}
 root=/tmp/lokyr/ttybench/sessions/history-$(date +%Y-%m-%d-%H%M)
+python3 tools/bench/sessions/ttybench_version.py "${TTYBENCH:-ttybench}" || exit 1
+# The machine's agents that react to every trace, tolerated during the
+# runs that record one, as `just` reads them of private/lokyr.env.
+agents=$(grep -s '^TTYBENCH_TOLERATE_DURING_TRACES=' private/lokyr.env | tail -1)
+[ -n "$agents" ] && export "$agents"
 mkdir -p "$root" /tmp/lokyr/ttybench-tmp
 export TMPDIR=/tmp/lokyr/ttybench-tmp/
 caffeinate -d -w $$ &

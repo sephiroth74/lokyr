@@ -40,6 +40,15 @@ impl Term {
             .collect()
     }
 
+    /// The text of every row of the screen as the shell finds it when it
+    /// answers a resize: without the prompt that the resize cleared, which
+    /// showed until then.
+    fn answered(&mut self) -> Vec<String> {
+        self.terminal.hide_cleared_prompt();
+        self.terminal.cleared_prompt = None;
+        self.screen()
+    }
+
     fn cursor(&self) -> (u16, u16, bool) {
         let cursor = self.terminal.cursor();
         (cursor.x, cursor.y, cursor.pending_wrap)
@@ -2633,7 +2642,7 @@ fn device_attributes_reply() {
     term.feed("\x1b[c\x1b[0c\x1b[>c\x1b[=c\x1b[1c\x1b[>1c");
     assert_eq!(
         replies(&mut term),
-        "\x1b[?62;22c\x1b[?62;22c\x1b[>1;10;0c\x1bP!|00000000\x1b\\",
+        "\x1b[?62;4;22c\x1b[?62;4;22c\x1b[>1;10;0c\x1bP!|00000000\x1b\\",
         "only the queries get replies"
     );
 }
@@ -4249,7 +4258,7 @@ fn prompted(a_mark: &str) -> Term {
 fn a_resize_clears_the_prompt_that_the_shell_draws_again() {
     let mut term = prompted("A");
     term.terminal.resize(5, 6);
-    assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
+    assert_eq!(term.answered(), ["out", "", "", "", "", ""]);
     // The cursor keeps its row, which the shell goes up from.
     assert_eq!(term.cursor(), (4, 2, false));
     assert!(term.row(1).has(RowFlag::PromptStart));
@@ -4257,7 +4266,7 @@ fn a_resize_clears_the_prompt_that_the_shell_draws_again() {
     term.feed("\x1b[A\r\x1b[J\x1b]133;A\x07left-right\r\n> \x1b]133;B\x07ls");
     assert_eq!(term.screen(), ["out", "left-", "right", "> ls", "", ""]);
     term.terminal.resize(10, 6);
-    assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
+    assert_eq!(term.answered(), ["out", "", "", "", "", ""]);
     // Once the command runs, its output reflows as any does.
     let mut term = prompted("A");
     term.feed("\x1b]133;C\x07");
@@ -4381,7 +4390,7 @@ fn a_cleared_prompt_keeps_its_cursor_s_row_and_the_default_background() {
     // The cursor keeps its row, within the width, where the shell goes up
     // from: no row of the cleared prompt is left above the one drawn again.
     assert_eq!(term.cursor(), (9, 2, false));
-    assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
+    assert_eq!(term.answered(), ["out", "", "", "", "", ""]);
     // The cleared rows take the default background, not the pen's red.
     for y in 1..6 {
         assert_eq!(term.cell(0, y).content(), Content::Char('\0'), "row {y}");
@@ -4417,7 +4426,7 @@ fn a_shell_of_a_alone_keeps_a_running_command_s_output_through_a_resize() {
     let mut term = Term::new(10, 6);
     term.feed("out\r\n\x1b]133;A\x07$ \x1b]133;B\x07ls");
     term.terminal.resize(5, 6);
-    assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
+    assert_eq!(term.answered(), ["out", "", "", "", "", ""]);
 }
 
 #[test]
@@ -4442,7 +4451,7 @@ fn a_nested_shell_of_a_alone_keeps_its_commands_output_through_a_resize() {
     // input, clears again.
     term.feed("\r\n\x1b]133;D;0\x07\x1b]133;A\x07local$ \x1b]133;B\x07ls");
     term.terminal.resize(10, 8);
-    let shown = term.screen();
+    let shown = term.answered();
     assert!(!shown.concat().contains("local$ ls"), "{shown:?}");
     assert!(shown.concat().contains("file-a"), "{shown:?}");
     // The same of `exec`, whose shell never tells the command's end.
@@ -4454,7 +4463,7 @@ fn a_nested_shell_of_a_alone_keeps_its_commands_output_through_a_resize() {
     // A nested shell's mark of how it draws its prompt again tells it.
     term.feed("\r\n\x1b]133;A;redraw=last\x07sh$ ls");
     term.terminal.resize(20, 6);
-    let shown = term.screen();
+    let shown = term.answered();
     assert!(shown.concat().contains("building"), "{shown:?}");
     assert!(!shown.concat().contains("sh$ ls"), "{shown:?}");
 }
@@ -4468,19 +4477,26 @@ fn a_shell_that_tells_its_commands_keeps_its_prompt_cleared() {
     term.feed("\x1b]133;A\x07$ ls\x1b]133;C\x07\r\nout\r\n\x1b]133;D;0\x07");
     term.feed("\x1b]133;A\x07$ ls");
     term.terminal.resize(5, 6);
-    assert_eq!(term.screen(), ["$ ls", "out", "", "", "", ""]);
+    assert_eq!(term.answered(), ["$ ls", "out", "", "", "", ""]);
     // Its prompt drawn again after the resize, of its start's mark again,
     // which no nested shell drew: the next resize clears it too.
     for columns in [10, 5] {
         term.feed("\x1b]133;A\x07$ ls");
         term.terminal.resize(columns, 6);
-        assert_eq!(term.screen(), ["$ ls", "out", "", "", "", ""], "{columns}");
+        assert_eq!(
+            term.answered(),
+            ["$ ls", "out", "", "", "", ""],
+            "{columns}"
+        );
     }
     let mut term = prompted("A");
     term.feed("\r\n\x1b]133;A\x07left-right\r\n> \x1b]133;B\x07");
     term.terminal.resize(5, 6);
-    assert_eq!(term.screen()[..4], ["out", "left-", "right", "> ls"]);
-    assert_eq!(term.screen()[4..], ["", ""]);
+    assert_eq!(
+        term.answered(),
+        ["out", "left-", "right", "> ls", "", ""],
+        "the prompt interrupted, and the one after it cleared"
+    );
 }
 
 #[test]
@@ -4492,21 +4508,336 @@ fn the_redraw_option_tells_what_a_resize_clears() {
     // The cursor's line alone, for a shell that draws its last line again.
     let mut term = prompted("A;aid=7;redraw=last");
     term.terminal.resize(5, 6);
-    assert_eq!(term.screen(), ["out", "left-", "right", "", "", ""]);
-    // An option holds until another `A` gives another, and an unknown one
-    // changes nothing.
-    let mut term = prompted("A;redraw=0");
-    term.feed("\x1b]133;C\x07\r\n\x1b]133;A;redraw=2\x07$ ");
-    term.terminal.resize(5, 6);
-    assert_eq!(term.screen(), ["out", "left-", "right", "> ls", "$", ""]);
-    term.feed("\x1b]133;A;redraw=1\x07$ ");
-    term.terminal.resize(10, 6);
-    assert_eq!(term.screen()[..4], ["out", "left-right", "> ls", ""]);
+    assert_eq!(term.answered(), ["out", "left-", "right", "", "", ""]);
+    // It is its prompt's alone: the next of none, or of an unknown one, is
+    // drawn whole again, as the prompt of the shell around a program that
+    // told its own.
+    for next in ["A", "A;redraw=2", "A;redraw=1"] {
+        let mut term = prompted("A;redraw=0");
+        term.feed("\x1b]133;C\x07\r\n\x1b]133;D\x07");
+        term.feed(format!("\x1b]133;{next}\x07one\r\n$ \x1b]133;B\x07"));
+        term.terminal.resize(12, 6);
+        assert_eq!(
+            term.answered(),
+            ["out", "left-right", "> ls", "", "", ""],
+            "{next}"
+        );
+    }
     // A full reset forgets it.
     let mut term = prompted("A;redraw=0");
     term.feed("\x1bc\x1b]133;C\x07out\r\n\x1b]133;D\x07\x1b]133;A\x07left-right\r\n> ");
     term.terminal.resize(5, 6);
+    assert_eq!(term.answered(), ["out", "", "", "", "", ""]);
+}
+
+#[test]
+fn a_cleared_prompt_shows_until_the_shell_draws() {
+    let mut term = prompted("A");
+    term.terminal.resize(5, 6);
+    // Its rows as they were, cut at the new width rather than wrapped, the
+    // cursor on the one that it was on.
+    assert_eq!(term.screen(), ["out", "left-", "> ls", "", "", ""]);
+    assert_eq!(term.cursor(), (4, 2, false));
+    // Another size that the shell has not answered: the prompt whole again,
+    // not as the size before cut it.
+    term.terminal.resize(12, 6);
+    assert_eq!(term.screen(), ["out", "left-right", "> ls", "", "", ""]);
+    // What draws nothing is no answer: modes and a title, as fish sets them
+    // before it computes its prompt, the cursor's way up to the prompt's
+    // first row and the erase of what follows, of a read each.
+    for output in [
+        "",
+        "\x1b[?2004l\x1b[>4;0m\x1b>",
+        "\x1b]0;/tmp\x1b\\\x1b[m",
+        "\r",
+        "\x1b[A",
+        "\x1b[J",
+    ] {
+        term.feed(output);
+        assert_eq!(
+            term.screen()[..3],
+            ["out", "left-right", "> ls"],
+            "{output:?}"
+        );
+    }
+    assert_eq!(term.cursor(), (0, 1, false));
+    // A size after the cursor's way up: the prompt where it was, not
+    // against the cursor's new row.
+    term.terminal.resize(11, 5);
+    assert_eq!(term.screen(), ["out", "left-right", "> ls", "", ""]);
+    term.terminal.resize(12, 6);
+    // What the shell draws takes it away, all of it, though it draws a
+    // shorter prompt.
+    term.feed("\x1b]133;A\x07new\r\n");
+    assert_eq!(term.screen(), ["out", "new", "", "", "", ""]);
+    // A resize after it keeps the new one, not the one before.
+    term.feed("> \x1b]133;B\x07");
+    term.terminal.resize(8, 6);
+    assert_eq!(term.screen(), ["out", "new", ">", "", "", ""]);
+    // As does what it draws under the first of its rows, which it leaves
+    // empty.
+    let mut term = prompted("A");
+    term.terminal.resize(12, 6);
+    term.feed("\r> cd");
+    assert_eq!(term.screen(), ["out", "", "> cd", "", "", ""]);
+    // The cursor's line alone, of a shell that draws it alone, as the rows
+    // above it reflow.
+    let mut term = prompted("A;redraw=last");
+    term.terminal.resize(5, 6);
+    assert_eq!(term.screen(), ["out", "left-", "right", "> ls", "", ""]);
+}
+
+#[test]
+fn an_input_of_several_lines_clears_whole_where_its_shell_draws_the_last_line_alone() {
+    // A command pasted, of a line that wraps and another, under a prompt of
+    // two lines, whose first the shell never draws again.
+    let typed = "\x1b]133;A;redraw=last\x07left-right\r\n> \x1b]133;B\x07";
+    let mut term = Term::new(12, 8);
+    term.feed(format!("out\r\n{typed}echo one two\r\n  three"));
+    let whole = ["out", "left-right", "> echo one t", "wo", "  three"];
+    assert_eq!(term.screen()[..5], whole);
+    term.terminal.resize(8, 8);
+    let shown = ["out", "left-rig", "ht", "> echo o", "wo", "  three"];
+    assert_eq!(term.screen()[..6], shown);
+    assert_eq!(term.answered()[..6], ["out", "left-rig", "ht", "", "", ""]);
+    // Of a screen that the input's first rows left, from its first row.
+    let mut term = Term::new(12, 3);
+    term.feed(format!("out\r\n{typed}echo one two\r\n  three\r\n  four"));
+    assert_eq!(term.screen(), ["wo", "  three", "  four"]);
+    term.terminal.resize(11, 3);
+    assert_eq!(term.answered(), ["", "", ""]);
+}
+
+#[test]
+fn the_lines_entered_before_a_secondary_prompt_stay_through_a_resize() {
+    let entered = |secondary: &str| {
+        let mut term = Term::new(12, 8);
+        term.feed("\x1b]133;A;redraw=last\x07$ \x1b]133;B\x07for a in b c\r\n");
+        term.feed(format!("{secondary}> do echo $a, a\r\nb"));
+        term
+    };
+    let mut term = entered("\x1b]133;P;k=s;aid=1\x07");
+    let whole = ["$ for a in b", " c", "> do echo $a", ", a", "b"];
+    assert_eq!(term.screen()[..5], whole);
+    term.terminal.resize(10, 8);
+    // The line entered reflows; the one under way is the shell's to draw.
+    let reflowed = ["$ for a in", " b c", "", "", ""];
+    assert_eq!(term.answered()[..5], reflowed);
+    // One of more of them, from the last.
+    let mut term = entered("\x1b]133;P;k=s\x07");
+    term.feed("\r\n\x1b]133;P;k=s\x07> done");
+    term.terminal.resize(13, 8);
+    assert_eq!(
+        term.answered()[..5],
+        ["$ for a in b", "c", "> do echo $a,", " a", "b"]
+    );
+    // The first prompt drawn again takes the secondary one's place.
+    let mut term = entered("\x1b]133;P;k=s\x07");
+    term.feed("\x1b[H$ \x1b]133;B\x07x\r\ny");
+    term.terminal.resize(10, 8);
+    assert_eq!(term.answered().concat(), "");
+}
+
+#[test]
+fn a_prompt_that_shows_still_is_no_text_once_another_shell_s_prompt_resizes() {
+    let mut term = prompted("A");
+    term.terminal.resize(12, 6);
+    assert_eq!(term.screen(), ["out", "left-right", "> ls", "", "", ""]);
+    // A command that prints nothing, whose shell tells its prompts' starts
+    // alone, before the first one's drew.
+    term.feed("\x1b]133;C\x07\x1b]133;A\x07");
+    for cols in [11, 14] {
+        term.terminal.resize(cols, 6);
+        assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
+    }
+}
+
+#[test]
+fn a_cleared_prompt_goes_as_the_shell_goes_elsewhere() {
+    let resized = || {
+        let mut term = prompted("A");
+        term.terminal.resize(12, 6);
+        assert_eq!(term.screen(), ["out", "left-right", "> ls", "", "", ""]);
+        term
+    };
+    // The screen cleared, for a prompt drawn at its top.
+    let mut term = resized();
+    term.feed("\x1b[H\x1b[2J");
+    assert_eq!(term.screen(), ["", "", "", "", "", ""]);
+    term.feed("\x1b]133;A\x07$ \x1b]133;B\x07");
+    assert_eq!(term.screen(), ["$", "", "", "", "", ""]);
+    // A command that runs, before its output.
+    let mut term = resized();
+    term.feed("\r\n\x1b]133;C\x07");
     assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
+    // A scroll, which takes the rows elsewhere.
+    let mut term = resized();
+    term.feed("\x1b[6;1H\n");
+    assert_eq!(term.screen(), ["", "", "", "", "", ""]);
+    // The alternate screen, and back from it.
+    let mut term = resized();
+    term.feed("\x1b[?1049h");
+    assert_eq!(term.screen(), ["", "", "", "", "", ""]);
+    term.feed("\x1b[?1049l");
+    assert_eq!(term.screen(), ["out", "", "", "", "", ""]);
+    // A size of the program's own.
+    let mut term = resized();
+    term.terminal.window_ops = true;
+    term.feed("\x1b[8;5;20t");
+    assert_eq!(term.screen(), ["out", "", "", "", ""]);
+    // The embedder's clear of the screen takes it to the top with the
+    // cursor, where the shell finds its rows empty.
+    let mut term = resized();
+    term.terminal.clear_to_prompt();
+    assert_eq!(term.screen(), ["left-right", "> ls", "", "", "", ""]);
+    assert_eq!(term.cursor(), (4, 1, false));
+    term.feed("\x1b[?2004l");
+    assert_eq!(term.screen(), ["left-right", "> ls", "", "", "", ""]);
+    term.feed("\x1b[A\rnew");
+    assert_eq!(term.screen(), ["new", "", "", "", "", ""]);
+}
+
+#[test]
+fn a_cleared_prompt_shows_against_the_cursor_as_the_rows_change() {
+    // A prompt at the screen's bottom, of a menu of completions under it.
+    let mut term = Term::new(20, 6);
+    term.feed("a\r\nb\r\nc\r\n\x1b]133;A\x07~/src main\r\n> \x1b]133;B\x07ls");
+    term.feed("\r\n  menu\x1b[A\r\x1b[4C");
+    assert_eq!(term.cursor(), (4, 4, false));
+    // The menu's row goes from the bottom, which was empty as the screen
+    // took its size.
+    term.terminal.resize(20, 5);
+    assert_eq!(term.screen(), ["a", "b", "c", "~/src main", "> ls"]);
+    // The rows above it go up.
+    term.terminal.resize(20, 3);
+    assert_eq!(term.screen(), ["c", "~/src main", "> ls"]);
+    // Its first row too, in the end.
+    term.terminal.resize(20, 1);
+    assert_eq!(term.screen(), ["> ls"]);
+    assert_eq!(term.cursor(), (4, 0, false));
+    // And whole again of a screen with room for it.
+    term.terminal.resize(20, 7);
+    let shown = term.screen();
+    let at = shown.iter().position(|row| row == "~/src main").unwrap();
+    assert_eq!(shown[at + 1..=at + 2], ["> ls", "  menu"], "{shown:?}");
+    assert_eq!(term.cursor(), (4, at as u16 + 1, false));
+    let shown = term.answered().concat();
+    assert!(!shown.contains("main") && !shown.contains("ls"), "{shown}");
+}
+
+#[test]
+fn a_cleared_prompt_shows_its_styles_its_links_and_its_wide_characters() {
+    let mut term = Term::new(12, 4);
+    term.feed("\x1b]133;A\x07\x1b[1;31me\u{301}\x1b[m\x1b]8;;https://a.b\x07中\x1b]8;;\x07x中");
+    term.feed("\r\n> \x1b]133;B\x07");
+    let before = screen_state(&term.terminal.primary).0;
+    // At another height alone, the cells as they were.
+    term.terminal.resize(12, 5);
+    let after = screen_state(&term.terminal.primary).0;
+    assert_eq!(before[0].1, after[0].1);
+    assert_eq!(before[1].1, after[1].1);
+    assert_tables_counted(&term.terminal.primary);
+    // The cut in the middle of the last wide character takes it whole.
+    term.terminal.resize(5, 5);
+    assert_eq!(term.screen()[0], "e\u{301}中x");
+    assert_eq!(term.cell(4, 0), Cell::EMPTY);
+    assert_tables_counted(&term.terminal.primary);
+    // Nothing of it is left in the tables once the shell draws.
+    assert_eq!(term.answered(), ["", "", "", "", ""]);
+    assert_tables_counted(&term.terminal.primary);
+    // The room that a wide character left at a row's end, as it wrapped, is
+    // an empty cell of a wider screen, where the rows wrap no more.
+    let mut term = Term::new(5, 4);
+    term.feed("\x1b]133;A\x07abcd中\x1b]133;B\x07");
+    assert_eq!(term.cell(4, 0).width(), Width::SpacerHead);
+    term.terminal.resize(8, 4);
+    assert_eq!(term.screen(), ["abcd", "中", "", ""]);
+    assert_eq!(term.cell(4, 0), Cell::EMPTY);
+}
+
+#[test]
+fn a_cleared_prompt_of_more_styles_than_a_page_takes_first_shows_them() {
+    // A color a cell, past the table of a page as it starts, so that both
+    // the copy and the screen's page grow.
+    let mut term = Term::new(200, 8);
+    term.feed("\x1b]133;A\x07");
+    for color in 0..1200u32 {
+        let (r, g, b) = (color % 251, color / 251, 7);
+        term.feed(format!("\x1b[38;2;{r};{g};{b}mx"));
+    }
+    term.feed("\x1b]133;B\x07");
+    let before = screen_state(&term.terminal.primary).0;
+    term.terminal.resize(200, 9);
+    let after = screen_state(&term.terminal.primary).0;
+    for (before, after) in before.iter().zip(&after).take(6) {
+        assert_eq!(before.1, after.1);
+    }
+    assert_tables_counted(&term.terminal.primary);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(128))]
+
+    /// The shell finds the same terminal whether the prompt that the
+    /// resizes cleared showed meanwhile or not: of any sizes with room for
+    /// its three rows, one after the other, before it draws its prompt
+    /// again.
+    #[test]
+    fn a_cleared_prompt_that_shows_changes_nothing_for_the_shell(
+        lines in 0usize..12,
+        sizes in proptest::collection::vec((2u16..24, 3u16..9), 1..6),
+        last in any::<bool>(),
+        quiet in prop_oneof![Just(""), Just("\x1b[?2004h"), Just("\r"), Just("\r\x1b[K")],
+    ) {
+        let start = if last { "A;redraw=last" } else { "A" };
+        let prompted = || {
+            let mut term = Term::new(16, 8);
+            for line in 0..lines {
+                term.feed(format!("output of {line}, which wraps\r\n"));
+            }
+            term.feed(format!("\x1b]133;{start}\x07left \x1b[1mto\x1b[m 中 right\r\n> "));
+            term.feed("\x1b]133;B\x07typed at some length");
+            term
+        };
+        let (mut shown, mut cleared) = (prompted(), prompted());
+        for &(cols, rows) in &sizes {
+            shown.terminal.resize(cols, rows);
+            // This one's prompt goes at once, before the next size.
+            cleared.terminal.resize(cols, rows);
+            cleared.answered();
+            // What draws nothing, before the next size too.
+            shown.feed(quiet);
+            cleared.feed(quiet);
+        }
+        let resized = sizes.iter().any(|&size| size != (16, 8));
+        prop_assert_eq!(shown.terminal.cleared_prompt.is_some(), resized);
+        prop_assert!(shown.screen().concat().contains('>'));
+        let up = "\x1b[A\x1b[A\r\x1b[J";
+        shown.feed(up);
+        cleared.feed(up);
+        // But for what the screen draws anew, and the flags of what the
+        // rows' cells may hold, which an erase leaves.
+        let state = |term: &Term| {
+            let (mut rows, cursor) = screen_state(&term.terminal.primary);
+            for (row, _) in &mut rows {
+                for flag in [
+                    RowFlag::Dirty,
+                    RowFlag::Styles,
+                    RowFlag::Graphemes,
+                    RowFlag::Hyperlinks,
+                ] {
+                    row.set(flag, false);
+                }
+            }
+            (rows, cursor)
+        };
+        for redraw in ["\x1b]133;A\x07new", "\r\n> \x1b]133;B\x07ls"] {
+            shown.feed(redraw);
+            cleared.feed(redraw);
+            prop_assert_eq!(state(&shown), state(&cleared));
+        }
+        assert_tables_counted(&shown.terminal.primary);
+    }
 }
 
 #[test]
@@ -4824,6 +5155,14 @@ fn a_mark_after_a_run_joins_its_last_character() {
 struct OneByOne<'a>(&'a mut Terminal);
 
 impl Handler for OneByOne<'_> {
+    fn input_start(&mut self) {
+        self.0.input_start();
+    }
+
+    fn input_end(&mut self) {
+        self.0.input_end();
+    }
+
     fn print(&mut self, c: char) {
         self.0.print(c);
     }
@@ -5516,7 +5855,7 @@ fn a_clipboard_answer_does_not_take_the_room_of_replies() {
         .reply_clipboard(request, &vec![b'x'; 2 * limit]);
     term.feed("\x1b[c");
     let replies = term.terminal.take_replies();
-    assert!(replies.ends_with(b"\x1b[?62;22c"), "DA1 after the answer");
+    assert!(replies.ends_with(b"\x1b[?62;4;22c"), "DA1 after the answer");
     assert_eq!(
         Terminal::clipboard_answer(request, b"hi"),
         b"\x1b]52;c;aGk=\x07"
@@ -5695,7 +6034,7 @@ fn the_dec_device_reports_tell_what_an_emulator_has() {
     );
     // DECID answers as DA does.
     term.feed("\x1bZ\x1b[c");
-    assert_eq!(replies(&mut term), "\x1b[?62;22c\x1b[?62;22c");
+    assert_eq!(replies(&mut term), "\x1b[?62;4;22c\x1b[?62;4;22c");
 }
 
 #[test]
@@ -6555,6 +6894,64 @@ fn xtsave_and_xtrestore_save_and_bring_back_private_modes() {
 }
 
 #[test]
+fn a_mouse_mode_saved_as_on_comes_back_though_others_were_off() {
+    let mut term = Term::new(10, 2);
+    term.feed("\x1b[?1000;1006h\x1b[?1000;1002;1003;1006;1016s");
+    term.feed("\x1b[?1003;1016h\x1b[?1000;1002;1003;1006;1016r");
+    let asked = "\x1b[?1000$p\x1b[?1003$p\x1b[?1006$p\x1b[?1016$p";
+    let told = "\x1b[?1000;1$y\x1b[?1003;2$y\x1b[?1006;1$y\x1b[?1016;2$y";
+    term.feed(asked);
+    assert_eq!(replies(&mut term), told);
+    // Those of the saved state alone, of no list too.
+    term.feed("\x1b[?s\x1b[?1002;1016h\x1b[?r");
+    term.feed(asked);
+    assert_eq!(replies(&mut term), told);
+}
+
+#[test]
+fn xtsave_and_xtrestore_of_no_mode_take_all_but_those_of_other_effects() {
+    let every = [
+        1, 4, 5, 7, 9, 12, 25, 40, 41, 45, 66, 67, 80, 95, 1000, 1002, 1003, 1004, 1006, 1007,
+        1016, 1036, 1045, 1070, 2004, 2027, 2031, 8452,
+    ];
+    let mut term = Term::new(10, 3);
+    let state = |term: &mut Term, mode: u16| {
+        term.feed(format!("\x1b[?{mode}$p"));
+        replies(term)
+    };
+    // None saved, nothing changes.
+    term.feed("\x1b[?2004h\x1b[?r");
+    assert_eq!(state(&mut term, 2004), "\x1b[?2004;1$y");
+    term.feed("\x1b[?2004l");
+    // Nor of the mode 0, which is none.
+    term.feed("\x1b[?0s\x1b[?2004h\x1b[?r");
+    assert_eq!(state(&mut term, 2004), "\x1b[?2004;1$y");
+    term.feed("\x1b[?2004l");
+    for mode in every {
+        // Off and on, each brought back as the other one.
+        for (saved, value, turned) in [('l', 2, 'h'), ('h', 1, 'l')] {
+            term.feed(format!("\x1b[?{mode}{saved}\x1b[?s\x1b[?{mode}{turned}"));
+            let before = format!("\x1b[?{mode};{value}$y");
+            assert_ne!(state(&mut term, mode), before);
+            term.feed("\x1b[?r");
+            assert_eq!(state(&mut term, mode), before);
+        }
+        term.feed(format!("\x1b[?{mode}l"));
+    }
+    // One mode named, after an omitted one, is that one alone.
+    term.feed("\x1b[?2004;7l\x1b[?s\x1b[?2004;7h\x1b[?;7s\x1b[?r");
+    assert_eq!(state(&mut term, 2004), "\x1b[?2004;2$y");
+    assert_eq!(state(&mut term, 7), "\x1b[?7;1$y");
+    // The origin mode, the margins', the alternate screen and an update
+    // stay as the program has them, and the cursor where it is.
+    term.feed("\x1b[?s\x1b[?6;69;1049;2026h\x1b[2;4H\x1b[?r");
+    assert_eq!(term.cursor(), (3, 1, false));
+    for mode in [6, 69, 1049, 2026] {
+        assert_eq!(state(&mut term, mode), format!("\x1b[?{mode};1$y"));
+    }
+}
+
+#[test]
 fn programs_resize_the_terminal_in_cells_when_the_window_operations_are_allowed() {
     let mut term = Term::new(10, 4);
     term.feed("\x1b[8;6;20t\x1b[30t\x1b[5*|");
@@ -7137,6 +7534,44 @@ fn a_shell_that_marks_its_own_prompts_tells_its_token_by_a_note_before_each() {
     assert_eq!(foreign(&term).last(), Some(&(8, false)));
     term.feed(format!("{ran}{note}\r\nhandler\r\n\x1b]133;A\x07$ "));
     assert_eq!(foreign(&term).last(), Some(&(9, true)));
+}
+
+#[test]
+fn a_note_of_the_shell_s_token_follows_its_row_as_the_screen_scrolls_and_resizes() {
+    let mut term = Term::new(20, 4);
+    term.terminal.set_shell_token(Some("0f1e2d"));
+    let note = "\x1b]133;T;lokyr_token=0f1e2d\x07";
+    let last_foreign = |term: &Term| term.terminal.commands().last().map(|c| c.foreign);
+    // A full screen: the note at its last row, whose blank lines after it
+    // scroll it up, holds for the prompt below them.
+    term.feed(format!(
+        "a\r\nb\r\nc\r\nd\r\n{note}\r\n\r\n\x1b]133;A\x07$ \x1b]133;B\x07"
+    ));
+    assert_eq!(last_foreign(&term), Some(false));
+    assert!(term.terminal.own_prompt_note.is_none());
+    // Text among them, scrolled up too, ends it.
+    let ran = "ls\r\n\x1b]133;C\x07\x1b]133;D;0\x07";
+    term.feed(format!(
+        "{ran}{note}\r\nout\r\n\x1b]133;A\x07$ \x1b]133;B\x07"
+    ));
+    assert_eq!(last_foreign(&term), Some(true));
+    // A resize between the note and the prompt, which reflows the rows.
+    term.feed(format!("{ran}{note}\r\n"));
+    term.terminal.resize(12, 6);
+    term.feed("\x1b]133;A\x07$ ");
+    assert_eq!(last_foreign(&term), Some(false));
+    // A note whose row left the screen, past a screen of blank rows,
+    // holds for nothing.
+    term.feed(format!(
+        "\x1b]133;B\x07{ran}{note}{}\x1b]133;A\x07$ ",
+        "\r\n".repeat(7)
+    ));
+    assert_eq!(last_foreign(&term), Some(true));
+    // A new token lets go of a note, as a reset of the token does.
+    term.feed(format!("\x1b]133;B\x07{ran}{note}"));
+    assert!(term.terminal.own_prompt_note.is_some());
+    term.terminal.set_shell_token(Some("0f1e2e"));
+    assert!(term.terminal.own_prompt_note.is_none());
 }
 
 #[test]

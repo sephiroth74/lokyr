@@ -19,7 +19,12 @@ The keys that macOS's apps have taught you, bound to Lokyr's commands and to the
 | ⇧⌘↑, ⇧⌘↓, ⌘Page Up, ⌘Page Down, ⌘Home, ⌘End | scrolling, by a line, a page, or to the top and the bottom |
 | ⌘↑, ⌘↓ | the previous prompt and the next, of the commands that the shell marks; while [Blocks](../blocks.md) runs, the block of the prompt before or after, selected, `blocks.select-previous`, `blocks.select-next` · Since 1.4 |
 | ↑, ↓, Escape, while a block is selected | the block before or after, and none, `blocks.select-previous`, `blocks.select-next`, `blocks.deselect` · Since 1.4 |
+| →, ⌥→, while a suggestion shows | the [suggested command](../suggestions.md), whole or its next word, `pane.take-suggestion`, `pane.take-suggestion-word` · Since 1.10 |
+| Escape, while a suggestion shows | hides it until the line changes, `pane.hide-suggestion`; in the shells' vi mode and over ssh it goes to the shell · Since 1.10 |
+| ⌥Escape, ⌃Space, at the prompt | the popup of the [completions](../completions.md), `completions.show`; while it shows, ↑ ↓ Return Tab and Escape are its own · Since 1.10 |
 | ⌘-click | `links.open` |
+| A force click, ⌘Y | `links.quick-look`: the file, the folder or the web page under the pointer, in Quick Look · Since 1.10 |
+| Four clicks | `links.smart-select`: the whole URL, path or address under the pointer · Since 1.10 |
 | ⌘F, ⌘G, ⇧⌘G | `search.open`, `search.next`, `search.previous` |
 | ⇧⌘P, and ↑ and ↓ in the palette | `command-palette.open`, `command-palette.move` |
 | ⌘T, ⌘W, ⇧⌘], ⇧⌘[, ⌃Tab, ⌃⇧Tab, ⌘1 to ⌘9, ⇧⌘← and ⇧⌘→ | the tabs: new, close, next, previous, by number, move |
@@ -38,7 +43,7 @@ Your `[keys]` come after these bindings, and win: bind a key to another command,
 "cmd+shift+t" = "tabs.new"            # a second key for a new tab
 ```
 
-A default of a command that is not there takes no key: with a plugin turned off, as `[plugins.links] enabled = false`, its keys go back to what they would do without it, and a ⌘-click selects, as a click does.
+A default of a command that is not there takes no key: with a plugin turned off, as `[plugins.links] enabled = false`, its keys go back to what they would do without it, a ⌘-click selects, as a click does, four clicks select the line, and a force click does nothing.
 
 ## Turning it off
 

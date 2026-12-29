@@ -1,0 +1,24 @@
+[package]
+name = "lokyr-themes-web"
+description = "Lokyr's themes in a page of the web: their parser, their edits and their resolution, a module of WebAssembly"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+# A module that a page's script loads, of no Rust caller.
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+lokyr-plugin-sdk = { workspace = true, features = ["unstable"] }
+lokyr-themes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

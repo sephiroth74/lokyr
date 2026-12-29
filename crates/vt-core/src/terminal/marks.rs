@@ -24,7 +24,7 @@ pub const MOST_COMMANDS: usize = 10_000;
 
 /// The most bytes of a command's line that a shell tells, past which the
 /// rest goes, so that the lines of the commands kept cost no more.
-const MOST_LINE: usize = 2048;
+pub(super) const MOST_LINE: usize = 2048;
 
 /// A command's marks, of the cells that their pins follow, its id, its
 /// line, as the shell told it, if it did, the times of its start and its
@@ -36,6 +36,10 @@ pub(super) struct Marked {
     input: Option<PinId>,
     output: Option<PinId>,
     end: Option<PinId>,
+    /// Where the prompt of the input's line under way starts, a secondary
+    /// one, as of a command whose first lines were entered, until its
+    /// output starts.
+    secondary: Option<PinId>,
     status: Option<i32>,
     line: Option<String>,
     started: Option<SystemTime>,
@@ -382,11 +386,49 @@ impl Terminal {
         if let Some(old) = std::mem::replace(place, pin) {
             rows.unpin(old);
         }
+        // The first prompt drawn again, or the command under way.
+        if let Some(old) = last.secondary.take() {
+            rows.unpin(old);
+        }
         let started = matches!(told, Some(Event::CommandStarted(_)));
         if let Some(event) = told {
             self.events.push(event);
         }
         started
+    }
+
+    /// Takes the cursor's row for the one where the shell draws a secondary
+    /// prompt, of the command whose input goes on, if one's does.
+    pub(super) fn start_secondary_prompt(&mut self) {
+        if self.alternate_active {
+            return;
+        }
+        let Some(last) = self.commands.list.back_mut() else {
+            return;
+        };
+        if last.input.is_none() || last.output.is_some() {
+            return;
+        }
+        let (x, y) = (self.primary.cursor.x, self.primary.cursor.y);
+        let rows = &mut self.primary.rows;
+        let (page, row) = rows.screen_row_id(y);
+        let pin = rows.pin(Position { page, row, col: x });
+        if let Some(old) = std::mem::replace(&mut last.secondary, pin) {
+            rows.unpin(old);
+        }
+    }
+
+    /// The screen's row where the shell's line editor draws the input under
+    /// way from, but for what its prompt wraps from above: the one of the
+    /// last command's secondary prompt, or of its input's mark, or the
+    /// screen's first where that row is above it; none where no mark tells.
+    pub(super) fn input_drawn_from(&self) -> Option<u16> {
+        let last = self.commands.list.back()?;
+        let rows = &self.primary.rows;
+        let position = rows.pin_position(last.secondary.or(last.input)?)?;
+        let row = rows.row_index(position.page, position.row)?;
+        // On the screen, whose rows are a u16.
+        Some(row.saturating_sub(rows.scrollback_rows()) as u16)
     }
 
     unstable! {
@@ -511,8 +553,50 @@ impl Terminal {
     pub fn set_shell_token(&mut self, token: Option<&str>) {
         self.shell_token = token.map(|token| token.as_bytes().into());
         self.shell_told_token = false;
-        self.own_prompt_due = false;
+        self.forget_shell_notes();
+        if let Some(note) = self.own_prompt_note.take() {
+            self.primary.rows.unpin(note);
+        }
     }
+    }
+
+    /// Notes the shell's token before a prompt that the shell marks itself,
+    /// OSC 133's `T`, at the cursor's cell, if `token` is its own: the
+    /// next prompt's start is the shell's own, as
+    /// [`Terminal::take_own_prompt_note`] tells. A note of another token
+    /// lets go of the last.
+    pub(super) fn note_own_prompt(&mut self, token: bool) {
+        let rows = &mut self.primary.rows;
+        if let Some(old) = self.own_prompt_note.take() {
+            rows.unpin(old);
+        }
+        if token {
+            let (x, y) = (self.primary.cursor.x, self.primary.cursor.y);
+            let (page, row) = rows.screen_row_id(y);
+            self.own_prompt_note = rows.pin(Position { page, row, col: x });
+        }
+    }
+
+    /// Lets go of the note of [`Terminal::note_own_prompt`], as any other
+    /// mark of OSC 133 does, and tells whether the prompt that the mark
+    /// starts is the shell's own of it: no row from the note's to the
+    /// cursor's, the cursor's left out, holds anything, as a prompt's
+    /// handler prints a blank line between the note and the prompt, and a
+    /// line of text, as a command's output, ends it. A note whose row left
+    /// the screen, past a screen of rows, holds for nothing.
+    pub(super) fn take_own_prompt_note(&mut self) -> bool {
+        let Some(note) = self.own_prompt_note.take() else {
+            return false;
+        };
+        let rows = &self.primary.rows;
+        let own = rows.pin_on_screen(note).is_some_and(|(_, from)| {
+            (from..self.primary.cursor.y).all(|y| {
+                let (page, row) = rows.screen_row(y);
+                page.extent(row) == 0
+            })
+        });
+        self.primary.rows.unpin(note);
+        own
     }
 
     unstable! {
@@ -1053,10 +1137,8 @@ impl Terminal {
 /// Lets go of the pins of `marked`, a command that the list lets go of,
 /// which ends, of no status, if it started and did not end.
 fn let_go(rows: &mut PageList, events: &mut Events, marked: &Marked) {
-    for pin in [marked.prompt, marked.input, marked.output, marked.end]
-        .into_iter()
-        .flatten()
-    {
+    let marks = [marked.prompt, marked.input, marked.output, marked.end];
+    for pin in marks.into_iter().chain([marked.secondary]).flatten() {
         rows.unpin(pin);
     }
     if marked.output.is_some() && marked.end.is_none() {

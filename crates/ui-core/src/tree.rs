@@ -565,6 +565,21 @@ fn valid_at<'a>(node: &'a Node, depth: usize, seen: &mut HashSet<&'a Key>) -> Re
     {
         return Err(Invalid::Number("chosen"));
     }
+    if let Kind::Slider(slider) = &node.kind {
+        let range = slider.max - slider.min;
+        let checks = [
+            ("min", slider.min.is_finite()),
+            (
+                "max",
+                slider.max.is_finite() && range.is_finite() && range > 0.0,
+            ),
+            ("value", (slider.min..=slider.max).contains(&slider.value)),
+            ("step", (0.0..=range).contains(&slider.step)),
+        ];
+        if let Some((name, _)) = checks.into_iter().find(|(_, holds)| !holds) {
+            return Err(Invalid::Number(name));
+        }
+    }
     if let Kind::Progress(progress) = &node.kind {
         let positive = |value: f32| value.is_finite() && value > 0.0;
         let checks = [
@@ -1199,6 +1214,36 @@ mod tests {
         for (name, change) in cases {
             assert_eq!(tree.update(&progress(change)), Err(Invalid::Number(name)));
         }
+        // A slider's range goes up, holds its value, and its step is within
+        // it.
+        let slider = |value: f64, range: (f64, f64), step: f64| {
+            Node::container(vec![Node::slider(value, range, step).key("slider")])
+        };
+        for (name, value, range, step) in [
+            ("min", 0.0, (f64::NEG_INFINITY, 1.0), 0.0),
+            ("min", 0.0, (f64::NAN, 1.0), 0.0),
+            ("max", 0.0, (0.0, f64::INFINITY), 0.0),
+            ("max", 0.0, (f64::MIN, f64::MAX), 0.0),
+            ("max", 1.0, (1.0, 1.0), 0.0),
+            ("max", 1.0, (2.0, 1.0), 0.0),
+            ("value", 1.1, (0.0, 1.0), 0.0),
+            ("value", -0.1, (0.0, 1.0), 0.0),
+            ("value", f64::NAN, (0.0, 1.0), 0.0),
+            ("step", 0.5, (0.0, 1.0), -0.1),
+            ("step", 0.5, (0.0, 1.0), 1.1),
+            ("step", 0.5, (0.0, 1.0), f64::NAN),
+        ] {
+            assert_eq!(
+                tree.update(&slider(value, range, step)),
+                Err(Invalid::Number(name)),
+                "{value} in {range:?} by {step}"
+            );
+        }
+        for (value, step) in [(0.0, 0.0), (1.0, 1.0), (0.123, 0.05)] {
+            assert!(tree.update(&slider(value, (0.0, 1.0), step)).is_ok());
+        }
+        let unnamed = Node::container(vec![Node::slider(0.5, (0.0, 1.0), 0.0)]);
+        assert_eq!(tree.update(&unnamed), Err(Invalid::NoKey));
         // A field holds its state by its key, and takes the focus of its
         // own.
         let field = Node::container(vec![Node::field("Find")]);

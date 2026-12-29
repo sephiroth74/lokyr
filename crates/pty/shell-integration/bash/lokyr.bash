@@ -29,6 +29,13 @@ if [ -n "${LOKYR_BASH_INJECT-}" ]; then
     # POSIX mode turns `inherit_errexit` on, and leaving it does not turn it
     # off; bash before 4.4 has none.
     builtin shopt -u inherit_errexit 2>/dev/null
+    # POSIX mode names the history's file `.sh_history`: bash's own again,
+    # where the environment named none, before the user's files, which may
+    # name another, and before bash reads it, past them.
+    if [ -n "${LOKYR_BASH_HISTFILE+X}" ]; then
+        builtin unset LOKYR_BASH_HISTFILE
+        HISTFILE="$HOME/.bash_history"
+    fi
     # While the user's files load, a host's integration that a line of
     # theirs loads steps aside, as on a Mac that is its own host: this one
     # loads after them, of the app's own commands.
@@ -87,13 +94,50 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             case "$byte" in
                 [A-Za-z0-9/._~-]) url+="$byte" ;;
                 *)
-                    builtin printf -v hex '%%%02X' "'$byte"
+                    # bash 3.2 takes a byte past ASCII for a negative number.
+                    builtin printf -v hex '%d' "'$byte"
+                    builtin printf -v hex '%%%02X' "$((hex & 255))"
                     url+="$hex"
                     ;;
             esac
         done
         builtin printf '\e]7;file://%s%s\a' "$HOSTNAME" "$url"
     }
+
+    # {{ The app's own panes alone, which a host's integration leaves out.
+    # What the shell notes of itself before each prompt, of its token: its
+    # process, and, where they changed since its last note, whether Escape
+    # alone does nothing at its prompt but wait for the next key, as in
+    # emacs's keys, the file of its history and the folders of its programs,
+    # their bytes but letters, digits and `/._~:-` escaped. Its process alone
+    # gives its last note back, as after another shell that it started.
+    _lokyr_noted=""
+    _lokyr_note() {
+        [ -n "${_lokyr_token-}" ] || builtin return 0
+        builtin local LC_ALL=C escape="" now told="" name value plain hex
+        builtin shopt -qo vi || escape=";idle_escape=1"
+        now="$escape|${HISTFILE-}|${PATH-}"
+        if [ "$now" != "$_lokyr_noted" ]; then
+            _lokyr_noted="$now"
+            told=";shell=bash$escape"
+            for name in histfile path; do
+                value="${PATH-}"
+                [ "$name" = path ] || value="${HISTFILE-}"
+                told+=";${name}_url="
+                # What needs no escape at once, then the byte after it.
+                while plain="${value%%[!A-Za-z0-9/._~:-]*}" && [ "$plain" != "$value" ]; do
+                    value="${value:${#plain}}"
+                    builtin printf -v hex '%d' "'${value:0:1}"
+                    builtin printf -v hex '%%%02X' "$((hex & 255))"
+                    told+="$plain$hex"
+                    value="${value:1}"
+                done
+                told+="$value"
+            done
+        fi
+        builtin printf '\e]133;E%s;pid=%s%s\a' "$_lokyr_told" "$$" "$told"
+    }
+    # }}
 
     # A copy of one of the prompt's commands that the user's commands
     # hold, of a file or a tool that put its own around them: it passes
@@ -212,6 +256,9 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             _lokyr_running=0
         fi
         _lokyr_report_cwd
+        # {{ The app's own panes alone, which a host's integration leaves out.
+        _lokyr_note
+        # }}
         _lokyr_began=1
         builtin return $ret
     }
@@ -222,16 +269,20 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
     # readline moves its cursor by the left and right arrows within the
     # line, which a click in it sends: of no mark, the terminal could not
     # tell the command's run from its line, and would send a program the
-    # arrows. The output's mark sets `_lokyr_running` as PS0 shows, of an
-    # arithmetic expansion in a substring of no length, which shows
+    # arrows. It tells too that readline draws the prompt's last line alone
+    # again of a new size, `redraw=last`, so that the terminal keeps the
+    # lines above it; and PS2 where it starts, `P;k=s`, as readline draws it
+    # alone, with the line typed after it, once a command's first lines are
+    # entered. The output's mark sets `_lokyr_running` as PS0 shows,
+    # of an arithmetic expansion in a substring of no length, which shows
     # nothing; without `promptvars`, PS0 would show it as it is, and has
     # none. Of a bash before 4.4, the prompt tells that it is drawn the
     # same way, so that a command of the prompt's after this one is not
     # taken for the user's.
     _lokyr_prompt_end() {
         builtin local ret=$?
-        builtin local clicks='\[\e]133;A;cl=line'"$_lokyr_told"'\a\]'
-        builtin local plain='\[\e]133;A'"$_lokyr_told"'\a\]'
+        builtin local clicks='\[\e]133;A;cl=line;redraw=last'"$_lokyr_told"'\a\]'
+        builtin local plain='\[\e]133;A;redraw=last'"$_lokyr_told"'\a\]'
         builtin local input='\[\e]133;B'"$_lokyr_told"'\a\]' start
         builtin local drawn='${_lokyr_running:0:$((_lokyr_at_prompt = 1, 0))}'
         if { [ "$_lokyr_ps0" = 1 ] && builtin shopt -q promptvars; } ||
@@ -249,6 +300,9 @@ if [[ $- == *i* && -z "${_lokyr_integration-}" ]]; then
             start="$drawn$start"
         fi
         PS1="${start}${PS1}${input}"
+        builtin local secondary='\[\e]133;P;k=s'"$_lokyr_told"'\a\]'
+        PS2="${PS2-}"
+        PS2="$secondary${PS2//"$secondary"/}"
         if [ "$_lokyr_ps0" = 1 ]; then
             builtin local output='${_lokyr_running:0:$((_lokyr_running = 1, 0))}\e]133;C'"$_lokyr_told"'\a'
             # PS0, which bash leaves unset, of a default, as `set -u` takes

@@ -20,6 +20,8 @@ use std::path::Path;
 pub type Quarantine = fn(&Path) -> std::io::Result<()>;
 use std::time::{Duration, Instant, SystemTime};
 
+use memmap2::MmapMut;
+
 pub mod automation;
 #[cfg(any(test, feature = "conformance"))]
 pub mod conformance;
@@ -30,15 +32,19 @@ pub mod fake;
 mod geometry;
 mod input;
 mod menu;
+mod preview;
 mod quick;
 mod runs;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod trail;
 mod waker;
 
 pub use double_tap::{DoubleTap, DoubleTaps, Held, Modifier};
-pub use event::{AppEvent, Appearance, Dropped, WindowEvent};
+pub use event::{
+    AppEvent, Appearance, DragAnswer, DragOutEnd, Dragged, Dropped, PLAIN_TEXT, WindowEvent,
+};
 pub use geometry::{
     ContentRect, PixelSize, Point, ScreenPoint, ScreenRect, Size, Titlebar, WindowSize,
 };
@@ -63,14 +69,20 @@ pub enum Awake {
     /// The system and the display.
     Display,
 }
+pub use preview::{MOST_TEXT, PreviewFile, sweep as sweep_previews};
 pub use raw_window_handle::WindowHandle;
 pub use runs::{RUNS, runs_by_itself};
 pub use tools::{LinkOutcome, ToolLink};
+pub use trail::Trail;
 pub use waker::Waker;
 
 /// What resolves a target, as [`Platform::resolve_target`] does, from any
 /// thread.
 pub type TargetResolver = std::sync::Arc<dyn Fn(&str) -> Result<Target, Error> + Send + Sync>;
+
+/// What gives a target's text for the preview, as
+/// [`Platform::preview_texts`] tells, from any thread.
+pub type PreviewTexts = std::sync::Arc<dyn Fn(&Target) -> Option<PreviewFile> + Send + Sync>;
 
 /// A window, which no other window of the process takes, even once it is
 /// closed.
@@ -418,6 +430,88 @@ pub struct Pixels {
 /// pixels.
 pub type ImageDecoder = std::sync::Arc<dyn Fn(&[u8]) -> Option<Pixels> + Send + Sync>;
 
+/// An image of a file, decoded at the size that it shows at, as an
+/// [`ImageSizer`] gives it.
+#[derive(Debug)]
+pub struct SizedImage {
+    /// The image's own size, in pixels, upright.
+    pub own: (u32, u32),
+    /// The width of its pixels: of the size asked, or of its own where that
+    /// is smaller.
+    pub width: u32,
+    /// Their height.
+    pub height: u32,
+    /// Its pixels, as [`Pixels::rgba`], in pages of their own, which go back
+    /// to the system as they drop, as an allocator may keep blocks of tens
+    /// of megabytes.
+    pub rgba: MmapMut,
+}
+
+/// A decoder of the images of files, as photos, at the size that they show
+/// at, which any thread calls: of the file's bytes, in pages of their own as
+/// the image's, and of the size to decode it at, given its own.
+pub type ImageSizer = std::sync::Arc<
+    dyn Fn(MmapMut, &dyn Fn((u32, u32)) -> (u32, u32)) -> Option<SizedImage> + Send + Sync,
+>;
+
+/// What the app drags out of a window, onto any application, as
+/// [`Platform::start_drag_out`] gives it to the system.
+#[derive(Clone, Default)]
+pub struct DragOut {
+    /// Whether it may be copied.
+    pub copies: bool,
+    /// Whether it may be moved.
+    pub moves: bool,
+    /// Its files, by their absolute paths.
+    pub files: Vec<std::path::PathBuf>,
+    /// Whether a look at the first of them may wait, as on a share that
+    /// does not answer: its icon is then its name's alone.
+    pub file_may_wait: bool,
+    /// Its links, as they are written.
+    pub links: Vec<String>,
+    /// Its data, by its MIME types, from the one that the app likes most:
+    /// text of [`PLAIN_TEXT`].
+    pub data: Vec<(String, DragOutData)>,
+    /// What shows of it at the pointer, of the window's pixels; the icon of
+    /// what it holds where there is none.
+    pub picture: Option<Pixels>,
+}
+
+/// The data of a type that the app drags out of a window, read as what it
+/// is dropped on asks for it: it may take a while to come, and calls
+/// nothing of the platform's.
+pub type DragOutData = std::sync::Arc<dyn Fn() -> Option<Vec<u8>> + Send + Sync>;
+
+/// Of the same data, which is not read.
+impl PartialEq for DragOut {
+    fn eq(&self, other: &Self) -> bool {
+        let same = |((name, data), (other, others)): (&(_, DragOutData), &(_, DragOutData))| {
+            let (name, other): (&String, &String) = (name, other);
+            name == other && std::sync::Arc::ptr_eq(data, others)
+        };
+        (self.copies, self.moves) == (other.copies, other.moves)
+            && (&self.files, &self.links) == (&other.files, &other.links)
+            && self.file_may_wait == other.file_may_wait
+            && self.picture == other.picture
+            && self.data.len() == other.data.len()
+            && self.data.iter().zip(&other.data).all(same)
+    }
+}
+
+impl std::fmt::Debug for DragOut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let types: Vec<&str> = self.data.iter().map(|(kind, _)| kind.as_str()).collect();
+        f.debug_struct("DragOut")
+            .field("copies", &self.copies)
+            .field("moves", &self.moves)
+            .field("files", &self.files)
+            .field("links", &self.links)
+            .field("data", &types)
+            .field("picture", &self.picture.is_some())
+            .finish()
+    }
+}
+
 /// A target that opens, as [`Platform::resolve_target`] tells it: what it
 /// is, by which the app decides what to do, and where it leads, which is
 /// what opens.
@@ -429,6 +523,30 @@ pub struct Target {
     /// path, or a `file` URL, leads to through its links and the system's
     /// aliases.
     pub location: String,
+}
+
+impl Target {
+    /// Checks that the system's preview shows it: a file, a program or a
+    /// directory of an absolute path, or the page of a URL of `http` or
+    /// `https`.
+    pub fn check_previewed(&self) -> Result<(), Error> {
+        let failed = |why: &str| Err(Error::Open(self.location.clone(), why.to_owned()));
+        if self.kind != TargetKind::Url {
+            return if Path::new(&self.location).is_absolute() {
+                Ok(())
+            } else {
+                failed("it has no path")
+            };
+        }
+        let page = self.location.split_once(':').is_some_and(|(scheme, _)| {
+            scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+        });
+        if page {
+            Ok(())
+        } else {
+            failed("it is no page")
+        }
+    }
 }
 
 /// What the app asks of the platform, from the main thread.
@@ -653,6 +771,12 @@ pub trait Platform {
     /// it, blinking as the place says; `None` hides it.
     fn place_layer(&mut self, window: WindowId, layer: Layer, place: Option<&LayerPlace>);
 
+    /// Shows `trail` in `window`, under the cursor's layer and over its
+    /// other layers, from its start, in place of the one that it showed,
+    /// if any; it goes by itself at its end. `None` takes away the one
+    /// that shows.
+    fn show_trail(&mut self, window: WindowId, trail: Option<&Trail>);
+
     /// Shows `sweeps` over `window`'s content, under its layers, in place of
     /// those that it showed: none hides them. Those as they were go on
     /// unchanged.
@@ -719,6 +843,33 @@ pub trait Platform {
     /// points from the content's top left corner, as a press of a modifier
     /// asks without a move; `None` for a window that is not open.
     fn pointer_position(&self, window: WindowId) -> Option<Point>;
+
+    /// Answers what a drop of what is dragged over `window` would do, as
+    /// its [`WindowEvent::DragOver`] asks: the system shows it at the
+    /// pointer, and gives the drop, or takes it back. Of a drag that the
+    /// app does not answer, files and text copy, and nothing else is taken.
+    fn answer_drag(&mut self, window: WindowId, answer: DragAnswer);
+
+    /// The data of the type `kind`, of the [`Dragged::types`] of what is
+    /// dropped on `window`, while its [`WindowEvent::Dropped`] is handled;
+    /// none of a type that it has not, or of more than `most` bytes.
+    fn dragged_data(&self, window: WindowId, kind: &str, most: usize) -> Option<Vec<u8>>;
+
+    /// Starts to drag `drag` out of `window`, whose left button went down
+    /// and is held, as the pointer goes: whether it does, as it does not of
+    /// a button let go already. The system has the pointer from then on,
+    /// and tells the window of no move and of no release, until its
+    /// [`WindowEvent::DragOutEnded`]; the app's own windows are told of the
+    /// drag over them as of any other.
+    fn start_drag_out(&mut self, window: WindowId, drag: DragOut) -> bool;
+
+    /// Shows `picture` at the pointer of what `window` drags out, or
+    /// nothing.
+    fn show_drag_out(&mut self, window: WindowId, picture: Option<Pixels>);
+
+    /// Gives up what `window` drags out: nothing takes it any more, though
+    /// it ends as the user lets go.
+    fn cancel_drag_out(&mut self, window: WindowId);
 
     /// The frame of `window`'s content on the screens, the part under its
     /// titlebar too, where the content runs under it; `None` for a window
@@ -857,9 +1008,20 @@ pub trait Platform {
         message: &str,
     ) -> SavePanelId;
 
+    /// Opens the open panel of a file, a sheet on `window`, as
+    /// [`Platform::show_folder_panel`] opens a folder's: one file chosen, of
+    /// the extensions `extensions`, or of any where it names none.
+    fn show_file_panel(
+        &mut self,
+        window: WindowId,
+        start: Option<&std::path::Path>,
+        extensions: &[String],
+        message: &str,
+    ) -> SavePanelId;
+
     /// Withdraws the open save panel `panel`, or the open panel of a
-    /// folder, as who asked is gone: no [`AppEvent::SavePanelClosed`] comes
-    /// of it, and nothing is written.
+    /// folder or of a file, as who asked is gone: no
+    /// [`AppEvent::SavePanelClosed`] comes of it, and nothing is written.
     fn dismiss_save_panel(&mut self, panel: SavePanelId);
 
     /// Opens the open panel, a sheet on `window`, of the files of the
@@ -1052,6 +1214,15 @@ pub trait Platform {
         None
     }
 
+    /// A decoder of the images of files at the size that they show at, for
+    /// any thread: of every format that the system opens, its first image,
+    /// upright as its orientation says, its size no more than its own, the
+    /// shape of the asked size being its own; none of a platform that
+    /// decodes none.
+    fn image_sizer(&self) -> Option<ImageSizer> {
+        None
+    }
+
     /// Shows the image of the file at `icon` as the application's icon
     /// while it runs, where the system shows running applications, as the
     /// Dock and the application switcher on the Mac; or, with `None`, the
@@ -1113,6 +1284,30 @@ pub trait Platform {
     /// Shows `target`, as [`Platform::resolve_target`] told it, a file, a
     /// directory or a program, in the file manager, selected; a URL fails.
     fn reveal(&mut self, target: &Target) -> Result<(), Error>;
+
+    /// What gives the text of a target that [`Platform::quick_look`] would
+    /// show the icon alone of, as a source file whose name tells the system
+    /// nothing: a copy of the preview's own, which it shows in the file's
+    /// place; none of a target whose preview the system has, of a URL, and
+    /// of a file that holds no text. From any thread, as it reads the file.
+    fn preview_texts(&self) -> PreviewTexts;
+
+    /// Shows `target`, as [`Platform::resolve_target`] told it, in the
+    /// system's preview, in place of what it shows, over `window`, which
+    /// has the keyboard: what a file holds, a program's too, as nothing
+    /// runs, a directory's summary, or the page of a URL of `http` or
+    /// `https`, which the system loads; another URL fails. Of `text`, as
+    /// [`Platform::preview_texts`] gave it, the preview shows that, under
+    /// the file's name, and opens the file itself. The preview takes
+    /// the keyboard until it closes, as the user has it or as the window
+    /// hides or closes, which comes as [`AppEvent::QuickLookClosed`]. On the
+    /// Mac, Quick Look.
+    fn quick_look(
+        &mut self,
+        window: WindowId,
+        target: &Target,
+        text: Option<PreviewFile>,
+    ) -> Result<(), Error>;
 
     /// Opens `path`, a file, in the system's text editor: the application
     /// that opens plain text, whatever the file's own type opens in. What

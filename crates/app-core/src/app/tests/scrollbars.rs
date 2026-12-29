@@ -61,7 +61,7 @@ fn point(fake: &Fake, window: WindowId, (x, y): (f32, f32)) -> Point {
 }
 
 /// The middle of the bar's wide knob, in points.
-fn knob_middle(fake: &Fake, app: &App, window: WindowId) -> Point {
+pub(super) fn knob_middle(fake: &Fake, app: &App, window: WindowId) -> Point {
     let bar = bar(app, window).unwrap();
     let knob = scrollbar::knob(bar.area, bar.rows, true, scale(fake, window) as f32);
     point(
@@ -1008,6 +1008,7 @@ fn a_press_held_on_the_track_pages_until_the_knob_reaches_it() {
     assert!(!knob_under(&fake, &app, window, middle));
     let held = on_track(&fake, &app, window, middle);
     let (screen, ..) = view(&app, window);
+    let pressed = Instant::now();
     fake.send(&mut app, window, click(true, held, none, 1));
     frames(&mut fake, &mut app, window);
     // A page at once, then more while it is held, after a while.
@@ -1017,7 +1018,7 @@ fn a_press_held_on_the_track_pages_until_the_knob_reaches_it() {
         .timers()
         .find(|&(timer, _)| Some(timer) == app.page_timer.map(|(timer, _)| timer))
         .expect("the next page's timer");
-    assert!(due >= Instant::now() + PAGE_DELAY - Duration::from_millis(100));
+    assert!(due >= pressed + PAGE_DELAY);
     let mut pages = 0;
     while page_again(&mut fake, &mut app, window) {
         pages += 1;

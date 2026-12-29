@@ -855,6 +855,7 @@ fn small_limits() -> Limits {
         osc: 4,
         osc_commands: vec![(52, 8)],
         dcs: 4,
+        sixel: 4,
         apc: 4,
     }
 }
@@ -1140,4 +1141,65 @@ fn a_100_mib_payload_is_dropped_in_constant_memory() {
     assert!(tally.delivered <= parser.limits().osc_limit(Some(52)));
     assert_eq!(tally.after_the_end, 0);
     assert_eq!(tally.text, "done");
+}
+
+/// Counts the bytes of its DCS strings, and holds after them, or after each
+/// part, as `parts` tells.
+#[derive(Default)]
+struct Holding {
+    parts: bool,
+    holds: bool,
+    chunks: Vec<usize>,
+}
+
+impl Handler for Holding {
+    fn dcs_start(&mut self, _: &Params, _: &[u8], _: u8) {
+        self.holds = false;
+    }
+
+    fn dcs_put(&mut self, data: &[u8]) {
+        self.chunks.push(data.len());
+        self.holds = self.parts;
+    }
+
+    fn dcs_end(&mut self, _: StringEnd) {
+        self.holds = true;
+    }
+
+    fn holds(&self) -> bool {
+        self.holds
+    }
+}
+
+#[test]
+fn a_dcs_string_or_its_parts_hold_the_bytes_after_them() {
+    let mut bytes = b"\x1bPq".to_vec();
+    bytes.extend([b'~'; 2500]);
+    bytes.extend(b"\x1b\\after");
+    let run = |parts: bool| {
+        let (mut parser, mut stops) = (Parser::new(), Vec::new());
+        let mut handler = Holding {
+            parts,
+            ..Holding::default()
+        };
+        let mut from = 0;
+        while let Some(stop) = parser.advance_until(&mut handler, &bytes[from..], None) {
+            let super::Stop::Held(taken) = stop else {
+                panic!("{stop:?}")
+            };
+            from += taken;
+            stops.push(from);
+        }
+        (stops, handler.chunks)
+    };
+    // A string ends at its terminator's first byte.
+    assert_eq!(run(false), (vec![2504], vec![1024, 1024, 452]));
+    assert_eq!(
+        run(true),
+        (vec![1027, 2051, 2503, 2504], vec![1024, 1024, 452])
+    );
+    // One that never stops takes a string's bytes at once.
+    let mut handler = Holding::default();
+    Parser::new().advance(&mut handler, &bytes);
+    assert_eq!(handler.chunks, [2500]);
 }

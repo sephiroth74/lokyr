@@ -251,6 +251,59 @@ fn a_chain_that_loops_or_goes_too_deep_and_a_name_of_nothing_are_errors() {
     }
 }
 
+#[test]
+fn a_theme_that_lacks_the_one_it_extends_tells_both_at_the_name_s_place() {
+    let directory = folder(
+        "lacking",
+        &[
+            ("Over", "[theme]\nname = \"Over\"\nextends = \"Base\"\n"),
+            ("Top", "[theme]\nextends = \"Over\"\n"),
+            ("Whole", "[theme]\nextends = \"Lokyr Dark\"\n"),
+            ("Wrong", "[theme]\nextends = \"a/b\"\n"),
+        ],
+    );
+    let places = |name: &str| resolve(name, Some(&directory), None, &[builtin()]);
+    let lacks = |name: &str| lacking(name, Some(&directory), None, &[builtin()]);
+    // Told of the file that extends it, itself or through another.
+    for name in ["Over", "Top"] {
+        let error = places(name).unwrap_err();
+        assert_eq!(error.path, directory.join("Over.toml"), "{name}");
+        assert_eq!(
+            error.position,
+            Some(Position {
+                line: 3,
+                column: 11
+            })
+        );
+        assert!(
+            error
+                .message
+                .starts_with("it extends `Base`, and there is no theme `Base`"),
+            "{}",
+            error.message
+        );
+        assert_eq!(error.lacks(), Some(("Over".to_owned(), "Base")));
+        assert_eq!(lacks(name).as_deref(), Some("Base"));
+    }
+    // A name of no theme lacks none: it is itself what is missing.
+    let nowhere = places("Nowhere").unwrap_err();
+    assert_eq!(nowhere.missing.as_deref(), Some("Nowhere"));
+    assert_eq!(nowhere.lacks(), None);
+    assert_eq!(lacks("Nowhere"), None);
+    assert_eq!(lacks("Whole"), None);
+    // A name that no theme can have is no theme to add.
+    let wrong = places("Wrong").unwrap_err();
+    assert_eq!(wrong.path, directory.join("Wrong.toml"));
+    assert_eq!(wrong.position.map(|at| at.line), Some(2));
+    assert!(wrong.message.contains("no theme's name"), "{wrong}");
+    assert_eq!(wrong.lacks(), None);
+    // There since, whatever its format's file.
+    fs::write(directory.join("Base.itermcolors"), itermcolors(0.1, false)).unwrap();
+    assert_eq!(lacks("Top"), None);
+    assert!(places("Top").is_ok());
+    let _ = fs::remove_dir_all(directory);
+}
+
 /// An `.itermcolors` file of grays, of a background of `background`, and of
 /// the light and the dark appearance's backgrounds too with `pair`.
 fn itermcolors(background: f64, pair: bool) -> String {
@@ -281,6 +334,36 @@ fn itermcolors(background: f64, pair: bool) -> String {
         ));
     }
     format!("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>{body}</dict></plist>")
+}
+
+#[test]
+fn an_itermcolors_cursor_guide_that_would_hide_the_text_is_translucent() {
+    // The file's text is a light gray, 0.9, on black.
+    let guide = |gray: f64, alpha: &str| {
+        let entry = format!(
+            "<key>Cursor Guide Color</key><dict><key>Red Component</key><real>{gray}</real>\
+             <key>Green Component</key><real>{gray}</real><key>Blue Component</key>\
+             <real>{gray}</real>{alpha}<key>Color Space</key><string>sRGB</string></dict>\
+             </dict></plist>"
+        );
+        let file = itermcolors(0.0, false).replace("</dict></plist>", &entry);
+        let themes = crate::itermcolors::read(file.as_bytes(), "Grays", Path::new("Grays"));
+        themes.unwrap()[0].tokens["cursor.guide"].clone()
+    };
+    let gray = |gray: u8, alpha: u8| {
+        TokenValue::Color(ThemeColor {
+            alpha,
+            ..ThemeColor::rgb(gray, gray, gray)
+        })
+    };
+    // The text's own color, opaque, or of no opacity told, would hide it.
+    let opaque = "<key>Alpha Component</key><real>1</real>";
+    assert_eq!(guide(0.9, opaque), gray(230, 0x40));
+    assert_eq!(guide(0.9, ""), gray(230, 0x40));
+    // A dark band that the text reads on, and an opacity of the file's own.
+    assert_eq!(guide(0.2, opaque), gray(51, 0xff));
+    let half = "<key>Alpha Component</key><real>0.5</real>";
+    assert_eq!(guide(0.9, half), gray(230, 0x80));
 }
 
 #[test]
@@ -856,6 +939,65 @@ fn the_guide_s_smallest_theme_and_its_extension_resolve() {
 }
 
 #[test]
+fn a_text_of_no_file_resolves_as_its_file_would() {
+    let own = format!(
+        "[terminal]\nbackground = \"#101010\"\nforeground = \"#f0f0f0\"\n{PALETTE}\n\
+         [tabs]\nbar.bg = \"accent / 40%\"\nother = \"nowhere\"\n"
+    );
+    let extending = "[theme]\nname = \"Second\"\nauthor = \"Someone\"\nextends = \"First\"\n\
+                     [terminal]\ncursor = \"#ff0000\"\n";
+    let directory = folder("text", &[("First", &own), ("Second", extending)]);
+    let texts = |name: &str| (name == "First").then(|| own.clone());
+    for (name, text) in [("First", own.as_str()), ("Second", extending)] {
+        let file = resolve(name, Some(&directory), None, &[]).unwrap();
+        let read = resolve_text(text, name, &texts, &[]).unwrap();
+        assert_eq!(read.theme, file.theme);
+        assert_eq!(read.credits, file.credits);
+        let told = |resolved: &Resolved| -> Vec<(Option<Position>, String)> {
+            let notices = resolved.notices.iter();
+            notices.map(|e| (e.position, e.message.clone())).collect()
+        };
+        assert_eq!(told(&read), told(&file));
+        assert!(!read.notices.is_empty());
+        assert!(read.files.is_empty());
+    }
+    // Its own name, or else the one that its caller gives.
+    let named = resolve_text(extending, "Other", &texts, &[]).unwrap();
+    assert_eq!(named.theme.name, "Second");
+    let unnamed = resolve_text(&own, "Other", &texts, &[]).unwrap();
+    assert_eq!(unnamed.theme.name, "Other");
+    // One of the name of the theme that it extends, as a copy of another
+    // file's name.
+    let copy = extending.replace("Second", "First");
+    let copied = resolve_text(&copy, "First", &texts, &[]).unwrap();
+    assert_eq!(copied.theme.name, "First");
+    assert_eq!(
+        copied.theme.terminal.cursor,
+        Some(ThemeColor::hex(0xff0000))
+    );
+    // A built-in theme extended, those extended that extend each other, one
+    // of nothing, and one past the bound.
+    let texts = |name: &str| match name {
+        "A" => Some("[theme]\n\nextends = \"B\"\n".to_owned()),
+        "B" => Some("[theme]\nextends = \"A\"\n".to_owned()),
+        _ => None,
+    };
+    let of = |text: &str| resolve_text(text, "Mine", &texts, &[builtin()]);
+    let dark = of("[theme]\nextends = \"Lokyr Dark\"\n").unwrap();
+    assert_eq!(dark.theme.terminal, builtin().terminal);
+    let looped = of("[theme]\nextends = \"A\"\n").unwrap_err();
+    assert!(looped.message.contains("which extends it"), "{looped}");
+    assert_eq!(looped.path, Path::new("B.toml"));
+    let nothing = of("[theme]\nextends = \"Nowhere\"\n").unwrap_err();
+    assert!(
+        nothing.message.contains("there is no theme `Nowhere`"),
+        "{nothing}"
+    );
+    let long = of(&"#".repeat(MOST_THEME_BYTES as usize + 1)).unwrap_err();
+    assert!(long.message.contains("1024 KiB at most"), "{long}");
+}
+
+#[test]
 fn each_token_given_tells_its_source_its_file_and_line_or_its_theme() {
     let base = format!(
         "[theme]\nname = \"Base\"\n\n[terminal]\nbackground = \"#101012\"\nforeground = \"#e0e0e0\"\n{PALETTE}\n\n[interface]\n\"accent\" = \"#c678dd\"\n\"panel.bg\" = \"#202024\"\n"
@@ -986,6 +1128,89 @@ fn a_value_set_or_taken_away_keeps_the_file_s_comments_order_and_other_keys() {
         let error = set_value(&text, path, name, value, &theme).unwrap_err();
         assert_eq!(error.path, path, "{name}");
     }
+}
+
+#[test]
+fn a_theme_s_name_and_what_it_extends_are_edited_of_the_rest_of_the_file_as_it_is() {
+    let path = Path::new("/themes/Mine.toml");
+    let text = "# Mine.\n[theme]\n# For people.\nname = \"Mine\"  # short\nextends = \"Base\" # its colors\n\n[interface]\naccent = \"#ff0000\"\n";
+    assert_eq!(
+        renamed(text, path, "Harbor \"2\"").unwrap(),
+        text.replace("\"Mine\"", "'Harbor \"2\"'")
+    );
+    assert_eq!(renamed(text, path, "Mine").unwrap(), text);
+    assert_eq!(extended(text, path).as_deref(), Some("Base"));
+    assert_eq!(
+        extending(text, path, "Sea").unwrap(),
+        text.replace("\"Base\"", "\"Sea\"")
+    );
+    // A file that gives no name, or of no `[theme]`, as it is.
+    for text in ["[theme]\nextends = \"Base\"\n", "[interface]\n"] {
+        assert_eq!(renamed(text, path, "Harbor").unwrap(), text);
+    }
+    // An inline table, and dotted keys.
+    assert_eq!(
+        renamed("theme = { name = \"Mine\" }\n", path, "Harbor").unwrap(),
+        "theme = { name = \"Harbor\" }\n"
+    );
+    assert_eq!(
+        extending("theme.extends = \"Base\"\n", path, "Sea").unwrap(),
+        "theme.extends = \"Sea\"\n"
+    );
+    // One that does not read is refused, and extends none.
+    let broken = "[theme]\nnmae = \"Mine\"\nextends = \"Base\"\n";
+    assert_eq!(renamed(broken, path, "Harbor").unwrap_err().path, path);
+    assert_eq!(extended(broken, path), None);
+}
+
+#[test]
+fn a_theme_s_name_and_variant_are_written_where_its_file_gave_none_too() {
+    let path = Path::new("/themes/Mine.toml");
+    let text = "[interface]\naccent = \"#ff0000\"\n";
+    let mine = named(text, path, "Mine").unwrap();
+    assert_eq!(mine, format!("{text}\n[theme]\nname = \"Mine\"\n"));
+    let light = of_variant(&mine, path, ThemeVariant::Light).unwrap();
+    assert_eq!(light, format!("{mine}variant = \"light\"\n"));
+    assert_eq!(
+        of_variant(&light, path, ThemeVariant::Dark).unwrap(),
+        light.replace("\"light\"", "\"dark\"")
+    );
+    assert!(named("[theme]\nnmae = \"Mine\"\n", path, "Harbor").is_err());
+}
+
+#[test]
+fn a_value_that_makes_a_new_problem_is_refused() {
+    let mut theme = builtin();
+    let why = |theme: &Theme, name: &str, value: &str| refused(theme, name, value);
+    for (name, value) in [
+        ("background", "#123456"),
+        ("bright-red", "#12345678"),
+        ("accent", "red / 40%"),
+        ("panel.bg", "mix(background, accent, 10%)"),
+    ] {
+        assert_eq!(why(&theme, name, value), None, "{name}");
+    }
+    for (name, value, told) in [
+        ("background", "red", "`red` is no color"),
+        ("accent", "nowhere", "`nowhere` names no color"),
+        ("accent", "focus.ring", "name each other"),
+        ("accent", "mix(red", "is missing"),
+    ] {
+        let why = why(&theme, name, value).unwrap_or_default();
+        assert!(why.contains(told), "{name} of {value}: {why}");
+    }
+    // A problem that the theme has already refuses no other value.
+    theme.tokens.insert(
+        "tabs.bar.bg".to_owned(),
+        TokenValue::Expr("nowhere".to_owned()),
+    );
+    assert_eq!(why(&theme, "accent", "red"), None);
+    // One made in another token tells which.
+    theme
+        .tokens
+        .insert("panel.bg".to_owned(), TokenValue::Expr("text".to_owned()));
+    let told = why(&theme, "text", "panel.bg").unwrap();
+    assert!(told.contains("name each other"), "{told}");
 }
 
 #[test]

@@ -29,18 +29,18 @@ Figures are for Apple Silicon (M-series), release builds. Every release is measu
 
 ## Where Lokyr stands
 
-Lokyr 1.9.1, of 20 December 2026, against its budgets, of [its A/B against 1.9.0](bench/ab-F5b-326.md), of the areas that its fixes touch, and [its notarized DMG's startup](bench/startup-F5b-326.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases. Times, memory, wakeups and the GPU's time: lower is better; MiB/s, frames a second and the share of refreshes of a new frame: higher is better.
+Lokyr 1.10.0, of 29 December 2026, against its budgets, of [its A/B against 1.9.1](bench/ab-F5b-368.md) and [its notarized DMG's startup](bench/startup-F5b-368.md), and against five other terminals of [the comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1's notarized app and each terminal's version of that day, its place of six and the best of the others' figure. [The releases' table](bench/RELEASES.md) holds these figures for the last eight releases. Times, memory, wakeups and the GPU's time: lower is better; MiB/s, frames a second and the share of refreshes of a new frame: higher is better.
 
-| Measure | 1.9.1 | Budget | Against the other terminals |
+| Measure | 1.10.0 | Budget | Against the other terminals |
 |---|---|---|---|
-| Startup, its window after the window of ttybench's floor app, launched alike | 72.1 ms of [the release's notarized DMG](bench/startup-F5b-326.md), 1.9.0's 69.9 in the same session, within the noise; at the budget for both, 2.1 ms past it for 1.9.1 and 0.1 ms within it for 1.9.0 | ≤ 70 ms | 60.6 ms, the first of six; the next 119.4 ms |
-| A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 12.1 and 28.3 ms, 1.9.0's 12.3 and 28.5 in the same session, of four runs of 100 keys | ≤ 33.3 and ≤ 75 ms | 17.3 and 29.4 ms, the first of six at both; the next 22.1 and 33.5 ms |
-| Memory at rest, without the GPU's | 31.6 MiB of its processes and the measure's payload, of ttybench's quick check, 1.9.0's 31.8 in the same session | ≤ 35 MB | 30.3 MiB of its processes and the measure's payload, the least of six; the next 39.6 MiB |
-| Interrupt wakeups at rest | 0.40 a second of the quick check's runs of 10 s, 1.9.0's 0.40 in the same session, and no package idle wakeup; 0.33 of runs of 30 s in [1.9.0's session](bench/ab-F5b-305.md#results) | ≤ 0.5 a second | 0.37 a second, the second of six, 0.02 more than the least; no package idle wakeup, as none of the six |
-| `cat` of 1 GiB of ASCII on screen | 333.9 MiB/s, of ttybench, 1.9.0's 331.0 in the same session | ≥ 284.8 MiB/s | 320.6 MiB/s, the first of six; the next 316.4 MiB/s |
-| A frame on the CPU, of ttybench, every thread over a wheel's scroll, a frame a step | 2.47 ms, 1.9.0's 2.47 in the same session | — | Of ttybench, every thread over a wheel's scroll, a frame a step: 2.54 ms, the least of six; the next 2.66 ms |
+| Startup, its window after the window of ttybench's floor app, launched alike | 82.4 ms of [the release's notarized DMG](bench/startup-F5b-368.md), 1.9.1's 81.9 in the same session, within the noise; past the budget for both, of the Mac's state, as 1.9.1's code took 72.1 on 20 December | ≤ 70 ms | 60.6 ms, the first of six; the next 119.4 ms |
+| A key to its echo on screen at 60 Hz, of ttybench, median and 99th percentile | 10.9 and 27.0 ms, 1.9.1's 10.8 and 26.8 in the same session, of four runs of 100 keys | ≤ 33.3 and ≤ 75 ms | 17.3 and 29.4 ms, the first of six at both; the next 22.1 and 33.5 ms |
+| Memory at rest, without the GPU's | 31.5 MiB of its processes and the measure's payload, 1.9.1's 31.6 in the same session, of four runs | ≤ 35 MB | 30.3 MiB of its processes and the measure's payload, the least of six; the next 39.6 MiB |
+| Interrupt wakeups at rest | 0.33 a second of runs of 30 s, 1.9.1's 0.33 in the same session, and no package idle wakeup | ≤ 0.5 a second | 0.37 a second, the second of six, 0.02 more than the least; no package idle wakeup, as none of the six |
+| `cat` of 1 GiB of ASCII on screen | 333.2 MiB/s, of ttybench, 1.9.1's 336.4 in the same session | ≥ 284.8 MiB/s | 320.6 MiB/s, the first of six; the next 316.4 MiB/s |
+| A frame on the CPU, of ttybench, every thread over a wheel's scroll, a frame a step | 2.64 ms, 1.9.1's 2.66 in the same session | — | Of ttybench, every thread over a wheel's scroll, a frame a step: 2.54 ms, the least of six; the next 2.66 ms |
 | The GPU while a wheel scrolls, 20 frames a second | — | — | 19.5 ms a second of its own, the least of six; the next 25.0 ms |
-| Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz, 1.9.0's 60.8 in the same session; a frame at 100 % of the refreshes in [1.8.0's session](bench/ab-F5b-187.md#results); 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | 60.6 of smooth scrolling, as the four others that follow the trackpad at every refresh; 15.9 by rows, of its default, as the one other that scrolls by rows |
+| Scrolling by pixels, a trackpad's swipe, the frames a second | 60.7 at 60 Hz and a frame at 100 % of the refreshes, 1.9.1's alike in the same session; 123.3 at 120 Hz and 98.6 %, of [1.4.0's sessions](bench/ab-F5a-78.md#scrolling-by-pixels) | — | 60.6 of smooth scrolling, as the four others that follow the trackpad at every refresh; 15.9 by rows, of its default, as the one other that scrolls by rows |
 
 The figures of one session compare within it alone: a session's load and display move them by a few percent, which is why each release's A/B measures the release before beside it.
 
@@ -56,6 +56,8 @@ A release measures what its changes can move, in tiers:
 - **A step stops early** once more rounds would not change any of its budgets' verdicts, from its second cycle.
 
 A measure that a release did not take stays empty in [the releases' table](bench/RELEASES.md), which tells the last release that took it.
+
+Every run measures Lokyr on a quiet Mac. Before each run, ttybench waits until nothing else works: the load of a minute below 3, nothing moving on screen, no app above 3 % of a core and no other process above 10 %. During each run it looks every 2 seconds at the other processes. One that takes more than a quarter of a core for 4 seconds or more disturbs the run, whose records are left out, and which runs again at once, twice at most. A security agent that reacts to every Instruments trace is tolerated during the runs that record one, and told. Each session's report tells every wait and every run run again.
 
 macOS asks for two permissions of the app that runs ttybench, such as a terminal or an editor, not of ttybench itself: Accessibility, for the keys, scrolls and drags that it sends, and Screen & System Audio Recording, for its captures of the window. The tools that record Instruments' traces take Xcode, not only its Command Line Tools.
 
@@ -130,7 +132,7 @@ Every terminal is compared of ttybench's sessions in [`tools/bench/sessions/comp
 - **Features at parity**: a feature that some terminals lack, such as smooth scrolling or a blurred window, is measured of the terminals that have it alone, apart, and the others are told skipped. A trackpad's scroll draws as many frames as a terminal moves its text, by rows or at every refresh, so a frame's cost on the CPU and the GPU is measured of a wheel's scroll by lines, a frame each step, alike for every terminal.
 - **One session**: the same machine, on its power adapter, the same display at its rate, every terminal measured within one session, as a session's load and temperature move the figures more than many changes.
 - **Balanced orders**: each step's cycles turn the terminals' order, so that each runs first as often as last, the same pause before each run.
-- **The Mac left alone**, in steps of a few minutes, nothing else moving on screen, the pointer and the keyboard untouched.
+- **The Mac left alone**, in steps of a few minutes, nothing else moving on screen, the pointer and the keyboard untouched; ttybench waits for a quiet Mac before each run, and runs again a run that another program's work disturbed.
 - **Versions recorded**: each record keeps its terminal's version, and each session its machine.
 
 [The comparison of 30 November and 1 December 2026](bench/compare-F5b-153.md), of 1.6.1 and five other terminals, is the first of ttybench alone, and the README's charts are of it. [The comparison of 31 October 2026](bench/compare-F2-134.md), [the comparison of 13 November 2026](bench/compare-F3-268.md) and [the comparison of 21 and 22 November 2026](bench/compare-F5a-78.md), of 1.4.0's code, took these conditions with the tools of their day, before ttybench; their figures compare loosely with ttybench's, whose latency, of every phase of the refresh, lies within a refresh of theirs.

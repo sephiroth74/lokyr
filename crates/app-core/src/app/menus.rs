@@ -22,12 +22,13 @@ use lokyr_vt_core::terminal::{SelectionShape, SelectionUnit};
 
 use super::{
     ABOUT, ANNOTATE, APPEARANCES, App, BROADCAST_OFF, BROADCAST_TAB, BROADCAST_WINDOW, BROADCASTS,
-    CHECK_UPDATES, CLOSE_TAB, CONTEXT_ONLY, DEFAULT_TERMINAL, DETACH_TMUX, DOCK_PANE, EDIT_NOTE,
-    FLOAT_ON_TOP, FLOAT_PANE, IMPORT_THEMES, INSTALL_CLAUDE_CODE, INSTALL_HOST, INSTALL_TOOLS,
-    JOIN_BROADCAST, LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE, MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME,
-    MAN_SEARCH, MAN_SECTION, NEW_THEME, NEXT_AGENT, NEXT_WINDOW, OPEN_THEMES, PERFORMANCE, PLUGINS,
-    PREVIOUS_WINDOW, READ_ONLY, REMOVE_HOST, REMOVE_NOTE, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT,
-    SESSIONS, SETTINGS, SETTINGS_TAB, SHOW_TIP, SHOW_TMUX_GATEWAY, context, show_selection,
+    CHECK_UPDATES, CLEAR_HISTORY, CLOSE_TAB, CONTEXT_ONLY, DEFAULT_TERMINAL, DETACH_TMUX,
+    DOCK_PANE, EDIT_NOTE, FLOAT_ON_TOP, FLOAT_PANE, IMPORT_THEMES, INSTALL_CLAUDE_CODE,
+    INSTALL_HOST, INSTALL_TOOLS, JOIN_BROADCAST, LEAVE_BROADCAST, LOOK_UP, LOOK_UP_TITLE,
+    MAN_KEYWORDS, MAN_PAGE, MAN_PAGE_NAME, MAN_SEARCH, MAN_SECTION, NEW_THEME, NEXT_AGENT,
+    NEXT_WINDOW, OF_COMPLETIONS, OPEN_THEMES, PERFORMANCE, PLUGINS, PREVIOUS_WINDOW, READ_ONLY,
+    REMOVE_HOST, REMOVE_NOTE, REPORT_ISSUE, SEARCH_WEB, SECURE_INPUT, SESSIONS, SETTINGS,
+    SETTINGS_TAB, SHOW_COMPLETIONS, SHOW_TIP, SHOW_TMUX_GATEWAY, context, show_selection,
     shown_number,
 };
 use crate::drawing::Backend;
@@ -118,6 +119,10 @@ impl<B: Backend> App<B> {
                         && command.params.iter().all(|param| param.default.is_some())
                         && !CONTEXT_ONLY.contains(&command.name.as_str())
                         && command.name != ANNOTATE
+                        && command.name != CLEAR_HISTORY
+                        && !super::suggestions::takes(&command.name)
+                        && command.name != SHOW_COMPLETIONS
+                        && !OF_COMPLETIONS.contains(&command.name.as_str())
                         && !taken.contains(&command.name.as_str())
                 })
                 .map(of)
@@ -319,7 +324,7 @@ impl<B: Backend> App<B> {
 
     /// Whether `command` would do something with `args` in `context`: its
     /// context holds, and its plugin, if one runs it, tells that it would.
-    fn applies(
+    pub(super) fn applies(
         &mut self,
         platform: &mut dyn Platform,
         command: &Command,
@@ -509,8 +514,10 @@ impl<B: Backend> App<B> {
 
     /// Runs `name`, which `window`'s context menu chose, in its pane, as
     /// though the window had the focus: a command of a cell takes the cell
-    /// that the menu opened on, wherever output moved its text, and does
-    /// not run once its text left the scrollback.
+    /// that the menu opened on, wherever output moved its text, does not run
+    /// once its text left the scrollback, and what it selects is the mouse's
+    /// selection, as the word that the menu's click selects is. What any
+    /// command selects is copied, as `copy-on-select` says, as a drag's is.
     pub(super) fn context_command(
         &mut self,
         platform: &mut dyn Platform,
@@ -553,13 +560,51 @@ impl<B: Backend> App<B> {
             },
         };
         if let Some(invocation) = invocation {
+            let command = self.commands.get(&invocation.command);
+            let of_cell = command.is_some_and(of_cell);
+            // One of a cell that edits may read the pane's text first, and
+            // select once it has it.
+            let later = of_cell && command.is_some_and(|of| of.category == Category::Edit);
+            let selections = |app: &Self| app.workspace.pane(id).map_or(0, Pane::selections);
+            let before = selections(self);
             self.acting = Some(window);
             self.workspace.commanded();
             self.run(platform, &invocation.command, invocation.args);
             self.acting = None;
+            if selections(self) != before {
+                if of_cell {
+                    self.take_selection(window);
+                }
+                self.copy_selected(platform, window);
+            } else if later {
+                self.menu_selects = Some((window, id, before));
+            }
         }
         if let Some(pane) = self.workspace.pane(id) {
             pane.unmark_cell();
+        }
+    }
+
+    /// Takes what a context menu's choice selected after it was made, if it
+    /// did by now, as [`Self::context_command`] takes what a command selects
+    /// at once.
+    pub(super) fn settle_menu_selection(&mut self, platform: &mut dyn Platform) {
+        let Some((window, id, before)) = self.menu_selects else {
+            return;
+        };
+        let shown = self
+            .windows
+            .get(&window)
+            .and_then(|state| self.workspace.focused(state.window))
+            .filter(|pane| pane.id() == id);
+        let Some(pane) = shown else {
+            self.menu_selects = None;
+            return;
+        };
+        if pane.selections() != before {
+            self.menu_selects = None;
+            self.take_selection(window);
+            self.copy_selected(platform, window);
         }
     }
 
@@ -751,7 +796,7 @@ pub(super) fn shortened(text: &str, most: usize) -> String {
 
 /// Whether `command` is one of a cell: it takes the cell's `column` and
 /// `row`, whole numbers, and needs no other argument.
-fn of_cell(command: &Command) -> bool {
+pub(super) fn of_cell(command: &Command) -> bool {
     let cell = |name: &str| {
         command
             .params
@@ -825,6 +870,9 @@ pub(super) fn main_menu(
                     && command.name != CONNECT_HOST
                     && command.name != INSTALL_HOST
                     && command.name != REMOVE_HOST
+                    && command.name != CLEAR_HISTORY
+                    && !super::suggestions::takes(&command.name)
+                    && !OF_COMPLETIONS.contains(&command.name.as_str())
                     && !CONTEXT_ONLY.contains(&command.name.as_str())
                     && !taken.contains(&command.name.as_str())
             })
@@ -1544,7 +1592,7 @@ fn menu_bar(
 /// The contexts in which the commands of `commands` that tell one can run,
 /// and the plugins' items of `items` of their commands, as the menus
 /// enable their items.
-fn menu_contexts(commands: &Registry, items: &[MenuEntry]) -> Vec<(String, When)> {
+pub(super) fn menu_contexts(commands: &Registry, items: &[MenuEntry]) -> Vec<(String, When)> {
     let when = |name: &str| When::parse(commands.get(name)?.when.as_deref()?).ok();
     commands
         .in_order()
@@ -1582,7 +1630,7 @@ pub(super) fn shortcut(combo: keymap::Combo) -> Option<Shortcut> {
             Named::Right => KeyCode::ArrowRight,
             Named::F(n) => KeyCode::F(n),
         }),
-        Press::Wheel(_) | Press::Click => return None,
+        Press::Wheel(_) | Press::Click | Press::QuadrupleClick | Press::ForceClick => return None,
     };
     Some(Shortcut {
         key,

@@ -45,11 +45,11 @@ fn inputs(harness: &Harness) -> Vec<&[u8]> {
 #[test]
 fn a_program_that_sends_da1_reads_the_reply() {
     // In raw mode, the reply comes without a newline; ESC shows as E.
-    let script = r#"stty raw -echo; printf '\033[c'; r=$(dd bs=1 count=9 2>/dev/null); stty sane; printf 'reply:%s\n' "$r" | tr '\033' E"#;
+    let script = r#"stty raw -echo; printf '\033[c'; r=$(dd bs=1 count=11 2>/dev/null); stty sane; printf 'reply:%s\n' "$r" | tr '\033' E"#;
     let mut harness = harness(40, 3, script);
-    harness.wait("reply:E[?62;22c", LIMIT).unwrap();
+    harness.wait("reply:E[?62;4;22c", LIMIT).unwrap();
     harness.exit(LIMIT).unwrap();
-    assert_eq!(inputs(&harness), [b"\x1b[?62;22c"]);
+    assert_eq!(inputs(&harness), [b"\x1b[?62;4;22c"]);
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn replies_go_out_while_the_test_does_something_else() {
     std::fs::create_dir(&dir).unwrap();
     // The program says that it got the reply in a file, which the test
     // looks for without driving the harness.
-    let script = r"stty raw -echo; echo armed; printf '\033[c'; dd bs=1 count=9 >/dev/null 2>&1; : > got; sleep 30";
+    let script = r"stty raw -echo; echo armed; printf '\033[c'; dd bs=1 count=11 >/dev/null 2>&1; : > got; sleep 30";
     let mut options = options(20, 3, script);
     options.dir.clone_from(&dir);
     let mut harness = Harness::spawn(&options).unwrap();
@@ -210,7 +210,7 @@ fn replies_go_out_while_the_test_does_something_else() {
     harness.hang_up();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(found, "the program never got its reply");
-    assert_eq!(inputs(&harness), [b"\x1b[?62;22c"]);
+    assert_eq!(inputs(&harness), [b"\x1b[?62;4;22c"]);
 }
 
 #[test]
@@ -231,7 +231,7 @@ fn a_step_ends_at_its_limit_while_the_program_writes_all_the_time() {
 fn a_reply_goes_once_the_program_has_room_for_it() {
     // The program fills its input, asks for DA1, then reads what fills its
     // input and waits for the reply, in silence.
-    let script = r"stty raw -echo; echo armed; sleep 0.5; printf '\033[c'; sleep 0.5; head -c 1022 >/dev/null; dd bs=1 count=9 >/dev/null 2>&1; echo got";
+    let script = r"stty raw -echo; echo armed; sleep 0.5; printf '\033[c'; sleep 0.5; head -c 1022 >/dev/null; dd bs=1 count=11 >/dev/null 2>&1; echo got";
     let mut harness = harness(20, 3, script);
     harness.wait("armed", LIMIT).unwrap();
     harness.send(&[b'x'; 1022], LIMIT).unwrap();
@@ -290,7 +290,7 @@ fn keys_typed_do_not_count_against_the_replies_that_wait() {
         .send(&vec![b'x'; (1 << 20) + 4096], Duration::from_secs(20))
         .unwrap();
     let started = std::time::Instant::now();
-    while !inputs(&harness).contains(&&b"\x1b[?62;22c"[..]) {
+    while !inputs(&harness).contains(&&b"\x1b[?62;4;22c"[..]) {
         assert!(started.elapsed() < LIMIT, "the reply never went");
         harness.sleep(Duration::from_millis(50)).unwrap();
     }
@@ -502,7 +502,7 @@ fn a_mark_writes_every_reply_that_waits_and_so_does_an_empty_send() {
             _ => None,
         })
         .expect("the read came with `ready`");
-    let (da, answer) = (&b"\x1b[?62;22c"[..], &b"\x1b]52;c;aGk=\x07"[..]);
+    let (da, answer) = (&b"\x1b[?62;4;22c"[..], &b"\x1b]52;c;aGk=\x07"[..]);
     harness.terminal_mut().reply_clipboard(request, b"hi");
     harness.mark("answered").unwrap();
     assert_eq!(inputs(&harness).concat(), [da, answer].concat());

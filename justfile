@@ -17,7 +17,7 @@ vt_core_msrv := "1.99.0"
 
 # The nightly toolchain that cargo-fuzz needs, pinned like the main one:
 # bump it in a dedicated commit.
-fuzz_toolchain := "nightly-2026-12-12"
+fuzz_toolchain := "nightly-2026-12-19"
 
 # The nightly that builds the VT core's docs as docs.rs does, which builds
 # them with a nightly of its own: the fuzzing's stands for it.
@@ -47,9 +47,9 @@ vtebench_commit := "ead80032e57dee2e75f0b51f2ea67528647d9944"
 # Platform-independent crates, the tools of the terminal's tests and
 # tasks, and Sleip, whose checks the registry's CI runs on Linux, which must
 # keep building, and passing their tests, on Linux.
-portable := "-p lokyr-vt-core -p lokyr-pty -p lokyr-session -p lokyr-search -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
+portable := "-p lokyr-vt-core -p lokyr-pty -p lokyr-session -p lokyr-search -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p lokyr-themes-web -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
 # The platform-independent crates whose tests `check-linux` checks for Linux from any host.
-portable_tests := "-p lokyr-pty -p lokyr-session -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
+portable_tests := "-p lokyr-pty -p lokyr-session -p lokyr-kernel -p lokyr-app-core -p lokyr-text-core -p lokyr-render-core -p lokyr-ui-core -p lokyr-platform-core -p lokyr-replay -p lokyr-differential -p xtask -p lokyr-pkg-model -p lokyr-themes -p lokyr-themes-web -p sleip-analyzer -p sleip-cli -p sleip-index -p sleip-resolver -p lokyr-tmux"
 
 # List available commands.
 _default:
@@ -161,9 +161,10 @@ linux +recipes:
         || container volume create -s 8G lokyr-linux-registry >/dev/null
     container volume inspect lokyr-linux-target >/dev/null 2>&1 \
         || container volume create -s 64G lokyr-linux-target >/dev/null
-    # Linked by gold: GNU ld for arm64 runs out of memory linking some test
-    # binaries (ui-core's past 14 GB), which gold links within a few. Of the
-    # arm64 target alone, so that the cross check for x86_64 keeps its own.
+    # Linked by LLVM's linker, as Rust links for x86_64 by itself: GNU ld for
+    # arm64 runs out of memory linking some test binaries (ui-core's past
+    # 14 GB), which this one links within a few. Of the arm64 target alone,
+    # so that the cross check for x86_64 keeps its own.
     # Four builds at once: three take nearly 8 GB at their peak, as the
     # tests' builds are of their whole debug information; the tests run on
     # every core still.
@@ -171,7 +172,7 @@ linux +recipes:
         --volume "$PWD:/lokyr" --workdir /lokyr \
         --volume lokyr-linux-registry:/usr/local/cargo/registry \
         --volume lokyr-linux-target:/target --env CARGO_TARGET_DIR=/target \
-        --env "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=gold" \
+        --env "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld" \
         --env CARGO_BUILD_JOBS=4 \
         {{ linux_image }} just {{ recipes }}
 
@@ -182,11 +183,12 @@ test-linux: (linux "fmt-check" "check-deps" "check-comments" "check-changelog" "
 test-portable:
     cargo test --locked --no-fail-fast {{ portable }}
 
-# Check the VT core without its `unstable` feature, as its users of crates.io build it: clippy, its tests and its docs, of no warning.
+# Check the VT core without its `unstable` feature, as its users of crates.io build it: clippy, its tests and its docs, of no warning; and its docs with every feature, as docs.rs shows them.
 vt-core-stable:
     cargo clippy --locked -p lokyr-vt-core --all-targets -- -D warnings
     cargo test --locked -p lokyr-vt-core
     RUSTDOCFLAGS="-D warnings" cargo doc --locked -p lokyr-vt-core --no-deps
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked -p lokyr-vt-core --all-features --no-deps
 
 # Check that the VT core builds with the oldest Rust that its manifest names, every target, with its `unstable` feature and without: installs that toolchain if it is not there.
 vt-core-msrv:
@@ -320,6 +322,10 @@ check-config-guide:
 check-theme-guide:
     cargo xtask theme-guide --check
 
+# Check the site's Theme Editor (Node, and Rust's target wasm32-unknown-unknown, `rustup target add wasm32-unknown-unknown`): the app's parser and rules of the themes, built for the browser, against the app, every token of every theme that it holds, whose collection it downloads the first time.
+check-theme-editor:
+    cargo xtask check-theme-editor
+
 # Check that docs/commands.md and the keys of the plugins' tables of commands are the app's commands and default keys (macOS); `cargo xtask docs` writes them.
 check-docs:
     cargo xtask docs --check
@@ -333,7 +339,7 @@ ui-gallery *args:
     cargo run --locked -p lokyr-ui-gallery -- {{args}}
 
 # Run the CI checks locally. Linux is covered by `test-linux`, CI's Linux job in the container of Linux's checks, and `check-linux`, the x86_64 check.
-ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-fuzz check-comments check-changelog check-links check-config-guide check-theme-guide check-docs check-dist check-luau-types build-minimal bundle
+ci: lint build test vt-core-stable vt-core-msrv test-linux check-linux deny check-deps check-fuzz check-comments check-changelog check-links check-config-guide check-theme-guide check-theme-editor check-docs check-dist check-luau-types build-minimal bundle
 
 # Build target/Lokyr.app from the release binary, signed with the identity that $LOKYR_SIGN_IDENTITY names, or ad hoc, with Sparkle's release and the themes' collection (downloads them the first time); `--features three-drawables` builds it of three drawables a window, and `--no-default-features --features dist-minimal` of the minimal distribution.
 bundle *args:
@@ -351,7 +357,7 @@ dmg: bundle
 release version *args:
     cargo xtask release {{version}} {{args}}
 
-# Build the documentation's site, the public Markdown in the style of lokyr.dev's page, into target/site.
+# Build the documentation's site, the public Markdown in the style of lokyr.dev's page, and what its Theme Editor loads, of Rust's target wasm32-unknown-unknown, into target/site.
 site:
     cargo xtask site
 
@@ -499,6 +505,11 @@ bench-configs:
 bench-session name *args:
     #!/usr/bin/env bash
     set -euo pipefail
+    # Each run's wait for a quiet Mac, its run again of the session's
+    # `[quiet]`, and the machine's agents tolerated during traces of
+    # TTYBENCH_TOLERATE_DURING_TRACES, which private/lokyr.env may set,
+    # take ttybench 0.5.1 or later.
+    python3 tools/bench/sessions/ttybench_version.py "${TTYBENCH:-ttybench}"
     # The release's defaults, which a notarized copy of Lokyr writes into
     # as the installed app's, given back as the session ends, however.
     python3 tools/bench/sessions/apart.py save
@@ -526,6 +537,14 @@ e2e *args: bundle
 # Measure the search of 100 000 lines of 80 columns through the search service, as the find bar asks for it: until its first match shows, and until it counted them all, the median of five, of a release build; on an idle machine.
 bench-search:
     cargo test --locked --release -p lokyr-kernel --lib -- --ignored --nocapture the_search_of_100k_lines
+
+# Measure the commands' history of 10 000 commands, and a shell's own history file of as many lines: their first read, then a look for what goes on after a typed line, the median of five, of a release build; on an idle machine.
+bench-history:
+    cargo test --locked --release -p lokyr-kernel --lib -- --ignored --nocapture the_history_of_10k_commands
+
+# Measure the completions of a word: of a folder of 10 000 files, of no name typed and of a name's start, and of the programs of this shell's PATH, the first look and those after, the median of five, of a release build; on an idle machine.
+bench-completions:
+    cargo test --locked --release -p lokyr-kernel --lib -- --ignored --nocapture the_completions_of_a_folder
 
 # Measure a Luau plugin's activation, its compilation within, and its VM's heap once active, of the template that `sleip new` makes and of a plugin of 2000 lines, in both executions, of a release build; on an idle machine.
 bench-luau:
@@ -763,6 +782,14 @@ _fuzz-run target seconds workers log flags:
         code=1
     fi
     inputs() { if [ "$1" -eq 1 ]; then echo "1 input"; else echo "$1 inputs"; fi; }
+    # The time limit holds the saved inputs' reading too, which libFuzzer does not
+    # stop for it: a run that ends as it has read them tried nothing new.
+    read=$(grep -oE '^#[0-9]+[[:space:]]+INITED' "$log" | tail -1 | grep -oE '[0-9]+')
+    ended=$(grep -oE '^#[0-9]+[[:space:]]+DONE' "$log" | tail -1 | grep -oE '[0-9]+')
+    if [ "$code" -eq 0 ] && [ -n "$read" ] && [ "$read" = "$ended" ]; then
+        say "{{ target }}: its $read saved inputs took all of its {{ seconds }} s, so it tried nothing new: give it more."
+        code=1
+    fi
     # The inputs saved, which a run that goes on past crashes ends with 0 after, and
     # whose names its log may not hold, as the fork mode keeps only a job's errors.
     saved=$(find "$saves" -type f | sort)

@@ -60,11 +60,13 @@ const THEME_CARD: &str = "theme:";
 const THEME_CARDS: &str = "themes-cards:";
 
 /// The panel of a theme's card's context menu, of its items' keys: the
-/// theme used, shown in the Editor, or a new theme made of it.
+/// theme used, shown in the Editor, a new theme made of it, or its new
+/// name asked.
 const THEME_MENU: &str = "theme-menu";
 const THEME_USE: &str = "theme-use";
 const THEME_EDIT: &str = "theme-edit";
 const THEME_DUPLICATE: &str = "theme-duplicate";
+const THEME_RENAME: &str = "theme-rename";
 
 /// The themes' page's button of the themes imported, and the app's command
 /// that imports them.
@@ -123,6 +125,19 @@ const CHOOSE: &str = "choose:";
 
 /// The prefix of the key of a number's or a text's field.
 const FIELD: &str = "field:";
+
+/// The prefix of the key of a number's slider, beside its field.
+const SLIDE: &str = "slide:";
+
+/// The prefix of the key of the button that chooses a text's image in the
+/// open panel, beside its field.
+const IMAGE: &str = "image:";
+
+/// The extensions of the images that the open panel of an image's file
+/// lets choose, of the formats that people have, which macOS reads.
+const IMAGES: [&str; 13] = [
+    "png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "gif", "bmp", "webp", "avif", "jxl", "jp2",
+];
 
 /// The prefix of the key of a key's button back to its default.
 const RESET: &str = "reset:";
@@ -249,6 +264,10 @@ const PLATFORMS: &[&str] = &["macos"];
 /// How long typing pauses before a field's value is written.
 const PAUSE: std::time::Duration = std::time::Duration::from_millis(600);
 
+/// How long a slider's knob rests, while it is held, before its value is
+/// written: the windows follow the knob, of few writes of the file.
+const REST: std::time::Duration = std::time::Duration::from_millis(150);
+
 /// How long a menu's highlighted item rests before its font shows in the
 /// panes, so that the arrows held, or a pointer that passes, show none of
 /// the items that they go through.
@@ -309,6 +328,10 @@ pub struct SettingsPage {
     themes_shown: bool,
     themes_variant: Option<ThemeVariant>,
     themes_filter: String,
+    /// The themes that `[theme]` named as the page showed anew, whose cards
+    /// come first until it shows anew once more, whatever it names then:
+    /// none until the app has read the themes' list.
+    themes_first: Option<NamedThemes>,
     /// Whether the themes page's last tree held its filter's field, which
     /// then holds what was typed: a tree after one of the Editor, which
     /// has no such field, or after the page shows anew, gives the field the
@@ -323,6 +346,9 @@ pub struct SettingsPage {
     /// The question of a new theme of New…, whose answer, its name, the
     /// Editor shows.
     creating: Option<u64>,
+    /// The question of a theme's new name, whose answer it is, and the name
+    /// that it had.
+    renaming: Option<(u64, String)>,
     /// The question of a theme of the appearance not in force, for it
     /// alone or both, of the theme's appearance and name.
     using: Option<(u64, ThemeVariant, String)>,
@@ -332,6 +358,8 @@ pub struct SettingsPage {
     preview_timer: Option<u64>,
     typed: BTreeMap<String, Typed>,
     pause: Option<u64>,
+    /// The open panel asked for a key's image, while it shows.
+    choosing_image: Option<ChoosingImage>,
     /// The texts typed into the fields of each map's new entry, by the
     /// map's name, each by its field's, its name's of an empty one, which
     /// its fields hold.
@@ -367,6 +395,16 @@ struct Choosing {
     table: String,
     row: Option<usize>,
     texts: Vec<String>,
+}
+
+/// The open panel asked for a key's image: the ask's id, and the key, by
+/// its section's name, its plugin and its name.
+#[derive(Debug)]
+struct ChoosingImage {
+    asked: u64,
+    section: String,
+    plugin: Option<String>,
+    key: String,
 }
 
 /// The height of a table's row, in points.
@@ -435,6 +473,18 @@ struct Typed {
     plugin: Option<String>,
     text: String,
     entry: Option<EntryAt>,
+}
+
+impl Typed {
+    /// `text`, typed into the field of a key of `section`.
+    fn of(section: &SettingsSection, text: String) -> Self {
+        Self {
+            section: section.name.clone(),
+            plugin: section.plugin.clone(),
+            text,
+            entry: None,
+        }
+    }
 }
 
 /// A field of an entry of a map: the map's key, the entry's name, and the
@@ -695,6 +745,7 @@ impl Plugin for SettingsPage {
                     self.themes_variant = None;
                     self.themes_filter.clear();
                     self.themes_filter_held = false;
+                    self.themes_first = None;
                     self.in_editor = false;
                     cx.request_render(themes_page())?;
                 }
@@ -719,6 +770,16 @@ impl Plugin for SettingsPage {
                     self.creating = None;
                     if let (Some(name), true) = (text, self.themes_shown) {
                         self.edit_theme(cx, name)?;
+                    }
+                }
+                // A theme renamed keeps its card's place.
+                Event::Answered { id, text }
+                    if self.renaming.as_ref().is_some_and(|it| it.0 == *id) =>
+                {
+                    if let (Some((_, was)), Some(name)) = (self.renaming.take(), text)
+                        && let Some(first) = &mut self.themes_first
+                    {
+                        first.rename(&was, name);
                     }
                 }
                 // The themes' list read, or anew: their cards, of a page
@@ -817,6 +878,19 @@ impl Plugin for SettingsPage {
                         self.folder_chosen(cx, &choosing, path)?;
                     }
                 }
+                // A key's image chosen, written; none, as the user
+                // cancelled, changes nothing.
+                Event::FileChosen { id, path, .. }
+                    if self
+                        .choosing_image
+                        .as_ref()
+                        .is_some_and(|choosing| choosing.asked == *id) =>
+                {
+                    let choosing = self.choosing_image.take();
+                    if let (Some(choosing), Some(path)) = (choosing, path) {
+                        self.image_chosen(cx, &choosing, path)?;
+                    }
+                }
                 // Typing paused: what it typed is written, of a value whole.
                 Event::Timer { id } if self.pause == Some(*id) => {
                     self.pause = None;
@@ -849,7 +923,8 @@ impl Plugin for SettingsPage {
         }
         let key = event.key.0.as_str();
         // An item of a theme's card's context menu: the theme used, shown
-        // in the Editor, or a copy of it, as the app asks its name.
+        // in the Editor, a copy of it, or its new name, as the app asks
+        // either.
         if event.view == ViewId::Panel(PanelId::from(THEME_MENU)) {
             if event.kind != UiEventKind::Click {
                 return Ok(());
@@ -864,6 +939,10 @@ impl Plugin for SettingsPage {
                 // A copy, its name asked, used for its appearance, its card
                 // chosen, of no editor opened: Edit shows it in the Editor.
                 THEME_DUPLICATE => cx.copy_theme(&name).map(|_| ()),
+                THEME_RENAME => {
+                    self.renaming = Some((cx.rename_theme(&name)?, name));
+                    Ok(())
+                }
                 _ => Ok(()),
             };
         }
@@ -1080,32 +1159,37 @@ impl Plugin for SettingsPage {
             // Typed: written as typing pauses, as Return is pressed, or as
             // the field is left.
             (UiEventKind::InputChanged { text, .. }, FIELD) => {
-                self.typed.insert(
-                    name.to_owned(),
-                    Typed {
-                        section: section.name.clone(),
-                        plugin: section.plugin.clone(),
-                        text: text.clone(),
-                        entry: None,
-                    },
-                );
-                if let Some(pause) = self.pause.take() {
-                    cx.cancel_timer(pause)?;
-                }
-                self.pause = Some(cx.start_timer(PAUSE, false)?);
-                Ok(())
+                self.typed
+                    .insert(name.to_owned(), Typed::of(section, text.clone()));
+                self.restart_pause(cx, PAUSE)
             }
             (UiEventKind::Submit { text, .. }, FIELD) => {
-                self.typed.insert(
-                    name.to_owned(),
-                    Typed {
-                        section: section.name.clone(),
-                        plugin: section.plugin.clone(),
-                        text: text.clone(),
-                        entry: None,
-                    },
-                );
+                self.typed
+                    .insert(name.to_owned(), Typed::of(section, text.clone()));
                 self.write_typed(cx, Some(name))
+            }
+            // Slid: its field shows the value under the knob, written as
+            // the knob rests, or is let go.
+            (UiEventKind::Slide { value, ended }, SLIDE) => {
+                let text = plain(&number(*value));
+                self.typed.insert(name.to_owned(), Typed::of(section, text));
+                if *ended {
+                    return self.write_typed(cx, Some(name));
+                }
+                self.restart_pause(cx, REST)?;
+                self.render_page(cx)
+            }
+            (UiEventKind::Click, IMAGE) => {
+                let typed = self.typed.get(name).map(|typed| typed.text.clone());
+                let text = typed.unwrap_or_else(|| setting.value.as_ref().map_or_default(plain));
+                let asked = cx.choose_file(None, folder_of(&text).as_deref(), &IMAGES)?;
+                self.choosing_image = Some(ChoosingImage {
+                    asked,
+                    section: section.name.clone(),
+                    plugin: section.plugin.clone(),
+                    key: name.to_owned(),
+                });
+                Ok(())
             }
             (UiEventKind::Blur, FIELD) => self.write_typed(cx, Some(name)),
             (UiEventKind::Step { up }, FIELD) => {
@@ -1141,7 +1225,11 @@ impl Plugin for SettingsPage {
             let filter = words(&self.themes_filter);
             let given = (!self.in_editor && !self.themes_filter_held)
                 .then_some(self.themes_filter.as_str());
-            let tree = themes_tree(cx, self.themes_variant, editor, &filter, given);
+            if self.themes_first.is_none() && cx.themes().is_ok_and(|themes| !themes.loading) {
+                self.themes_first = cx.settings().ok().as_ref().map(NamedThemes::of);
+            }
+            let first = self.themes_first.as_ref();
+            let tree = themes_tree(cx, self.themes_variant, first, editor, &filter, given);
             self.themes_filter_held = !self.in_editor;
             return Some(tree);
         }
@@ -1158,21 +1246,25 @@ impl Plugin for SettingsPage {
         }
         if *view == ViewId::Panel(PanelId::from(THEME_MENU)) {
             let (variant, name) = self.theme_menu.as_ref()?;
-            // Edit dimmed of a theme that the app holds or builds in, which
-            // a copy edits.
+            // Edit and Rename… dimmed of a theme that the app holds or
+            // builds in, which a copy edits, of a name of its own.
             let read_only = cx.themes().ok().is_none_or(|themes| {
                 !themes.themes.iter().any(|theme| {
                     theme.name == *name && theme.variant == *variant && !theme.is_read_only()
                 })
             });
-            let mut edit = Node::button(message(cx, "theme-edit", &[]).as_str()).key(THEME_EDIT);
-            if let Kind::Button(button) = &mut edit.kind {
-                button.disabled = read_only;
-            }
+            let own = |cx: &mut Cx<'_>, key: &str| {
+                let mut item = Node::button(message(cx, key, &[]).as_str()).key(key);
+                if let Kind::Button(button) = &mut item.kind {
+                    button.disabled = read_only;
+                }
+                item
+            };
             return Some(Node::container(vec![
                 Node::button(message(cx, "theme-use", &[]).as_str()).key(THEME_USE),
-                edit,
+                own(cx, THEME_EDIT),
                 Node::button(message(cx, "theme-duplicate", &[]).as_str()).key(THEME_DUPLICATE),
+                own(cx, THEME_RENAME),
             ]));
         }
         let settings = page_settings(cx).ok()?;
@@ -2014,6 +2106,39 @@ impl SettingsPage {
         }
     }
 
+    /// Starts the wait of `pause` anew, as a field or a slider changed,
+    /// after which its value is written.
+    fn restart_pause(&mut self, cx: &mut Cx<'_>, pause: std::time::Duration) -> Result<(), Error> {
+        if let Some(timer) = self.pause.take() {
+            cx.cancel_timer(timer)?;
+        }
+        self.pause = Some(cx.start_timer(pause, false)?);
+        Ok(())
+    }
+
+    /// Writes `path`, the image that the open panel chose for `choosing`,
+    /// from `~` where it is in the home folder, in place of what its field
+    /// holds; nothing of a key that is gone.
+    fn image_chosen(
+        &mut self,
+        cx: &mut Cx<'_>,
+        choosing: &ChoosingImage,
+        path: &str,
+    ) -> Result<(), Error> {
+        let settings = page_settings(cx)?;
+        let found = settings
+            .sections
+            .iter()
+            .find(|section| section.name == choosing.section && section.plugin == choosing.plugin)
+            .and_then(|section| Some((section, find(section, &choosing.key)?)));
+        let Some((section, setting)) = found else {
+            return Ok(());
+        };
+        self.typed.remove(&choosing.key);
+        let text = lokyr_plugin_sdk::host::home_abbreviated(path);
+        self.write(cx, section, setting, Some(Data::Text(text)))
+    }
+
     /// Asks the open panel for the folder of the row `row` of the table
     /// `at` of `setting`, or of its new row of none, which shows the
     /// row's folder first: of what its field holds as it is edited, past
@@ -2613,13 +2738,10 @@ fn value_of(cx: &mut Cx<'_>, kind: &SettingKind, text: &str) -> Result<Option<Da
             if !number.is_finite() {
                 return Err(message(cx, "setting-not-a-number", &[]));
             }
-            if number.fract() == 0.0 && number.abs() < 9.0e15 {
-                return Ok(Some(Data::Integer(number as i64)));
+            match self::number(number) {
+                Data::Number(_) if *integer => Err(message(cx, "setting-not-whole", &[])),
+                number => Ok(Some(number)),
             }
-            if *integer {
-                return Err(message(cx, "setting-not-whole", &[]));
-            }
-            Ok(Some(Data::Number(number)))
         }
         _ => Ok(Some(Data::Text(text.to_owned()))),
     }
@@ -2671,12 +2793,16 @@ fn step_of(setting: &SettingKey, toward: f64) -> Option<Data> {
     if let Some(most) = maximum {
         next = next.min(most);
     }
-    // A whole number as an integer, as the settings tell it.
-    Some(if next.fract() == 0.0 && next.abs() < 9.0e15 {
-        Data::Integer(next as i64)
+    Some(number(next))
+}
+
+/// `value` as the settings tell a number: an integer where it is whole.
+fn number(value: f64) -> Data {
+    if value.fract() == 0.0 && value.abs() < 9.0e15 {
+        Data::Integer(value as i64)
     } else {
-        Data::Number(next)
-    })
+        Data::Number(value)
+    }
 }
 
 /// The page's tree of `settings`, of the section `chosen`, its keys'
@@ -2899,6 +3025,8 @@ fn icon_of(section: &SettingsSection) -> &'static str {
             "blocks" => "pin",
             "quick-tips" => "lightbulb",
             "links" => "link",
+            "suggestions" => "chevron-right",
+            "completions" => "whole-word",
             _ => "extensions",
         };
     }
@@ -3321,6 +3449,7 @@ fn dimmed(mut row: Node) -> Node {
             Kind::Checkbox(checkbox) => checkbox.disabled = true,
             Kind::Radios(radios) => radios.disabled = true,
             Kind::PopUp(pop_up) => pop_up.disabled = true,
+            Kind::Slider(slider) => slider.disabled = true,
             Kind::Field(field) => field.disabled = true,
             Kind::Text(_) => node.style.color = Some(Token::from("text.disabled")),
             _ => {}
@@ -3378,12 +3507,50 @@ fn start_folder(text: &str) -> Option<String> {
         .then(|| folder.to_owned())
 }
 
+/// The folder of the file that `text`, a path from `/` or `~`, names, which
+/// the open panel shows first.
+fn folder_of(text: &str) -> Option<String> {
+    let (folder, _) = text.trim().rsplit_once('/')?;
+    start_folder(if folder.is_empty() { "/" } else { folder })
+}
+
 /// The texts of a list's value, `value`; none of another.
 fn list_texts(value: Option<&Data>) -> Vec<String> {
     match value {
         Some(Data::List(items)) => items.iter().map(plain).collect(),
         _ => Vec::new(),
     }
+}
+
+/// A button of the icon `icon` alone, of the key `key`, of no box at rest,
+/// as the find bar's, `width` and `height` points large: `tip` is its
+/// tooltip, and what accessibility calls it.
+fn icon_button(icon: &str, key: &str, tip: String, (width, height): (f32, f32)) -> Node {
+    Node::icon_button(icon)
+        .key(key)
+        .label(tip.clone())
+        .tooltip(tip)
+        .layout(Layout {
+            width: Length::Points(width),
+            min_width: Length::Points(width),
+            height: Length::Points(height),
+            justify: Justify::Center,
+            align: Align::Center,
+            ..Layout::default()
+        })
+        .style(Style {
+            background: Some(Token::from("transparent")),
+            radius: 4.0,
+            hover: Some(Hover {
+                background: Some(Token::from("button.hover.bg")),
+                ..Hover::default()
+            }),
+            pressed: Some(Hover {
+                background: Some(Token::from("button.pressed.bg")),
+                ..Hover::default()
+            }),
+            ..Style::default()
+        })
 }
 
 /// A table of a list's texts, `items`, of `at`: each a row of its text,
@@ -3433,34 +3600,6 @@ fn list_table(
         })),
         ..Style::default()
     };
-    // A button of an icon alone, of no box at rest, as the find bar's.
-    let button = |icon: &str, key: String, tip: String, (width, height): (f32, f32)| {
-        Node::icon_button(icon)
-            .key(key.as_str())
-            .label(tip.clone())
-            .tooltip(tip)
-            .layout(Layout {
-                width: Length::Points(width),
-                min_width: Length::Points(width),
-                height: Length::Points(height),
-                justify: Justify::Center,
-                align: Align::Center,
-                ..Layout::default()
-            })
-            .style(Style {
-                background: Some(Token::from("transparent")),
-                radius: 4.0,
-                hover: Some(Hover {
-                    background: Some(Token::from("button.hover.bg")),
-                    ..Hover::default()
-                }),
-                pressed: Some(Hover {
-                    background: Some(Token::from("button.pressed.bg")),
-                    ..Hover::default()
-                }),
-                ..Style::default()
-            })
-    };
     // The folder's button of a row, `row`, or of the new row of none.
     let folder_tip = message(cx, "setting-table-folder", &[("key", label.to_owned())]);
     let folder = |row: Option<usize>| {
@@ -3468,7 +3607,7 @@ fn list_table(
             Some(row) => format!("{TABLE_FOLDER}{id}{PART}{row}"),
             None => format!("{TABLE_FOLDER_NEW}{id}"),
         };
-        button("folder", key, folder_tip.clone(), (20.0, 18.0))
+        icon_button("folder", &key, folder_tip.clone(), (20.0, 18.0))
     };
     // A row's field, within the row: a box of its own, of no ring, which
     // would go past the table's edges.
@@ -3593,9 +3732,9 @@ fn list_table(
     });
     let add = message(cx, "setting-table-add", &[("key", label.to_owned())]);
     let remove = message(cx, "setting-table-remove", &[("key", label.to_owned())]);
-    let mut remove = button(
+    let mut remove = icon_button(
         "remove",
-        format!("{TABLE_REMOVE}{id}"),
+        &format!("{TABLE_REMOVE}{id}"),
         remove,
         (24.0, 20.0),
     );
@@ -3603,7 +3742,7 @@ fn list_table(
         own.disabled = selected.is_none();
     }
     let footer = Node::container(vec![
-        button("add", format!("{TABLE_ADD}{id}"), add, (24.0, 20.0)),
+        icon_button("add", &format!("{TABLE_ADD}{id}"), add, (24.0, 20.0)),
         remove,
     ])
     .layout(Layout {
@@ -4079,8 +4218,10 @@ fn map_editor(
 
 /// The control of `key`'s value, of `section`: a switch of a boolean, of
 /// the key's name to accessibility, the pop-up button of a menu of its
-/// values, a field of a number or of a text; another value's text, as the
-/// config writes it; none of a list, whose values show under what it does.
+/// values, a field of a number, after a slider where its control asks for
+/// one, or of a text, before the button that chooses an image's file;
+/// another value's text, as the config writes it; none of a list, whose
+/// values show under what it does.
 fn control(
     cx: &mut Cx<'_>,
     (section, key): (&SettingsSection, &SettingKey),
@@ -4128,10 +4269,15 @@ fn control(
                 _ => button,
             }
         }
-        SettingKind::Number { .. } => {
+        SettingKind::Number {
+            minimum,
+            maximum,
+            step,
+            ..
+        } => {
             let text =
                 typed.map_or_else(|| key.value.as_ref().map_or_default(plain), str::to_owned);
-            Node::field(message(cx, "setting-unset", &[]))
+            let field = Node::field(message(cx, "setting-unset", &[]))
                 .key(format!("{FIELD}{name}").as_str())
                 .label(name.clone())
                 .holding(text)
@@ -4140,7 +4286,27 @@ fn control(
                 .layout(Layout {
                     width: Length::Points(64.0),
                     ..Layout::default()
-                })
+                });
+            match (key.control.as_deref(), *minimum, *maximum) {
+                (Some("slider"), Some(least), Some(most)) if least < most => {
+                    // Of the number typed, while it is one.
+                    let value = typed
+                        .and_then(|typed| typed.trim().parse().ok())
+                        .filter(|typed: &f64| typed.is_finite())
+                        .or(match key.value {
+                            Some(Data::Integer(value)) => Some(value as f64),
+                            Some(Data::Number(value)) => Some(value),
+                            _ => None,
+                        })
+                        .unwrap_or(least)
+                        .clamp(least, most);
+                    let slider = Node::slider(value, (least, most), step.unwrap_or(0.0))
+                        .key(format!("{SLIDE}{name}").as_str())
+                        .label(name.clone());
+                    row_of(vec![slider, field], 8.0)
+                }
+                _ => field,
+            }
         }
         SettingKind::Text { examples, .. } => {
             let text =
@@ -4149,7 +4315,7 @@ fn control(
                 .first()
                 .cloned()
                 .unwrap_or_else(|| message(cx, "setting-unset", &[]));
-            Node::field(placeholder)
+            let field = Node::field(placeholder)
                 .key(format!("{FIELD}{name}").as_str())
                 .label(name.clone())
                 .holding(text)
@@ -4157,7 +4323,14 @@ fn control(
                 .layout(Layout {
                     width: Length::Points(180.0),
                     ..Layout::default()
-                })
+                });
+            if key.control.as_deref() == Some("image-file") {
+                let tip = message(cx, "setting-image", &[("key", name.clone())]);
+                let choose = icon_button("folder", &format!("{IMAGE}{name}"), tip, (24.0, 24.0));
+                row_of(vec![field, choose], 4.0)
+            } else {
+                field
+            }
         }
         // A list's values, and a map's entries, show under what it does.
         SettingKind::List { .. } | SettingKind::Map { .. } => return None,
@@ -4753,15 +4926,62 @@ fn variants_of(in_force: ThemeVariant) -> [ThemeVariant; 2] {
     }
 }
 
+/// The themes that `[theme]` names, of each appearance.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct NamedThemes {
+    light: Option<String>,
+    dark: Option<String>,
+}
+
+impl NamedThemes {
+    /// Those that `settings` name.
+    fn of(settings: &Settings) -> Self {
+        let section = settings
+            .sections
+            .iter()
+            .find(|section| section.name == "theme" && section.plugin.is_none());
+        let named = |variant: &str| {
+            let key = section?.keys.iter().find(|key| key.name == variant)?;
+            match &key.value {
+                Some(Data::Text(name)) => Some(name.clone()),
+                _ => None,
+            }
+        };
+        Self {
+            light: named("light"),
+            dark: named("dark"),
+        }
+    }
+
+    /// The one of the appearance `variant`.
+    fn get(&self, variant: ThemeVariant) -> Option<&str> {
+        match variant {
+            ThemeVariant::Light => self.light.as_deref(),
+            ThemeVariant::Dark => self.dark.as_deref(),
+        }
+    }
+
+    /// The theme `was` is called `name` now.
+    fn rename(&mut self, was: &str, name: &str) {
+        for named in [&mut self.light, &mut self.dark].into_iter().flatten() {
+            if named == was {
+                name.clone_into(named);
+            }
+        }
+    }
+}
+
 /// The page of the themes: a sidebar of the appearances, of the one in
-/// force first, and the themes of `chosen`, or of the one in force, each a
-/// card of a preview of its colors and its name, the one that `[theme]`
-/// names marked, as many to a row as the page's width takes, which a click names in
-/// `[theme]`; a progress while the app reads their list. The filter's
-/// field holds `given`, where there is one, or what was typed in it.
+/// force first, and the themes of `chosen`, or of the one in force, that of
+/// `first` before the others, each a card of a preview of its colors and
+/// its name, the one that `[theme]` names marked, as many to a row as the
+/// page's width takes, which a click names in `[theme]`; a progress while
+/// the app reads their list. The filter's field holds `given`, where there
+/// is one, or what was typed in it.
 fn themes_tree(
     cx: &mut Cx<'_>,
     chosen: Option<ThemeVariant>,
+    first: Option<&NamedThemes>,
     editor: Option<&editor::Editor>,
     filter: &[String],
     given: Option<&str>,
@@ -4889,27 +5109,24 @@ fn themes_tree(
             }),
         );
     } else {
-        let named = settings
-            .as_ref()
-            .and_then(|settings| {
-                settings
-                    .sections
-                    .iter()
-                    .find(|section| section.name == "theme" && section.plugin.is_none())
-            })
-            .and_then(|section| section.keys.iter().find(|key| key.name == word))
-            .and_then(|key| match &key.value {
-                Some(Data::Text(name)) => Some(name.clone()),
-                _ => None,
-            });
-        let names: Vec<&str> = themes
+        let named = settings.as_ref().map(NamedThemes::of);
+        let named = named.as_ref().and_then(|named| named.get(variant));
+        let first = first.and_then(|first| first.get(variant));
+        let mut names: Vec<(&str, Option<String>)> = themes
             .iter()
             .flat_map(|themes| &themes.themes)
             .filter(|theme| {
                 theme.variant == variant && (filter.is_empty() || holds(filter, &[&theme.name]))
             })
-            .map(|theme| theme.name.as_str())
+            .map(|theme| {
+                let lacks = theme
+                    .lacks
+                    .as_ref()
+                    .map(|base| message(cx, "themes-lacks", &[("name", base.clone())]));
+                (theme.name.as_str(), lacks)
+            })
             .collect();
+        names.sort_by_key(|&(name, _)| Some(name) != first);
         if names.is_empty() && !filter.is_empty() {
             children.push(empty(
                 "symbol-color",
@@ -4918,7 +5135,7 @@ fn themes_tree(
             ));
         }
         if !names.is_empty() {
-            children.push(theme_cards(word, &names, named.as_deref()));
+            children.push(theme_cards(word, &names, named));
         }
     }
     let column = Node::container(children).layout(Layout {
@@ -5003,18 +5220,18 @@ fn side_row(cx: &mut Cx<'_>, (word, title, icon): (&str, &str, &str), selected: 
     })
 }
 
-/// The card of the theme `name` of the appearance `variant`, `light` or
-/// `dark`: its preview and its name, of the accent's border where it is
-/// `chosen`, as `[theme]` names it.
-/// The cards of the themes `names` of the appearance `variant`, the one
-/// that `[theme]` names, `chosen`, marked: as many to a row as the page's
+/// The cards of the themes `names` of the appearance `variant`, each with
+/// what it lacks, in words, where it cannot be used, the one that
+/// `[theme]` names, `chosen`, marked: as many to a row as the page's
 /// width takes, of [`CARD_LEAST`] at least, each as wide as the others, a
 /// short last row's too.
-pub fn theme_cards(variant: &str, names: &[&str], chosen: Option<&str>) -> Node {
+pub fn theme_cards(variant: &str, names: &[(&str, Option<String>)], chosen: Option<&str>) -> Node {
     Node::container(
         names
             .iter()
-            .map(|&name| theme_card(variant, name, chosen == Some(name)))
+            .map(|(name, lacks)| {
+                theme_card(variant, (name, lacks.as_deref()), chosen == Some(name))
+            })
             .collect(),
     )
     .key(format!("{THEME_CARDS}{variant}").as_str())
@@ -5027,7 +5244,10 @@ pub fn theme_cards(variant: &str, names: &[&str], chosen: Option<&str>) -> Node 
     })
 }
 
-fn theme_card(variant: &str, name: &str, chosen: bool) -> Node {
+/// The card of the theme `name` of the appearance `variant`, `light` or
+/// `dark`: its preview, or what it `lacks` in its place, and its name, of
+/// the accent's border where it is `chosen`, as `[theme]` names it.
+fn theme_card(variant: &str, (name, lacks): (&str, Option<&str>), chosen: bool) -> Node {
     let border = if chosen {
         Border {
             color: Token::from("accent"),
@@ -5039,12 +5259,16 @@ fn theme_card(variant: &str, name: &str, chosen: bool) -> Node {
             width: 1.0,
         }
     };
-    Node::container(vec![
-        Node::theme_preview(name).layout(Layout {
+    let preview = match lacks {
+        Some(lacks) => theme_lacks(lacks),
+        None => Node::theme_preview(name).layout(Layout {
             width: Length::Fraction(1.0),
             height: Length::Points(PREVIEW_HEIGHT),
             ..Layout::default()
         }),
+    };
+    Node::container(vec![
+        preview,
         Node::text(name).style(small()).layout(Layout {
             lines: Some(1),
             ..Layout::default()
@@ -5066,6 +5290,33 @@ fn theme_card(variant: &str, name: &str, chosen: bool) -> Node {
             background: Some(Token::from("button.hover.bg")),
             ..Hover::default()
         }),
+        ..Style::default()
+    })
+}
+
+/// What shows in the place of the preview of a theme that cannot be used:
+/// a warning's icon over `lacks`, what the theme lacks.
+fn theme_lacks(lacks: &str) -> Node {
+    Node::container(vec![
+        Node::icon(Tone::Warning.icon()).style(Style {
+            color: Some(Tone::Warning.tokens().1.into()),
+            ..Style::default()
+        }),
+        Node::text(lacks).style(small()).layout(wrapped()),
+    ])
+    .layout(Layout {
+        direction: Direction::Column,
+        gap: 6.0,
+        justify: Justify::Center,
+        align: Align::Start,
+        width: Length::Fraction(1.0),
+        height: Length::Points(PREVIEW_HEIGHT),
+        padding: Edges::all(8.0),
+        ..Layout::default()
+    })
+    .style(Style {
+        background: Some(Token::from("field.bg")),
+        radius: 6.0,
         ..Style::default()
     })
 }

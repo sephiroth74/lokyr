@@ -287,7 +287,7 @@ fn a_pane_that_animates_shows_no_cursor_until_it_is_in_its_place() {
 /// An app of `config` that animates, drawn and focused, of one pane at
 /// rest, the clock of the animations stopped: the app, its window and the
 /// clock's time.
-fn at_rest(config: Config) -> (Fake, App, WindowId, Instant) {
+pub(super) fn at_rest(config: Config) -> (Fake, App, WindowId, Instant) {
     let (mut fake, mut app, window) = super::scrollbars::drawn(config, idle());
     fake.send(&mut app, window, WindowEvent::Focused(true));
     run_until(&mut fake, &mut app, |_, app| shows(app, window, "ready"));
@@ -300,7 +300,13 @@ fn at_rest(config: Config) -> (Fake, App, WindowId, Instant) {
 
 /// Runs the app until `pane`'s screen, as the frames draw it, shows `text`,
 /// then draws the frame of it.
-fn until_shown(fake: &mut Fake, app: &mut App, window: WindowId, pane: PaneId, text: &str) {
+pub(super) fn until_shown(
+    fake: &mut Fake,
+    app: &mut App,
+    window: WindowId,
+    pane: PaneId,
+    text: &str,
+) {
     run_until(fake, app, |_, app| {
         app.workspace.pane(pane).is_some_and(|pane| {
             let rows = pane.snapshot().rows().min(8);
@@ -311,14 +317,14 @@ fn until_shown(fake: &mut Fake, app: &mut App, window: WindowId, pane: PaneId, t
 }
 
 /// Sets the animations' clock at `at` and draws the window's frame then.
-fn frame_at(fake: &mut Fake, app: &mut App, window: WindowId, at: Instant) {
+pub(super) fn frame_at(fake: &mut Fake, app: &mut App, window: WindowId, at: Instant) {
     app.motion_clock.set(at);
     fake.send(app, window, WindowEvent::Frame);
 }
 
 /// The box of the floating pane `pane` of `window`, as its last frame laid
 /// it out.
-fn box_of(app: &App, window: WindowId, pane: PaneId) -> Rect {
+pub(super) fn box_of(app: &App, window: WindowId, pane: PaneId) -> Rect {
     let rooms = &app.windows[&window].floating_rooms;
     let (_, room) = rooms.iter().find(|(of, _)| *of == pane).expect("its box");
     room.outer
@@ -1575,7 +1581,7 @@ fn a_pane_s_blinking_text_shows_in_its_grid_while_the_pane_animates() {
 /// Splits `of`, a new pane of an idle shell at its right, or below it,
 /// which takes the keyboard, and draws `window`'s frame of it: the new
 /// pane.
-fn split(
+pub(super) fn split(
     fake: &mut Fake,
     app: &mut App,
     window: WindowId,
@@ -1613,7 +1619,7 @@ fn split_of(
 /// An app as [`at_rest`]'s, of two panes side by side, plain or as cards,
 /// both at rest, the second with the keyboard: the app, its window, the
 /// panes and the clock's time.
-fn two_at_rest(plain: bool) -> (Fake, App, WindowId, (PaneId, PaneId), Instant) {
+pub(super) fn two_at_rest(plain: bool) -> (Fake, App, WindowId, (PaneId, PaneId), Instant) {
     let (mut fake, mut app, window, started) = at_rest(Config::default());
     app.animates = false;
     if plain {
@@ -1649,7 +1655,7 @@ fn grids(app: &App, window: WindowId) -> Vec<Grid> {
 
 /// What the window's last frame draws within the clip of `room`, a pane's
 /// that draws apart from the others, and the drawing before it, its box.
-fn within(app: &App, window: WindowId, room: Rect) -> (Item, Vec<Item>) {
+pub(super) fn within(app: &App, window: WindowId, room: Rect) -> (Item, Vec<Item>) {
     let shown = app.windows[&window].shown.as_ref().expect("a frame");
     let clip = Item::PushClip(room);
     let at = shown.items.iter().position(|item| *item == clip);
