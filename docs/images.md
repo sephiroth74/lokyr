@@ -18,10 +18,10 @@ The icon shows under the command, 16 cells wide.
 
 ## What it gives you
 
-- **Three protocols**, so that most programs that show images work: the [graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/), [OSC 1337](https://iterm2.com/documentation-images.html), and [sixel](https://vt100.net/docs/vt3xx-gp/chapter14.html) · not released yet.
-- **Animations**, such as a GIF that `kitten icat` shows, play in the pane. · not released yet
+- **Three protocols**, so that most programs that show images work: the [graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/), [OSC 1337](https://iterm2.com/documentation-images.html), and [sixel](https://vt100.net/docs/vt3xx-gp/chapter14.html) · Since 1.10.
+- **Animations**, such as a GIF that `kitten icat` shows, play in the pane. · Since 1.10
 - **Images over ssh**: a program on a server shows them as one on your Mac does.
-- **Images inside tmux**, in plain `tmux` and in the tabs of `tmux -CC`. · not released yet
+- **Images inside tmux**, in plain `tmux` and in the tabs of `tmux -CC`. · Since 1.10
 - **Previews in file managers**, such as `yazi`.
 
 ## Choose a program
@@ -29,10 +29,10 @@ The icon shows under the command, 16 cells wide.
 | Program | Try | What it's good at |
 |---|---|---|
 | `kitten icat` | `kitten icat photo.jpg` | Photos, and animated GIFs |
-| [`chafa`](https://hpjansson.org/chafa/) | `chafa -f kitty photo.jpg`, or `chafa -f sixel photo.jpg` · not released yet | Many formats, SVG among them |
+| [`chafa`](https://hpjansson.org/chafa/) | `chafa -f kitty photo.jpg`, or `chafa -f sixel photo.jpg` · Since 1.10 | Many formats, SVG among them |
 | [`timg`](https://timg.sh/) | `timg -pk --grid=3 *.jpg` | Several images in a grid |
-| `img2sixel`, of libsixel | `img2sixel photo.jpg` · not released yet | Sixel alone |
-| [`lsix`](https://github.com/hackerb9/lsix) | `lsix` · not released yet | Every image of a folder, small, with its name |
+| `img2sixel`, of libsixel | `img2sixel photo.jpg` · Since 1.10 | Sixel alone |
+| [`lsix`](https://github.com/hackerb9/lsix) | `lsix` · Since 1.10 | Every image of a folder, small, with its name |
 | [`yazi`](https://yazi-rs.github.io) | `yazi` | A file manager that shows the image you point at |
 
 Checked in December 2026 with kitten 0.51.1, chafa 1.18.3, timg 1.6.3, libsixel 1.8.7, lsix 1.9.1 and yazi 26.9.1. `brew install chafa timg libsixel lsix yazi` installs all of them but `kitten`.
@@ -43,7 +43,7 @@ Checked in December 2026 with kitten 0.51.1, chafa 1.18.3, timg 1.6.3, libsixel 
 kitten icat cat.gif
 ```
 
-Each frame shows for its own time, and the GIF starts again when it ends · not released yet. Add `--loop 1` to play it once. An animation that has ended, is scrolled out of view, or is in a tab that doesn't show takes no processor time.
+Each frame shows for its own time, and the GIF starts again when it ends · Since 1.10. Add `--loop 1` to play it once. An animation that has ended, is scrolled out of view, or is in a tab that doesn't show takes no processor time.
 
 ## Remove an image
 
@@ -51,7 +51,7 @@ Each frame shows for its own time, and the GIF starts again when it ends · not 
 
 ## Show images inside tmux
 
-`kitten icat` works inside tmux as it is · not released yet. For `timg` and `chafa`, and for a tmux that runs on a server, add a line to `~/.tmux.conf`: [tmux control mode](tmux.md#show-images) tells which.
+`kitten icat` works inside tmux as it is · Since 1.10. For `timg` and `chafa`, and for a tmux that runs on a server, add a line to `~/.tmux.conf`: [tmux control mode](tmux.md#show-images) tells which.
 
 ## Show images over ssh
 
@@ -78,8 +78,8 @@ For an image of your own behind the text, such as a photo, see [Show an image be
 
 A program writes the image in its output, in an [escape sequence](escape-codes.md#the-keyboard-and-graphics), and says how many cells it covers. Lokyr keeps the image as it came, such as a compressed JPEG, and decodes it when it shows.
 
-- **Text and images**: an image shows under the text or over it, as its program asks. Text written over a sixel image takes its place there · not released yet. The images of the other two protocols stay whole.
-- **Files by their path**: on your Mac, `kitten icat` can name a PNG file, a temporary file or shared memory rather than sending the image, which is quicker · not released yet. Lokyr refuses them while a program such as `ssh`, `docker` or `tmux` runs in the pane, so that no other machine can have a file of yours read. `kitten icat` sends the image instead. [Security](SECURITY.md#terminal-defaults) has the rules.
+- **Text and images**: an image shows under the text or over it, as its program asks. Text written over a sixel image takes its place there · Since 1.10. The images of the other two protocols stay whole.
+- **Files by their path**: on your Mac, `kitten icat` can name a PNG file, a temporary file or shared memory rather than sending the image, which is quicker · Since 1.10. Lokyr refuses them while a program such as `ssh`, `docker` or `tmux` runs in the pane, so that no other machine can have a file of yours read. `kitten icat` sends the image instead. [Security](SECURITY.md#terminal-defaults) has the rules.
 - **What it costs**: the images that show also take memory of the graphics card, about 5 bytes for each pixel that they cover. An animation draws a frame of the window for each of its own while it plays. A pane without images pays nothing.
 
 ## Limits
@@ -131,7 +131,7 @@ tmux set -s input-buffer-size 4194304
 
 ## For program authors
 
-- **Ask before you send.** The primary attributes, `CSI c`, report `4` when Lokyr shows sixel · not released yet, and the graphics protocol has a [query](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-and-available-transmission-mediums). Neither answers yes with an `image-memory` of `0`.
+- **Ask before you send.** The primary attributes, `CSI c`, report `4` when Lokyr shows sixel · Since 1.10, and the graphics protocol has a [query](https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-and-available-transmission-mediums). Neither answers yes with an `image-memory` of `0`.
 - **What Lokyr supports** of each protocol is in the [escape codes](escape-codes.md#the-keyboard-and-graphics).
 
 ## See also

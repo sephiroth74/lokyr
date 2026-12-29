@@ -17,7 +17,7 @@ Double-click the word `usr` in the listing, press ⌘C, then ⌘V: the word past
 ## What it gives you
 
 - **Selection** by dragging, a word by a double click, a line by a triple click, and a rectangle with ⌥.
-- **Four clicks** select a whole URL, path, address or hash, or text that a pattern of yours matches · not released yet.
+- **Four clicks** select a whole URL, path, address or hash, or text that a pattern of yours matches · Since 1.10.
 - **Copy** with ⌘C, or as you let go of the button, as [`copy-on-select`](CONFIGURATION.md#copy-on-select) says.
 - **⌘-click** on a link, a URL or a path opens it, a path with a line at that line in your editor.
 - **A click in the command line** moves the shell's cursor there, with [shell integration](shell-integration.md). · Since 1.3
@@ -25,8 +25,8 @@ Double-click the word `usr` in the listing, press ⌘C, then ⌘V: the word past
 - **Annotations**: a note on the text that you select, which shows when the pointer rests over it. · Since 1.8
 - **Scrolling** through the scrollback with the wheel or the trackpad, by pixels with [`smooth-scroll`](CONFIGURATION.md#smooth-scroll) · Since 1.4.
 - **Programs that take the mouse**, such as vim or htop, get your clicks, and ⇧ keeps them for the selection.
-- **Files dropped** from the Finder paste their paths, ready for a command, or go to a program that asks for them, such as `yazi` · not released yet.
-- **Files dragged out** of a program that offers them, such as `yazi`, to the Finder, another app or another pane · not released yet.
+- **Files dropped** from the Finder paste their paths, ready for a command, or go to a program that asks for them, such as `yazi` · Since 1.10.
+- **Files dragged out** of a program that offers them, such as `yazi`, to the Finder, another app or another pane · Since 1.10.
 
 ## Select text
 
@@ -34,7 +34,7 @@ Drag across the text to select the cells between where you press and where the p
 
 - **A double click** selects a word. Spaces, tabs and these characters end a word: `'` `"` `│` `` ` `` `|` `:` `;` `,` `(` `)` `[` `]` `{` `}` `<` `>`. A path such as `src/main.rs` is one word.
 - **A triple click** selects a line, joined across the rows that it wraps over.
-- **Four clicks** select the whole thing under the pointer, such as a URL, as [Select a whole URL, path or address](#select-a-whole-url-path-or-address) describes · not released yet.
+- **Four clicks** select the whole thing under the pointer, such as a URL, as [Select a whole URL, path or address](#select-a-whole-url-path-or-address) describes · Since 1.10.
 - **Dragging after a double or a triple click** goes on by words or by lines.
 - **⌥ and a drag** selects a rectangle, such as a column of a table.
 - **⇧ and a click** extends the last selection to the click.
@@ -47,7 +47,7 @@ Output that scrolls the text while you drag keeps the selection's start on its t
 
 ## Select a whole URL, path or address
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.10</sub>
 
 Click four times in a row to select the whole thing under the pointer, ready to copy, without the brackets, the quotes or the full stop around it:
 
@@ -110,7 +110,7 @@ Four clicks are a binding of [`[keys]`](CONFIGURATION.md#bindings), `quadruple-c
 
 ## Copy what you select
 
-Press ⌘C to copy the selection, as in other Mac apps. With [`copy-on-select`](CONFIGURATION.md#copy-on-select) on, letting go of the button copies it, and a double click on a word copies the word. What an item of the [context menu](#use-the-context-menu) selects, such as Make Smart Selection or Select Command Output, is copied too · not released yet; the word that the right click itself selects is not, so that Paste still has what you copied before.
+Press ⌘C to copy the selection, as in other Mac apps. With [`copy-on-select`](CONFIGURATION.md#copy-on-select) on, letting go of the button copies it, and a double click on a word copies the word. What an item of the [context menu](#use-the-context-menu) selects, such as Make Smart Selection or Select Command Output, is copied too · Since 1.10; the word that the right click itself selects is not, so that Paste still has what you copied before.
 
 ```toml
 [clipboard]
@@ -125,7 +125,7 @@ The text that Lokyr copies joins the rows of a line that wrapped, drops the spac
 
 Hold ⌘ and move the pointer over a link, a URL or a path: Lokyr underlines it and shows the pointing hand. Click to open it: a URL in your browser, a file in its app, a folder in the Finder, and a path with a line, such as `src/main.rs:42`, at that line in your editor. [Links](links.md) tells what Lokyr finds and how to open it from the keyboard.
 
-To see a file or a web page without opening it, force click it, or point at it and press ⌘Y: [Quick Look](links.md#look-at-a-file-or-a-page-without-opening-it) shows it over the window · not released yet.
+To see a file or a web page without opening it, force click it, or point at it and press ⌘Y: [Quick Look](links.md#look-at-a-file-or-a-page-without-opening-it) shows it over the window · Since 1.10.
 
 **Try it**: run `echo https://lokyr.dev/docs/`, then ⌘-click the address: it opens in your browser.
 
@@ -142,7 +142,7 @@ With [shell integration](shell-integration.md), a click in the command line move
 A right click, or a ⌃-click, opens a menu at the pointer:
 
 - **Open Link**, **Copy Link Address**, **New Window at Folder** and **New Tab at Folder**, for the link, the URL or the path under the pointer, as [Links](links.md#use-the-context-menu) describes.
-- **Make Smart Selection** selects the whole thing under the pointer, as [four clicks](#select-a-whole-url-path-or-address) do, and **Show in Finder** shows a path's file or folder there · not released yet.
+- **Make Smart Selection** selects the whole thing under the pointer, as [four clicks](#select-a-whole-url-path-or-address) do, and **Show in Finder** shows a path's file or folder there · Since 1.10.
 - **Open man Page for “ls”** opens a window of the man page that the selection names, such as `ls` or `ls(1)`, and **Search man Page Index** looks its words up among the man pages.
 - **Look Up** shows the selection's definition in macOS's dictionary, and **Search the Web** searches for it, as [`search-engine`](CONFIGURATION.md#search-engine) says.
 - **Copy**, **Copy Command Output**, **Paste**, **Select All**, **Select Command Output** and **Clear**.
@@ -211,7 +211,7 @@ A swipe on the trackpad keeps to the direction that it starts in, up and down or
 
 Drag files from the Finder onto a pane: their paths paste at the cursor, each quoted for the shell where it needs it, such as `'/Users/me/My Notes.txt'`, and followed by a space. Dropped text pastes as a paste would, asking first as [`confirm-paste`](CONFIGURATION.md#confirm-paste) says.
 
-The drop goes to the pane under the pointer, which takes the keyboard · not released yet. Before, it went to the pane that had the keyboard, wherever you dropped.
+The drop goes to the pane under the pointer, which takes the keyboard · Since 1.10. Before, it went to the pane that had the keyboard, wherever you dropped.
 
 **Try it**: type `ls -l ` at the prompt, drag a file from the Finder onto the pane, and press Return: `ls` lists the file.
 
@@ -219,7 +219,7 @@ On a pane whose `ssh` session runs on a host of your tailnet, a drop of files op
 
 ### Drop onto a program
 
-Some programs ask for what you drop on them, such as the file manager `yazi`, and `kitten dnd`. Lokyr then gives them the files, and types no path · not released yet:
+Some programs ask for what you drop on them, such as the file manager `yazi`, and `kitten dnd`. Lokyr then gives them the files, and types no path · Since 1.10:
 
 - **The program decides**: the pointer shows a plus sign over a place where it copies what you drop. Where it takes nothing, the files slide back as you let go of them, and nothing is pasted.
 - **The pane under the pointer** gets the drop, whichever pane has the keyboard.
@@ -234,7 +234,7 @@ Some programs ask for what you drop on them, such as the file manager `yazi`, an
 
 ### Drag out of a program
 
-Some programs let you drag what they show out of the pane, such as a file of `yazi` · not released yet. Press on it and move the pointer: Lokyr drags it as the Finder would, with the picture that the program gives. Drop it in the Finder, in another app, or on another pane.
+Some programs let you drag what they show out of the pane, such as a file of `yazi` · Since 1.10. Press on it and move the pointer: Lokyr drags it as the Finder would, with the picture that the program gives. Drop it in the Finder, in another app, or on another pane.
 
 - **Only you start a drag**, with the left button held down over the program. A program can't start one by itself.
 - **Hold ⇧** as you press to select the text instead.
@@ -269,7 +269,7 @@ smooth-scroll = false        # true scrolls by pixels with the trackpad and the 
 ## Limits
 
 - **No middle click paste**: macOS has no primary selection, so a middle click doesn't paste a selection.
-- **The word's separators** are fixed, with no setting to change them. Four clicks with [a pattern of yours](#add-patterns-to-the-four-clicks) select what a double click splits · not released yet.
+- **The word's separators** are fixed, with no setting to change them. Four clicks with [a pattern of yours](#add-patterns-to-the-four-clicks) select what a double click splits · Since 1.10.
 - **A program that takes the mouse** gets the right button too: hold ⇧ for Lokyr's menu.
 - **No annotations on a program's own screen**, such as vim's or less's, which keeps no rows to mark. · Since 1.8
 - **Annotations don't overlap**: Annotate… is dimmed while the selection holds annotated text. · Since 1.8

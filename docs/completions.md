@@ -1,6 +1,6 @@
 # Completions
 
-<sub>macOS · zsh, bash · on by default · the `lokyr/completions` plugin · [`[plugins.completions]`](CONFIGURATION.md#pluginscompletions) · not released yet</sub>
+<sub>macOS · zsh, bash · on by default · the `lokyr/completions` plugin · [`[plugins.completions]`](CONFIGURATION.md#pluginscompletions) · Since 1.10</sub>
 
 Press ⌥Escape at the prompt, and a popup under the word shows what completes it: files, folders and commands, then the commands that you ran before. In zsh it also lists what each command takes, such as git's subcommands and options, and says what they do. Pick one with the arrow keys, and it is at the prompt as if you had typed it.
 

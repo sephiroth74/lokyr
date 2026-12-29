@@ -18,7 +18,7 @@ Hold ⌘ and move the pointer over the address: it's underlined, and the pointer
 
 - **⌘-click** on a URL, a path, or a link that a program printed.
 - **A path with a line**, such as `src/main.rs:42`, opens at that line in your editor.
-- **Quick Look**: a force click or ⌘Y shows a file, a folder or a web page over the window, without opening it. · not released yet
+- **Quick Look**: a force click or ⌘Y shows a file, a folder or a web page over the window, without opening it. · Since 1.10
 - **The context menu** opens a link, copies its address, or opens a window or a tab in its folder.
 - **A question before opening**, which you can turn off for URLs, for files, or for both.
 - **Hints**: ⇧⌘E labels every URL, path, git hash and IP address on the screen, to open or copy one from the keyboard. · Since 1.3
@@ -109,7 +109,7 @@ files = "reveal"   # "ask" asks first, "open" opens the file in its app
 
 ## Look at a file or a page without opening it
 
-<sub>Platforms: macOS · not released yet · [`[keys]`](CONFIGURATION.md#keys)</sub>
+<sub>Platforms: macOS · Since 1.10 · [`[keys]`](CONFIGURATION.md#keys)</sub>
 
 Quick Look shows what a path or a link leads to in a panel over the window, as in the Finder: a picture, a PDF, a text, a folder's size, or a web page. Point at the path or the link, then:
 
@@ -143,9 +143,9 @@ Right-click a link, a URL or a path, or ⌃-click it, for these items:
 
 - **Open Link** opens it, as a ⌘-click does.
 - **Copy Link Address** copies the link, the URL, or the path from `/`.
-- **Make Smart Selection** selects the whole thing under the pointer, such as a hash, an IP address or `src/main.rs:42:7`, as [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) do, ready to copy · not released yet.
-- **Quick Look** shows the file, the folder or the web page, as [above](#look-at-a-file-or-a-page-without-opening-it) · not released yet.
-- **Show in Finder** shows the path's file or folder in the Finder, selected, and opens nothing, so that Lokyr doesn't ask first · not released yet.
+- **Make Smart Selection** selects the whole thing under the pointer, such as a hash, an IP address or `src/main.rs:42:7`, as [four clicks](mouse-and-selection.md#select-a-whole-url-path-or-address) do, ready to copy · Since 1.10.
+- **Quick Look** shows the file, the folder or the web page, as [above](#look-at-a-file-or-a-page-without-opening-it) · Since 1.10.
+- **Show in Finder** shows the path's file or folder in the Finder, selected, and opens nothing, so that Lokyr doesn't ask first · Since 1.10.
 - **New Window at Folder** and **New Tab at Folder** open a shell in the path's folder, or in the folder that holds its file.
 
 An item that doesn't apply is dimmed: a URL of the web has no folder. For a selection of one line, the menu also has Search the Web, which opens the search engine that [`search-engine`](CONFIGURATION.md#search-engine) names.
@@ -202,7 +202,7 @@ echo "Fixed in PROJ-42, see PROJ-7 too"
 
 ### Open a match with a ⌘-click
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.10</sub>
 
 A match of a pattern with a `url` is a link wherever it shows, with no need for the hints: hold ⌘ over it and it is underlined, ⌘-click opens the `url`, and the [context menu](#use-the-context-menu) has Open Link and Copy Link Address for it. The patterns of the [four clicks](mouse-and-selection.md#add-patterns-to-the-four-clicks) take a `url` too, for a match that opens and that no hint labels.
 
@@ -323,6 +323,6 @@ editor = "vscode"
 ## See also
 
 - [The `links` plugin](plugins/links.md), its commands and permissions
-- [Mouse and selection](mouse-and-selection.md), whose four clicks [select a whole URL, path or address](mouse-and-selection.md#select-a-whole-url-path-or-address) · not released yet
+- [Mouse and selection](mouse-and-selection.md), whose four clicks [select a whole URL, path or address](mouse-and-selection.md#select-a-whole-url-path-or-address) · Since 1.10
 - [Escape codes](escape-codes.md), OSC 8 among them
 - [AI agents](agents.md), whose paths open at their lines
