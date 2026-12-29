@@ -12,8 +12,8 @@ Lokyr is a fast terminal for macOS, written in Rust. Every feature that you see,
 
 - [Shell integration](shell-integration.md): how your shell reports its prompts and commands, so that you can jump between them, see which failed, and click in the command line; over ssh too, on the hosts where you install it, with your tailnet's hosts a shortcut away and files sent to them by Taildrop · Since 1.8.
 - [Blocks](blocks.md): each command and its output as a block that you select, copy and jump between, under a pinned prompt; off by default.
-- [Command suggestions](suggestions.md): the rest of a command that you ran before, in faint text after what you type, this folder's first. · not released yet
-- [Completions](completions.md): a popup of the files, folders, commands and options that complete the word at the prompt. · not released yet
+- [Command suggestions](suggestions.md): the rest of a command that you ran before, in faint text after what you type, this folder's first. · Since 1.10
+- [Completions](completions.md): a popup of the files, folders, commands and options that complete the word at the prompt. · Since 1.10
 - [AI agents](agents.md): what a tab shows of the AI coding agents that run in it, and how to find the one that needs you.
 - [Progress and status](progress-and-status.md): a program's progress on its tab and across the window's top, and how to get it from Gradle, Claude Code and cargo.
 - [Notifications](notifications.md): the notifications of programs, agents, long commands and the bell, and how to allow them.

@@ -25,7 +25,7 @@ Press ⌘T: the tab bar shows two tabs, the new one in front. Press ⌘1 to show
 - **[Floating panes](floating-panes.md)** over a tab's splits, such as a scratch shell you show and hide with a key. · Since 1.5
 - **[Popups](floating-panes.md#run-a-command-in-a-popup)**: a key of your own runs a command, such as `lazygit` or `fzf`, in a floating pane that closes as the command ends. · Since 1.5
 - **A window that floats** above other apps, or one that you see through.
-- **An image behind the text**, such as a photo or a pattern of your own. · not released yet
+- **An image behind the text**, such as a photo or a pattern of your own. · Since 1.10
 - **The [quick terminal](plugins/quick-terminal.md)**, a window that slides in from an edge of the screen over any app, at a key's press.
 
 ## Open and close windows
@@ -81,7 +81,7 @@ Press ⌘U, or choose View › Use Transparency, to show a translucent window op
 
 ## Show an image behind the text
 
-Name an image's file, and it shows in the background of every window, behind the text · not released yet:
+Name an image's file, and it shows in the background of every window, behind the text · Since 1.10:
 
 ```toml
 [window]

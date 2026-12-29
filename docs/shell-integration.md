@@ -219,7 +219,7 @@ The integration on a host marks the commands of an interactive shell in a termin
 
 ## Your command history
 
-Lokyr keeps the commands that you run in its panes while a plugin that offers them again is on, such as the [command suggestions](suggestions.md) and the [completions](completions.md), which are on by default. With none on, it keeps nothing. · not released yet
+Lokyr keeps the commands that you run in its panes while a plugin that offers them again is on, such as the [command suggestions](suggestions.md) and the [completions](completions.md), which are on by default. With none on, it keeps nothing. · Since 1.10
 
 It keeps the last 10,000, each with its folder, its host if it ran over `ssh`, its exit status and the time it started, in `~/Library/Application Support/lokyr/state/command-history.jsonl`, a file that only your account can read. Lokyr sends it nowhere.
 
@@ -249,15 +249,15 @@ At each prompt and around each command, your shell prints escape codes that Loky
 
 - **OSC 133**, [semantic prompts](https://gitlab.freedesktop.org/Per_Bothner/specifications/blob/master/proposals/semantic-prompts.md): `A` where the prompt starts, `B` where your input starts, `C` where the command's output starts, and `D` with the exit status where it ends. zsh and fish 4 add the command line as you typed it to `C`, so that the header and the notification show it without a right prompt's text.
 - **OSC 7**: the shell's folder, as a `file` URL of this Mac, or of the host's name for a shell on a host.
-- **A note of the shell itself**, `OSC 133 ; E`, on your Mac alone: which shell it is, the file of its history (`HISTFILE`), and the folders where it looks for commands (`PATH`), sent again only when one of them changes. Lokyr takes it from the pane's own shell alone, by a token that no other program's output holds. · not released yet
+- **A note of the shell itself**, `OSC 133 ; E`, on your Mac alone: which shell it is, the file of its history (`HISTFILE`), and the folders where it looks for commands (`PATH`), sent again only when one of them changes. Lokyr takes it from the pane's own shell alone, by a token that no other program's output holds. · Since 1.10
 
-In zsh, the integration also binds a key that no keyboard has, `CSI 133 ~`, by which Lokyr asks for [what completes the word that you type](completions.md#how-it-works). A copy of the shell answers through a socket that only your account can reach, so nothing shows in the pane. · not released yet
+In zsh, the integration also binds a key that no keyboard has, `CSI 133 ~`, by which Lokyr asks for [what completes the word that you type](completions.md#how-it-works). A copy of the shell answers through a socket that only your account can reach, so nothing shows in the pane. · Since 1.10
 
 In bash 4.4 and later, the output's mark comes from `PS0`, so the integration sets no trap: your own DEBUG trap, `$_` and the commands that your keys run through `bind -x`, such as fzf's, stay as they are. An older bash marks the output from a DEBUG trap, unless you have one of your own.
 
 At each prompt, after your own prompt commands run and before the shell draws the prompt, the integration puts its marks around your prompt, so a prompt theme that sets `PS1` keeps working.
 
-When you resize the window, bash draws only the last line of its prompt again. The integration's mark tells Lokyr so, and a prompt of several lines keeps the ones above. · not released yet
+When you resize the window, bash draws only the last line of its prompt again. The integration's mark tells Lokyr so, and a prompt of several lines keeps the ones above. · Since 1.10
 
 In bash, the integration's prompt commands run first and last, around yours, so that the first one reads your command's exit status and the last one comes after a theme that sets `PS1`. When a tool or a command of yours puts its own before or after them, they go back around yours at the next prompt. bash-preexec, which atuin uses, keeps its own first and last commands around them, and its hooks see the first command that you run in a new shell too. · Since 1.8
 
@@ -271,7 +271,7 @@ In bash, the integration's prompt commands run first and last, around yours, so 
 - **bash 4.4 to 5.0 on a host** loses its marks when a file that bash reads after Lokyr's line sets `PROMPT_COMMAND` anew, such as `PROMPT_COMMAND="history -a"` in `~/.bash_profile` after it reads `~/.bashrc`: set it before that line, or add to it, as `PROMPT_COMMAND="history -a; $PROMPT_COMMAND"`. · Since 1.8
 - **A click in the command line** moves nothing in a remote shell over `ssh`, as `ssh` is the program in front, nor in a bash older than 4.4 with a DEBUG trap of its own. A program that a shell runs, such as `cat` of a file or a REPL, gets no keys from a click or a selection, whatever prompts' marks its output holds: Lokyr sends them to a shell in front alone. · Since 1.3
 - **fish 4.0** reports its prompts without saying that it takes clicks, so a click in its command line moves nothing. fish 3, with the integration, and fish 4.1 and later take them. · Since 1.3
-- **The command history** has no commands of fish 4 and later, which reports its prompts itself, nor of a shell that gets no integration. It leaves out only what [Your command history](#your-command-history) lists: Lokyr doesn't read the patterns that keep a command out of your shell's own file, such as zsh's `HISTORY_IGNORE` and bash's `HISTIGNORE`. · not released yet
+- **The command history** has no commands of fish 4 and later, which reports its prompts itself, nor of a shell that gets no integration. It leaves out only what [Your command history](#your-command-history) lists: Lokyr doesn't read the patterns that keep a command out of your shell's own file, such as zsh's `HISTORY_IGNORE` and bash's `HISTIGNORE`. · Since 1.10
 - **A program that takes the whole screen**, such as an editor, shows no prompts and gets no marks while it runs.
 - **A shell whose prompt marks its start alone**, with no `B` nor `C`, such as a shell over `ssh` that prints `A` and nothing more, keeps its prompt's text through a resize, its lines reflowing as the shell draws the prompt again: Lokyr can't tell its prompt from its commands' output, which stays. · Since 1.6.1
 
@@ -392,7 +392,7 @@ Other options of `A`, and the right prompt:
 - **`click_events=1`** hands Lokyr's clicks in the command line to the shell itself, in the mouse's SGR encoding, at their row on the screen; `click_events=2` counts the row from the row of the prompt's `A`, as the [click events' specification](https://sw.kovidgoyal.net/kitty/shell-integration/#notes-for-shell-developers) describes. · Since 1.3
 - **A right prompt**, such as zsh's `RPROMPT`, starts with `OSC 133 ; P ; k=r` and ends with `B`, so that its text is no part of the command line that a click counts. · Since 1.3
 - **`redraw=last`** for a shell that draws only the prompt's last line again when the window's size changes, as bash does, so that Lokyr keeps the lines above it; `redraw=0` for one that draws nothing. Without either, Lokyr expects the whole prompt. · Since 0.7
-- **A secondary prompt**, such as bash's `PS2`, starts with `OSC 133 ; P ; k=s`, so that with `redraw=last` the lines you already entered stay when the window's size changes. · not released yet
+- **A secondary prompt**, such as bash's `PS2`, starts with `OSC 133 ; P ; k=s`, so that with `redraw=last` the lines you already entered stay when the window's size changes. · Since 1.10
 
 ## See also
 

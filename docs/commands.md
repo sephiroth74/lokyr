@@ -143,30 +143,30 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 
 | Command | Title | Arguments | Default keys |
 |---|---|---|---|
-| `completions.close` | Close the Completions |  | Escape (`escape`), while `completions.popup.open && pane.focused` · not released yet |
-| `completions.complete` | Complete the Word |  | · not released yet |
-| `completions.insert` | Insert the Completion | `goes-on`, `true` or `false`, `false` by default | Return (`enter`), while `completions.popup.selected && pane.focused`; Tab (`tab`), `goes-on = true`, while `completions.popup.open && pane.focused` · not released yet |
-| `completions.move` | Move in the Completions | `delta`, whole number | ↓ (`down`), `delta = 1`, while `completions.popup.open && pane.focused`; ↑ (`up`), `delta = -1`, while `completions.popup.selected && pane.focused` · not released yet |
-| `completions.show` | Show Completions |  | ⌥Escape (`alt+escape`), while `pane.prompt && !pane.fish && !pane.read-only && pane.focused`; ⌃Space (`ctrl+space`), while `pane.prompt && !pane.fish && !pane.read-only && pane.focused` · not released yet |
+| `completions.close` | Close the Completions |  | Escape (`escape`), while `completions.popup.open && pane.focused` |
+| `completions.complete` | Complete the Word |  |  |
+| `completions.insert` | Insert the Completion | `goes-on`, `true` or `false`, `false` by default | Return (`enter`), while `completions.popup.selected && pane.focused`; Tab (`tab`), `goes-on = true`, while `completions.popup.open && pane.focused` |
+| `completions.move` | Move in the Completions | `delta`, whole number | ↓ (`down`), `delta = 1`, while `completions.popup.open && pane.focused`; ↑ (`up`), `delta = -1`, while `completions.popup.selected && pane.focused` |
+| `completions.show` | Show Completions |  | ⌥Escape (`alt+escape`), while `pane.prompt && !pane.fish && !pane.read-only && pane.focused`; ⌃Space (`ctrl+space`), while `pane.prompt && !pane.fish && !pane.read-only && pane.focused` |
 | [`copy-mode.act`](plugins/copy-mode.md) | Act in Copy Mode | `action`, text | `o`, `action = "swap"`, while `copy-mode.open && pane.focused`; `y`, `action = "copy"`, while `copy-mode.open && pane.focused`; Return (`enter`), `action = "copy"`, while `copy-mode.open && pane.focused`; `Y` (`shift+y`), `action = "copy-line"`, while `copy-mode.open && pane.focused`; Escape (`escape`), `action = "back"`, while `copy-mode.open && pane.focused`; `q`, `action = "exit"`, while `copy-mode.open && pane.focused`; ⌃C (`ctrl+c`), `action = "exit"`, while `copy-mode.open && pane.focused` |
 | [`copy-mode.count`](plugins/copy-mode.md) | Count in Copy Mode | `digit`, whole number | `0` to `9`, `digit` 0 to 9, while `copy-mode.open && pane.focused` |
 | [`copy-mode.move`](plugins/copy-mode.md) | Move in Copy Mode | `to`, text | `h`, `to = "left"`, while `copy-mode.open && pane.focused`; ← (`left`), `to = "left"`, while `copy-mode.open && pane.focused`; `l`, `to = "right"`, while `copy-mode.open && pane.focused`; → (`right`), `to = "right"`, while `copy-mode.open && pane.focused`; `k`, `to = "up"`, while `copy-mode.open && pane.focused`; ↑ (`up`), `to = "up"`, while `copy-mode.open && pane.focused`; `j`, `to = "down"`, while `copy-mode.open && pane.focused`; ↓ (`down`), `to = "down"`, while `copy-mode.open && pane.focused`; `w`, `to = "word-next"`, while `copy-mode.open && pane.focused`; `b`, `to = "word-previous"`, while `copy-mode.open && pane.focused`; `e`, `to = "word-end"`, while `copy-mode.open && pane.focused`; `W` (`shift+w`), `to = "big-word-next"`, while `copy-mode.open && pane.focused`; `B` (`shift+b`), `to = "big-word-previous"`, while `copy-mode.open && pane.focused`; `E` (`shift+e`), `to = "big-word-end"`, while `copy-mode.open && pane.focused`; Home (`home`), `to = "line-start"`, while `copy-mode.open && pane.focused`; ⇧6 (`shift+6`), `to = "line-first"`, while `copy-mode.open && pane.focused`; ⇧4 (`shift+4`), `to = "line-end"`, while `copy-mode.open && pane.focused`; End (`end`), `to = "line-end"`, while `copy-mode.open && pane.focused`; `g` `g` (`g>g`), `to = "top"`, while `copy-mode.open && pane.focused`; `G` (`shift+g`), `to = "bottom"`, while `copy-mode.open && pane.focused`; `H` (`shift+h`), `to = "view-top"`, while `copy-mode.open && pane.focused`; `M` (`shift+m`), `to = "view-middle"`, while `copy-mode.open && pane.focused`; `L` (`shift+l`), `to = "view-bottom"`, while `copy-mode.open && pane.focused`; ⌃U (`ctrl+u`), `to = "half-page-up"`, while `copy-mode.open && pane.focused`; ⌃D (`ctrl+d`), `to = "half-page-down"`, while `copy-mode.open && pane.focused`; ⌃B (`ctrl+b`), `to = "page-up"`, while `copy-mode.open && pane.focused`; Page Up (`pageup`), `to = "page-up"`, while `copy-mode.open && pane.focused`; ⌃F (`ctrl+f`), `to = "page-down"`, while `copy-mode.open && pane.focused`; Page Down (`pagedown`), `to = "page-down"`, while `copy-mode.open && pane.focused`; ⇧[ (`shift+[`), `to = "paragraph-previous"`, while `copy-mode.open && pane.focused`; ⇧] (`shift+]`), `to = "paragraph-next"`, while `copy-mode.open && pane.focused` |
 | [`copy-mode.select`](plugins/copy-mode.md) | Select in Copy Mode | `kind`, text | `v`, `kind = "cells"`, while `copy-mode.open && pane.focused`; `V` (`shift+v`), `kind = "lines"`, while `copy-mode.open && pane.focused`; ⌃V (`ctrl+v`), `kind = "block"`, while `copy-mode.open && pane.focused` |
 | [`copy-mode.toggle`](plugins/copy-mode.md) | Copy Mode |  | ⇧⌘C (`cmd+shift+c`) |
-| `history.clear` | Clear Command History… |  | · not released yet |
-| `history.forget` | Forget Command | `line`, text | · not released yet |
-| [`links.smart-select`](plugins/links.md) | Make Smart Selection | `column`, whole number; `row`, whole number | Four clicks (`quadruple-click`) · not released yet |
+| `history.clear` | Clear Command History… |  |  |
+| `history.forget` | Forget Command | `line`, text |  |
+| [`links.smart-select`](plugins/links.md) | Make Smart Selection | `column`, whole number; `row`, whole number | Four clicks (`quadruple-click`) |
 | `pane.annotate` | Annotate… |  |  |
 | [`pane.clear`](plugins/core-actions.md) | Clear |  | ⌘K (`cmd+k`) |
 | `pane.edit-annotation` | Edit Annotation… | `column`, whole number; `row`, whole number |  |
-| `pane.hide-suggestion` | Hide Suggestion |  | Escape (`escape`), while `suggestion && pane.focused` · not released yet |
+| `pane.hide-suggestion` | Hide Suggestion |  | Escape (`escape`), while `suggestion && pane.focused` |
 | `pane.look-up` | Look Up |  |  |
 | `pane.remove-annotation` | Remove Annotation | `column`, whole number; `row`, whole number |  |
 | `pane.search-web` | Search the Web |  |  |
 | [`pane.select-all`](plugins/core-actions.md) | Select All |  | ⌘A (`cmd+a`) |
 | [`pane.select-output`](plugins/core-actions.md) | Select Command Output | `column`, whole number, `-1` by default; `row`, whole number, `-1` by default | ⇧⌘A (`cmd+shift+a`) |
-| `pane.take-suggestion` | Accept Suggestion |  | → (`right`), while `suggestion && pane.focused` · not released yet |
-| `pane.take-suggestion-word` | Accept Next Word of Suggestion |  | ⌥→ (`alt+right`), while `suggestion && pane.focused` · not released yet |
+| `pane.take-suggestion` | Accept Suggestion |  | → (`right`), while `suggestion && pane.focused` |
+| `pane.take-suggestion-word` | Accept Next Word of Suggestion |  | ⌥→ (`alt+right`), while `suggestion && pane.focused` |
 
 ## Find
 
@@ -198,8 +198,8 @@ The keys below show as macOS writes them, then as the config writes them. A key 
 | [`links.hints`](plugins/links.md) | Show Hints | `action`, text, `"open"` by default | ⇧⌘E (`cmd+shift+e`) |
 | [`links.hints-action`](plugins/links.md) | Next Hint Action | `delta`, whole number | Tab (`tab`), `delta = 1`, while `links.focused`; ⇧Tab (`shift+tab`), `delta = -1`, while `links.focused` |
 | [`links.open`](plugins/links.md) | Open Link | `column`, whole number; `row`, whole number | ⌘-click (`cmd+click`) |
-| [`links.quick-look`](plugins/links.md) | Quick Look | `column`, whole number; `row`, whole number | A force click (`force-click`); ⌘Y (`cmd+y`) · not released yet |
-| [`links.reveal`](plugins/links.md) | Show in Finder | `column`, whole number; `row`, whole number | · not released yet |
+| [`links.quick-look`](plugins/links.md) | Quick Look | `column`, whole number; `row`, whole number | A force click (`force-click`); ⌘Y (`cmd+y`) |
+| [`links.reveal`](plugins/links.md) | Show in Finder | `column`, whole number; `row`, whole number |  |
 | [`pane.prompt-next`](plugins/core-actions.md) | Jump to Next Prompt |  | ⌘↓ (`cmd+down`) |
 | [`pane.prompt-previous`](plugins/core-actions.md) | Jump to Previous Prompt |  | ⌘↑ (`cmd+up`) |
 | [`pane.scroll-bottom`](plugins/core-actions.md) | Scroll to the Bottom |  | ⌘End (`cmd+end`) |

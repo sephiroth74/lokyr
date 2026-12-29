@@ -12,7 +12,7 @@ See the monospaced fonts that your Mac has:
 lokyr +list-fonts --monospace
 ```
 
-Lokyr draws a line of text in each font, under its name · not released yet. Press Space for the next screen, and `q` to stop. Then write the name of the one you like in your config, and save the file:
+Lokyr draws a line of text in each font, under its name · Since 1.10. Press Space for the next screen, and `q` to stop. Then write the name of the one you like in your config, and save the file:
 
 ```toml
 [font]
@@ -26,12 +26,12 @@ Every window shows the new font at once.
 - **Any font of your Mac**, with its own bold and italic faces, and its ligatures.
 - **Icons with every font**, such as the ones of a shell's prompt or of `eza --icons`.
 - **Lines and blocks that meet**: Lokyr draws the box characters itself, so that the frames of a program such as `htop` have no gaps.
-- **A cursor that you find at a glance**: its shape, a slow fade, a slide to its new place, a band across its row, or a trail as it jumps · not released yet.
+- **A cursor that you find at a glance**: its shape, a slow fade, a slide to its new place, a band across its row, or a trail as it jumps · Since 1.10.
 
 ## Choose a font
 
 - **By its name**: write it as [`family`](CONFIGURATION.md#family), the way Font Book shows it.
-- **By its look**: `lokyr +list-fonts --family "Menlo"` lists a family's styles, each with a line of text · not released yet. Write the one you want as [`style`](CONFIGURATION.md#style), such as `"SemiBold"`.
+- **By its look**: `lokyr +list-fonts --family "Menlo"` lists a family's styles, each with a line of text · Since 1.10. Write the one you want as [`style`](CONFIGURATION.md#style), such as `"SemiBold"`.
 - **From the command palette**: the [`font-picker`](https://pkg.lokyr.dev/plugins/sephiroth74/font-picker/) plugin lists your monospaced fonts, and shows each one in your panes as you move to it. Install it with `sleip add sephiroth74/font-picker`, then run **Choose Font…** from the palette, ⇧⌘P.
 
 For Japanese, Chinese or Korean text in a font of its own, name it as [`non-ascii-family`](CONFIGURATION.md#non-ascii-family).
@@ -61,7 +61,7 @@ Set [`blink`](CONFIGURATION.md#blink-1) to `false` for a steady cursor. A fade g
 
 ## Leave a trail as the cursor jumps
 
-<sub>Platforms: macOS · not released yet</sub>
+<sub>Platforms: macOS · Since 1.10</sub>
 
 ```toml
 [cursor]

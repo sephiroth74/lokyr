@@ -1,6 +1,6 @@
 # Command suggestions
 
-<sub>macOS · zsh, bash · on by default · the `lokyr/suggestions` plugin · [`[plugins.suggestions]`](CONFIGURATION.md#pluginssuggestions) · not released yet</sub>
+<sub>macOS · zsh, bash · on by default · the `lokyr/suggestions` plugin · [`[plugins.suggestions]`](CONFIGURATION.md#pluginssuggestions) · Since 1.10</sub>
 
 As you type a command, Lokyr shows the rest of one that you ran before, in faint text after the cursor. Press → to accept it, Escape to hide it, or keep typing to leave it out. The commands of the folder that you are in come first, so the suggestion follows the project that you work on.
 

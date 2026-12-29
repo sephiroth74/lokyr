@@ -8,6 +8,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-29
+
 ### Added
 
 - As you type at the prompt in zsh or bash, Lokyr suggests the rest of a command that you ran before, in faint text after the cursor: the last one that you ran in this folder first, then the last one anywhere, then your shell's own history, and never one that failed. Press → to accept it, or ⌥→ for its next word; click the key at its end to forget that command, clear the command history or turn the suggestions off. If you use zsh-autosuggestions, its own suggestion shows as before: set `replace-zsh-autosuggestions = true` to have Lokyr's in its place, with no change to your `~/.zshrc`. Over ssh to a host with Lokyr's integration, the commands are those that you ran there. To turn it off in your config, set `enabled = false` under `[plugins.suggestions]`.
@@ -31,13 +33,14 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Make a theme in your browser, on [lokyr.dev/theme-editor](https://lokyr.dev/theme-editor/): start from any of Lokyr's themes, or from a `.toml` or `.itermcolors` file of yours, change its colors and see the terminal and the whole interface as Lokyr draws them, then download the theme's file or copy a link that holds it. The page sends your theme nowhere.
 - Rename a theme of yours from the Themes page: Rename… in the context menu of its card asks for the new name, renames the theme's file, and writes the new name in your config and in your themes that extend it, so a theme in use stays in use.
 - On the settings window's Settings page, a slider sets the values that go up to 1, such as the window's opacity and the background image's, faint text's or the cursor's length, beside the field that takes the number.
+- Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
+- The plugin API is 0.1.12, of what the next lines tell. A plugin that needs it asks for `api = "^0.1.12"`.
 - The plugin API draws a slider, the node `slider`, whose `slide` event tells each value as its knob moves, and asks for a file that you choose in the open panel, `cx.choose_file`, which needs no permission as you choose the file, and its event `file-chosen`.
 - The plugin API shows a file or a folder in the Finder, `cx.reveal_file`, of `open`.
 - The plugin API tells the line that you type at the prompt, around the cursor, `cx.typed_line`, and its changes, the event `line-changed`, of `terminal-read`; and the test host types one, `set_typed_line`.
 - The plugin API finds the commands run before that go on after what you type, `cx.past_commands`, of `history-read`, with its answer, the event `past-commands`: those of the same folder first, then the others, then those of zsh's or bash's own history file, and on a host over ssh that host's alone. While a plugin that follows them is on, Lokyr keeps the commands that you run, never one that starts with a space, in a file that only your account reads; Clear Command History… in the command palette empties it. The test host gives them, `set_past_commands`.
 - The plugin API finds what completes the word at the prompt's cursor, `cx.completions`, of `terminal-read` and `process-read`, with its answer, the event `completions`: the files and folders of the path being typed, folders alone after `cd`, or the commands of a name, each with the text to type, quoted for zsh and bash, and the cell where the name starts; with `shell`, which takes `pty-write` too, what the pane's own zsh completes the word with, options and arguments with their descriptions; `cx.complete_line`, of `pty-write`, types one, and nothing on a line that changed meanwhile. `cx.unbind` takes away a plugin's own bindings of a key. The test host gives them, `set_completions` and `set_shell_completions`. For a popup of them, a binding's `when` takes `pane.prompt`, `pane.fish`, `pane.zsh` and `<plugin>.<panel>.selected`, a list can start with no item selected, `unselected`, and there are the icons `file` and `symbol-constant`.
 - The plugin API suggests a line at the prompt, `cx.suggest_line`, of `decorate`, which Lokyr draws after the cursor and → accepts; `cx.replace_shell_suggestions` rests zsh-autosuggestions meanwhile; a binding's `when` takes `suggestion` while one shows; and the test host tells it, `suggestion`.
-- Programs can ask which parts of the graphics protocol Lokyr takes, by its query of an action's keys, and delete the images of a range of ids, or those over a cell at one z.
 
 ### Changed
 
@@ -718,7 +721,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/sephiroth74/lokyr/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/sephiroth74/lokyr/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/sephiroth74/lokyr/compare/v1.8.0...v1.8.1
