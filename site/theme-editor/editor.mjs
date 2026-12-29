@@ -97,7 +97,8 @@ async function start() {
       terminal: element("editor-terminal"),
       palette: element("editor-palette"),
       groups: element("editor-groups"),
-      panel: element("editor"),
+      over: element("editor"),
+      formulas: element("editor-formulas"),
     },
     tokens,
     on: {

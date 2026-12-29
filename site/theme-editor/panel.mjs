@@ -4,7 +4,7 @@
 
 import { PALETTE } from "./edit.mjs";
 import { make } from "./elements.mjs";
-import { openAt, popup } from "./popup.mjs";
+import { openAt, popup, settle } from "./popup.mjs";
 
 /** The theme's colors that the panel offers, in rows of 8. */
 const OFFERED = [
@@ -90,7 +90,7 @@ export class Panel {
     this.#element.setAttribute("aria-label", `The color of ${label}`);
     this.show();
     openAt(this.#element, swatch.getBoundingClientRect());
-    this.#picker.focus({ focusVisible: false });
+    settle(this.#picker);
   }
 
   /** Shows the theme as it is now, where it is open. */

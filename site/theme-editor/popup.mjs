@@ -17,17 +17,36 @@ export function popup(room, attributes, ...children) {
 }
 
 /** Opens `element` under `box`, a rectangle of the window, or above it where
- * there alone it fits; it goes with the page as that scrolls. */
+ * there alone it fits, within the window always; it goes with the page as that
+ * scrolls. */
 export function openAt(element, box) {
   element.showPopover();
   const { width, height } = element.getBoundingClientRect();
   const { clientWidth, clientHeight } = document.documentElement;
   const [below, above] = [box.bottom + GAP, box.top - GAP - height];
   const last = clientHeight - EDGE - height;
-  const top = below <= last ? below : above >= EDGE ? above : Math.max(EDGE, last);
+  const top = Math.max(EDGE, Math.min(below > last && above >= EDGE ? above : below, last));
   const left = Math.max(EDGE, Math.min(box.left, clientWidth - EDGE - width));
   element.style.setProperty("top", `${top + scrollY}px`);
   element.style.setProperty("left", `${left + scrollX}px`);
+}
+
+/** Gives the focus to `element` of a popup that opened, without the mark that
+ * the keyboard's has, and the page still. */
+export const settle = (element) => element.focus({ focusVisible: false, preventScroll: true });
+
+/** Does `open` as `button` is clicked. A press on the button of what it opened
+ * closes that, as `isOpen()` tells, before the click that would open it
+ * again. */
+export function opens(button, isOpen, open) {
+  let closes = false;
+  button.addEventListener("pointerdown", () => (closes = isOpen()));
+  button.addEventListener("click", () => {
+    if (!closes) {
+      open();
+    }
+    closes = false;
+  });
 }
 
 /** The keys that move through a popup's items, and where to, of the item `at`

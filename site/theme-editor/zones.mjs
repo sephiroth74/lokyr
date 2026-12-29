@@ -5,7 +5,7 @@
 
 import { PALETTE } from "./edit.mjs";
 import { make } from "./elements.mjs";
-import { moveThrough, openAt, popup } from "./popup.mjs";
+import { moveThrough, openAt, popup, settle } from "./popup.mjs";
 
 /** The parts of the preview, each the classes that its elements have in
  * `page.html` and its colors, the one that stands out first. An element is of
@@ -253,6 +253,6 @@ export class Zones {
       }),
     );
     openAt(this.#list, { left: x, top: y, bottom: y });
-    this.#list.children[0].focus({ focusVisible: false });
+    settle(this.#list.children[0]);
   }
 }

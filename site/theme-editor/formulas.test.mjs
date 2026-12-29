@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import "./dom.test.mjs";
 import { Edited } from "./edit.mjs";
-import { complete, FORMULAS, nextArgument, written } from "./formulas.mjs";
+import { complete, FORMULAS, NESTED, nextArgument, placed, written } from "./formulas.mjs";
 import { open } from "./themes.mjs";
 
 const folder = process.env.LOKYR_THEME_EDITOR;
@@ -55,11 +55,14 @@ test("the formulas are the app's, and each example is a color of every token", (
     told = [...error.message.matchAll(/`(\w+)`/g)].map(([, name]) => name).slice(1);
   }
   assert.deepEqual(["/", ...told], FORMULAS.map(({ name }) => name));
-  for (const { name, example, about, parts } of FORMULAS) {
+  for (const { example, about, parts = [], sample } of [...FORMULAS, NESTED]) {
     for (const token of themes.tokens()) {
       assert.match(edited.tried(token.name, example) ?? "", /^#/, `${token.name} of ${example}`);
     }
-    assert.ok(about && parts.every((part) => part.about), name);
+    assert.ok(about && parts.every((part) => part.about), example);
+    // It shows the colors that it is of.
+    const { of, on = [] } = sample;
+    assert.ok(of.concat(on).every((name) => example.includes(name)), example);
   }
   assert.deepEqual(
     FORMULAS.map((formula) => written(formula).map(({ text }) => text).join("")),
@@ -81,7 +84,7 @@ test("a word finds the colors and the formulas that it begins, or that say it", 
   });
   assert.deepEqual(options("Act|").shown, ["tabs.active.bg"]);
   assert.deepEqual(options("shows|").shown, ["tabs.active.bg"]);
-  assert.deepEqual(options("re|").shown, ["red", "readable(blue, on: background)"]);
+  assert.deepEqual(options("re|").shown, ["red", "readable(bright-black, on: background)"]);
   // A word is taken whole, and one that is whole stays as it is.
   assert.deepEqual(options("mix(acc|zz, red, 5%)").made, ["mix(accent, |red|, 5%)"]);
   assert.deepEqual(options("blue|"), {
@@ -148,6 +151,28 @@ test("one typed by hand is ended, and an opacity goes after a color", () => {
   assert.deepEqual([options("red / 50% |").shown, options("mix(red| / 5%, blue, 1%)").made], [[], []]);
   assert.equal(options("nope(|").at, null);
   assert.equal(options("mix(red, blue, 10%, |").at, null);
+});
+
+test("an example goes where the caret is if it can, or in place of all", () => {
+  const [fade, mix, readable] = FORMULAS;
+  const put = (formula, text) => {
+    const { text: whole, select } = placed(formula, ...marked(text), NAMES);
+    return `${whole.slice(0, select[0])}|${whole.slice(...select)}|${whole.slice(select[1])}`;
+  };
+  assert.equal(put(mix, "|"), "mix(|background|, foreground, 10%)");
+  assert.equal(put(mix, "|accent|"), "mix(|background|, foreground, 10%)");
+  assert.equal(put(mix, "accent|"), "mix(|background|, foreground, 10%)");
+  assert.equal(
+    put(readable, "mix(red, |blue|, 10%)"),
+    "mix(red, readable(|bright-black|, on: background), 10%)",
+  );
+  assert.equal(put(readable, "mix(red, |"), "mix(red, readable(|bright-black|, on: background)");
+  assert.equal(put(NESTED, "red|"), "mix(|yellow|, red, 50%) / 60%");
+  // An opacity goes after the color that is there.
+  assert.equal(put(fade, "|accent|"), "accent / |50%|");
+  assert.equal(put(fade, "mix(red|, blue, 10%)"), "mix(red / |50%|, blue, 10%)");
+  assert.equal(put(fade, "|"), "|foreground| / 50%");
+  assert.equal(put(fade, "red / 20%|"), "|foreground| / 50%");
 });
 
 test("the next argument is found past the functions within", () => {

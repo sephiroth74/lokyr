@@ -5,7 +5,7 @@
 // turn.
 
 import { make } from "./elements.mjs";
-import { complete, written } from "./formulas.mjs";
+import { complete, placed, written } from "./formulas.mjs";
 
 /** The keys that move in the list, and by how many options. */
 const MOVES = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 };
@@ -17,7 +17,10 @@ export class Completion {
   #names;
   #now = make("p", { class: "k-now" });
   #list = make("div", { id: "color-options", role: "listbox", "aria-label": "What can go here" });
-  #popup = make("div", { class: "l-popup k-popup" }, this.#now, this.#list);
+  // Out of the Tab key's way, which takes an option: the page has a button of
+  // its own for the same.
+  #all = make("button", { type: "button", class: "k-all", tabindex: "-1" }, "All the formulas…");
+  #popup = make("div", { class: "l-popup k-popup" }, this.#now, this.#list, this.#all);
   /** The field that it is under, as `serve` takes it, or `null`. */
   #of = null;
   /** The options that it shows, each its `element`, and the number of the one
@@ -26,9 +29,10 @@ export class Completion {
   #active = null;
 
   /** Of `names`, the colors that a formula can name, as `complete` takes
-   * them. */
-  constructor(names) {
+   * them; `formulas()` hears that the reader asks for all the formulas. */
+  constructor(names, formulas) {
     this.#names = names;
+    this.#all.addEventListener("click", formulas);
     this.#popup.hidden = true;
     // A press on the list leaves the focus in the field.
     this.#popup.addEventListener("mousedown", (event) => event.preventDefault());
@@ -71,6 +75,12 @@ export class Completion {
     this.#popup.hidden = true;
     this.#activate(null);
     this.#of?.input.setAttribute("aria-expanded", "false");
+  }
+
+  /** Puts the example of `formula` in the field that has the focus. */
+  put(formula) {
+    const { value, selectionStart, selectionEnd } = this.#of.input;
+    this.#take(placed(formula, value, selectionStart, selectionEnd, this.#names));
   }
 
   /** Shows what can go where the caret is, or closes where nothing can. */

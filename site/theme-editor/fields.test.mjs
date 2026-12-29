@@ -30,7 +30,8 @@ function page() {
     terminal: room(),
     palette: room(),
     groups: room(),
-    panel: room(),
+    over: room(),
+    formulas: room(),
   };
   const [told, looked] = [[], []];
   const on = { edited: (edited) => told.push(edited), look: (name) => looked.push(name) };
@@ -116,7 +117,7 @@ test("a value that cannot be tells why once typing pauses, and leaves the theme"
 
 test("a swatch opens the panel of its color, whose edits show in the field", () => {
   const { edited, find, looked, rooms } = page();
-  const [panel] = rooms.panel.children;
+  const [panel] = rooms.over.children;
   const within = (name, value) => panel.all.find((each) => each.getAttribute(name) === value);
   const press = (label) => {
     const swatch = find("aria-label", label);
@@ -220,6 +221,53 @@ test("what a token can hold is told under its field, and taken by the keys", () 
   assert.equal(popup().hidden, true);
   // The terminal's colors take no name.
   assert.equal(find("id", "color-red").getAttribute("role"), null);
+});
+
+test("the sheet of the formulas shows each in the theme's colors, and puts one in the last field", () => {
+  const { rooms, edited, fields, find } = page();
+  const [, sheet] = rooms.over.children;
+  const examples = () => sheet.all.filter((each) => each.classList.contains("s-example"));
+  const example = (start) => examples().find((each) => each.textContent.startsWith(start));
+  const colors = (each) =>
+    each.all.flatMap(({ properties }) => (properties.has("--color") ? [properties.get("--color")] : []));
+  const press = () => ["pointerdown", "click"].forEach((name) => rooms.formulas.tell(name));
+
+  // Of no color in use there is nowhere to put one; one of the terminal takes
+  // no formula.
+  fields.go("red");
+  press();
+  assert.equal(sheet.isOpen, true);
+  assert.match(sheet.textContent, /Go to a color of the interface first/);
+  assert.ok(examples().every(({ disabled }) => disabled));
+  assert.deepEqual(colors(example("mix(background, foreground")), ["#282a36", "#f8f8f2", edited.tried("accent", "mix(background, foreground, 10%)")]);
+  assert.equal(example("contrasting").all.find(({ properties }) => properties.has("--on")).properties.get("--on"), edited.color("blue"));
+  // A press on its button closes it, as the browser does before the click.
+  rooms.formulas.tell("pointerdown");
+  sheet.hidePopover();
+  rooms.formulas.tell("click");
+  assert.equal(sheet.isOpen, false);
+
+  fields.go("tooltip.bg");
+  press();
+  assert.match(sheet.textContent, /Click an example to put it in tooltip\.bg/);
+  assert.ok(examples().every(({ disabled }) => !disabled));
+  const input = find("id", "color-tooltip-bg");
+  const chosen = () => input.value.slice(input.selectionStart, input.selectionEnd);
+  example("mix(background").tell("click");
+  assert.equal(sheet.isOpen, false);
+  assert.equal(document.focused, input);
+  assert.deepEqual([edited.value("tooltip.bg"), chosen()], ["mix(background, foreground, 10%)", "background"]);
+
+  // The list under the field opens it too, and the example goes where the
+  // caret was.
+  const all = input.parent.all.find((each) => each.textContent === "All the formulas…");
+  all.tell("click");
+  assert.equal(sheet.isOpen, true);
+  example("readable").tell("click");
+  assert.deepEqual(
+    [edited.value("tooltip.bg"), chosen()],
+    ["mix(readable(bright-black, on: background), foreground, 10%)", "bright-black"],
+  );
 });
 
 test("the name and the appearance change the theme", () => {

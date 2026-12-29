@@ -155,6 +155,76 @@
 .c-opacity output { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
 .c-panel .c-how { margin: 10px 0 0; color: var(--muted); font-size: var(--t-xs); line-height: 1.5; }
 
+/* The sheet of the formulas. */
+.editor-room .s-sheet {
+  width: min(460px, 100vw - 24px);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 18px;
+  color: var(--muted);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+}
+.s-sheet:focus-visible { outline: none; }
+.s-sheet h2 { margin: 0 0 4px; color: var(--fg); font: 600 var(--t-m)/1.4 var(--sans); }
+.s-sheet h3 { margin: 0 0 2px; color: var(--fg); font: 600 var(--t-s)/1.5 var(--sans); }
+.s-sheet p, .s-sheet ul, .s-sheet dl { margin: 0; }
+.s-sheet code { font-family: var(--mono); }
+.s-sheet :is(p, li) code { color: var(--fg); }
+.s-formulas section { break-inside: avoid; padding-top: 14px; }
+.s-formulas section::before { content: ""; display: block; margin-bottom: 14px; border-top: 1px solid var(--line); }
+@media (min-width: 1000px) {
+  .editor-room .s-sheet { width: 880px; }
+  .s-formulas { columns: 2; column-gap: 28px; }
+}
+.s-close {
+  position: sticky;
+  top: 0;
+  float: right;
+  width: 28px;
+  height: 28px;
+  margin: -6px -6px 0 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--muted);
+  cursor: pointer;
+}
+.s-close:hover { background: var(--line-strong); color: var(--fg); }
+.s-sheet dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 12px; margin-top: 4px; }
+.s-sheet dt { color: var(--fg); }
+.s-sheet dd { margin: 0; }
+.s-sheet ul { padding-left: 18px; }
+.s-example {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: none;
+  color: var(--fg);
+  font: 12px/1.5 var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+.s-example:hover { background: var(--line); }
+.s-example:disabled { background: none; cursor: default; }
+.s-samples { display: flex; gap: 6px; align-items: center; margin-left: auto; color: var(--muted); }
+.s-text {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--on);
+  color: var(--color);
+  font: 600 13px/18px var(--sans);
+}
+
 /* What the theme goes out by, and what the page answers. */
 .e-out { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
 .e-button {
@@ -207,7 +277,7 @@
 
 .editor-fields header { display: flex; justify-content: space-between; align-items: center; }
 .editor-fields h2 { margin: 0; font: 600 var(--t-m)/1.4 var(--sans); }
-.editor-fields > h2 { margin-top: 28px; }
+.editor-fields header:not(:first-child) { margin-top: 28px; }
 .editor-fields > p { margin: 6px 0 12px; color: var(--muted); font-size: var(--t-xs); line-height: 1.5; }
 .editor-fields code { font: 0.95em var(--mono); }
 .f-all {
@@ -274,9 +344,22 @@
 .k-option > span { min-width: 0; line-height: 1.35; }
 .k-option code { display: block; overflow-wrap: anywhere; }
 .k-about { display: block; color: var(--muted); font-size: var(--t-xs); }
+.k-all {
+  flex: none;
+  margin: 6px -6px -6px;
+  padding: 8px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--violet);
+  font: var(--t-xs)/1.5 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.k-all:hover { background: var(--line); }
 .f-reset:hover { background: var(--line-strong); color: var(--fg); }
 .f-reset:focus-visible { outline-offset: 0; }
-.f-reset svg {
+:is(.f-reset, .s-close) svg {
   display: block;
   fill: none;
   stroke: currentColor;

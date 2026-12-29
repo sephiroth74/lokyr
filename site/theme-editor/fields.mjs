@@ -3,10 +3,12 @@
 // the theme writes it, and the button that puts it back where it is not the
 // one that it was at first. A theme's texts go into the page as text alone.
 
+import { Cheatsheet } from "./cheatsheet.mjs";
 import { Completion } from "./completion.mjs";
 import { abouts, COLORS, GROUPS, NAMES, PALETTE, TERMINAL } from "./edit.mjs";
-import { make, titled, worded } from "./elements.mjs";
+import { make, sign, titled, worded } from "./elements.mjs";
 import { Panel } from "./panel.mjs";
+import { opens } from "./popup.mjs";
 import { ThemeError } from "./themes.mjs";
 
 /** How long typing pauses before a value that cannot be tells why, so that
@@ -17,16 +19,7 @@ const PAUSE = 900;
 const NAMED = ["background", "foreground", "cursor", "selection", ...PALETTE, "transparent"];
 
 /** The sign of what puts a value back, an arrow that turns. */
-function arrow() {
-  const [icon, path] = ["svg", "path"].map((tag) =>
-    document.createElementNS("http://www.w3.org/2000/svg", tag),
-  );
-  icon.setAttribute("viewBox", "0 0 16 16");
-  icon.setAttribute("aria-hidden", "true");
-  path.setAttribute("d", "M4 5.6a5 5 0 1 1-.9 3.6M3.4 2.6v3.4h3.4");
-  icon.append(path);
-  return icon;
-}
+const ARROW = "M4 5.6a5 5 0 1 1-.9 3.6M3.4 2.6v3.4h3.4";
 
 /** A text field of a value of the theme, which takes it as it is typed. One
  * that cannot be stays in the field, told under it, and the theme as it was. */
@@ -57,7 +50,7 @@ class Field {
     this.reset = make(
       "button",
       { type: "button", class: "f-reset", title: "Reset", "aria-label": `Reset ${label}` },
-      arrow(),
+      sign(ARROW),
     );
     this.box = make("span", { class: "f-box" }, this.input, this.reset);
     this.input.addEventListener("input", () => this.take(() => on.set(this.input.value), false));
@@ -178,16 +171,7 @@ class Color {
       "aria-label": `Pick ${label}`,
       "aria-haspopup": "dialog",
     });
-    // A press on the swatch of the panel that is open closes it, before the
-    // click that would open it again.
-    let closes = false;
-    this.#swatch.addEventListener("pointerdown", () => (closes = on.isOpen()));
-    this.#swatch.addEventListener("click", () => {
-      if (!closes) {
-        on.open(this.#swatch, (edit) => this.field.take(edit));
-      }
-      closes = false;
-    });
+    opens(this.#swatch, on.isOpen, () => on.open(this.#swatch, (edit) => this.field.take(edit)));
     this.parts = [this.#swatch, this.field.box];
   }
 
@@ -209,14 +193,19 @@ export class Fields {
   #variants;
   #panel;
   #completion;
+  #sheet;
   /** The color whose field has the focus, or `null`. */
   #focused = null;
+  /** The color of the interface last in use, which a formula goes in, or
+   * `null`. */
+  #last = null;
   #on;
 
   /** Fields in `rooms`, elements of the page: the `name`'s, the two
    * `variants`' radio buttons, the `terminal`'s colors', the `palette`'s, the
-   * interface's `groups`' and the one that the `panel` of a color opens in;
-   * `tokens` as the module tells them. `on` hears of each edit,
+   * interface's `groups`', the one that what opens over the page, `over`, is
+   * put in, and the button of the `formulas`; `tokens` as the module tells
+   * them. `on` hears of each edit,
    * `edited(theme)`, and of the color in use, of its field or of the panel,
    * `look(name)`, `null` of none any more. */
   constructor({ rooms, tokens, on }) {
@@ -224,7 +213,7 @@ export class Fields {
     this.#rules = new Map(tokens.map((token) => [token.name, token]));
     const about = abouts(tokens);
     this.#panel = new Panel({
-      room: rooms.panel,
+      room: rooms.over,
       about: (name) => about.get(name),
       closed: () => this.#look(),
     });
@@ -234,7 +223,10 @@ export class Fields {
         about: about.get(name) ?? "Clear: nothing shows",
         isToken: this.#rules.has(name),
       })),
+      () => this.#formulas(this.#colors.get(this.#last).field.box),
     );
+    this.#sheet = new Cheatsheet({ room: rooms.over, put: (formula) => this.#put(formula) });
+    opens(rooms.formulas, () => this.#sheet.isOpen, () => this.#formulas(rooms.formulas));
     this.#name = new Field({
       id: "theme-name",
       label: "the name",
@@ -281,6 +273,25 @@ export class Fields {
     input.select();
   }
 
+  /** Opens the sheet of the formulas under `element`. */
+  #formulas(element) {
+    this.#sheet.open({
+      box: element.getBoundingClientRect(),
+      edited: () => this.#edited,
+      name: this.#last,
+    });
+  }
+
+  /** Puts the example of `formula` in the color of the interface last in use,
+   * where the caret was in it. */
+  #put(formula) {
+    const { input } = this.#colors.get(this.#last).field;
+    const place = [input.selectionStart, input.selectionEnd];
+    this.go(this.#last);
+    input.setSelectionRange(...place);
+    this.#completion.put(formula);
+  }
+
   /** Shows the theme as an edit left it, and tells it. */
   #shown() {
     const { theme } = this.#edited;
@@ -298,12 +309,20 @@ export class Fields {
       count.textContent = changed ? `${changed} changed` : "";
     }
     this.#panel.show();
+    this.#sheet.show();
     this.#on.edited(this.#edited);
   }
 
   /** Tells the color in use. */
   #look() {
     this.#on.look(this.#panel.name ?? this.#focused);
+  }
+
+  /** Hears that the color `name` is in use. */
+  #use(name) {
+    if (this.#rules.has(name)) {
+      this.#last = name;
+    }
   }
 
   /** The field and the swatch of the color `name`, as a list, `label` for a
@@ -319,10 +338,12 @@ export class Fields {
         edited: () => this.#shown(),
         look: (focused) => {
           this.#focused = focused ? name : null;
+          this.#use(name);
           this.#look();
         },
         isOpen: () => this.#panel.name === name,
         open: (swatch, take) => {
+          this.#use(name);
           this.#panel.open({ swatch, name, label, edited: () => this.#edited, take });
           this.#look();
         },

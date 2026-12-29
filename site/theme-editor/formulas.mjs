@@ -12,12 +12,15 @@ const RATIO = "ratio";
 /** The formulas, each its `name`, an `example`, whole and of the terminal's
  * colors alone, which every token may name, what it does, `about`, and its
  * `parts`: how each `shows`, its `key` where it is written, what it is,
- * `about`, and its `kind` where it is no color. */
+ * `about`, and its `kind` where it is no color. Its `sample` tells how to show
+ * the example: the colors that it is `of`, and the background that they are
+ * read `on`, if it is of a text. */
 export const FORMULAS = [
   {
     name: "/",
     example: "foreground / 50%",
     about: "The color at an opacity: what is behind it shows through.",
+    sample: { of: ["foreground"] },
     parts: [
       { shows: "X", about: "the color" },
       { shows: "N%", kind: PERCENT, about: "its opacity: 0% is clear, 100% hides what is behind" },
@@ -27,6 +30,7 @@ export const FORMULAS = [
     name: "mix",
     example: "mix(background, foreground, 10%)",
     about: "The first color, moved toward the second. It hides what is behind it.",
+    sample: { of: ["background", "foreground"] },
     parts: [
       { shows: "X", about: "the color to start from" },
       { shows: "Y", about: "the color to move toward" },
@@ -35,8 +39,9 @@ export const FORMULAS = [
   },
   {
     name: "readable",
-    example: "readable(blue, on: background)",
+    example: "readable(bright-black, on: background)",
     about: "The color, made lighter or darker only as much as it takes to read it on another.",
+    sample: { of: ["bright-black"], on: "background" },
     parts: [
       { shows: "X", about: "the color to read" },
       { shows: "on: Y", key: "on", about: "the background that it is read on" },
@@ -46,21 +51,30 @@ export const FORMULAS = [
     name: "contrasting",
     example: "contrasting(blue)",
     about: "White or black, whichever reads better on the color.",
+    sample: { of: [], on: "blue" },
     parts: [{ shows: "X", about: "the background to read on" }],
   },
   {
     name: "first",
-    example: "first(blue, bright-blue, foreground, on: background, at: 3)",
+    example: "first(black, blue, foreground, on: background, at: 3)",
     about: "The first of the colors that stands out enough from a background, or the last.",
+    sample: { of: ["black", "blue", "foreground"], on: "background" },
     parts: [
       { shows: "X", about: "the color to try first" },
       { shows: "Y", about: "the color to try next" },
       { shows: "…", about: "more colors to try, or none" },
       { shows: "on: Z", key: "on", about: "the background to stand out from" },
-      { shows: "at: R", key: "at", kind: RATIO, about: "how much, a contrast from 1 to 21" },
+      { shows: "at: R", key: "at", kind: RATIO, about: "how much, a contrast from 1 to 21; 4.5 is enough for text" },
     ],
   },
 ];
+
+/** A formula of another, as `FORMULAS` has them. */
+export const NESTED = {
+  example: "mix(yellow, red, 50%) / 60%",
+  about: "Another formula, one within the other, as here:",
+  sample: { of: ["yellow", "red"] },
+};
 
 /** The formulas that are functions. */
 const FUNCTIONS = FORMULAS.filter(({ name }) => name !== "/");
@@ -73,6 +87,9 @@ export function written({ name, parts }) {
     ? [pieces[0], { text: " / " }, pieces[2]]
     : [{ text: `${name}(` }, ...pieces.slice(0, -1), { text: ")" }];
 }
+
+/** What puts a color at an opacity, after it. */
+const FADE = "/ 50%";
 
 /** The percentages that are offered, and the contrasts, each what it is good
  * for. */
@@ -217,7 +234,7 @@ export function complete(text, start, end, names) {
     const place = { begin: end, until: Math.max(end, from) };
     const options = [];
     if (isColor(value) && !/^\s*\//.test(text.slice(end))) {
-      options.push(filled("/ 50%", FORMULAS[0].about, " / 50%", "50%", place));
+      options.push(filled(FADE, FORMULAS[0].about, ` ${FADE}`, "50%", place));
     }
     // Where nothing follows it.
     if (at && wants !== "opacity" && !text.slice(end).trim()) {
@@ -295,6 +312,23 @@ export function complete(text, start, end, names) {
     return { at, options: [...after(to, query), ...options.filter(({ shows }) => shows !== query)], best: null };
   }
   return { at, options, best: bestOf(options, chosen, query) };
+}
+
+/** The option that puts the example of `formula` in `text`, as `complete`
+ * takes it: at its place from `start` to `end` where it can go there, or
+ * after the color there where it is an opacity; else alone, in place of all
+ * of the text, its first color to fill. */
+export function placed({ name, example }, text, start, end, names) {
+  const isFade = name === FORMULAS[0].name;
+  const shown = isFade ? FADE : example;
+  const { options } = complete(text, isFade ? end : start, end, names);
+  const first = /[a-z][\w-]*(?![\w-]*\()/.exec(example);
+  return (
+    options.find(({ shows }) => shows === shown) ?? {
+      text: example,
+      select: [first.index, first.index + first[0].length],
+    }
+  );
 }
 
 /** The number of the option that Return takes of `options`: the one that is
