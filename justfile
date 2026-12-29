@@ -782,6 +782,14 @@ _fuzz-run target seconds workers log flags:
         code=1
     fi
     inputs() { if [ "$1" -eq 1 ]; then echo "1 input"; else echo "$1 inputs"; fi; }
+    # The time limit holds the saved inputs' reading too, which libFuzzer does not
+    # stop for it: a run that ends as it has read them tried nothing new.
+    read=$(grep -oE '^#[0-9]+[[:space:]]+INITED' "$log" | tail -1 | grep -oE '[0-9]+')
+    ended=$(grep -oE '^#[0-9]+[[:space:]]+DONE' "$log" | tail -1 | grep -oE '[0-9]+')
+    if [ "$code" -eq 0 ] && [ -n "$read" ] && [ "$read" = "$ended" ]; then
+        say "{{ target }}: its $read saved inputs took all of its {{ seconds }} s, so it tried nothing new: give it more."
+        code=1
+    fi
     # The inputs saved, which a run that goes on past crashes ends with 0 after, and
     # whose names its log may not hold, as the fork mode keeps only a job's errors.
     saved=$(find "$saves" -type f | sort)
