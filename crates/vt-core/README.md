@@ -58,13 +58,13 @@ cargo run --example snapshot -- /tmp/ls.txt ls -C /
 
 ## How it is checked
 
-- **Over 870 tests**, property tests among them, and three fuzz targets, of the parser and of the terminal, run before each release.
+- **Over 1,000 tests**, property tests among them, and three fuzz targets, of the parser and of the terminal, run before each release.
 - **`#![forbid(unsafe_code)]`**, and four dependencies: `miniz_oxide`, `png`, `thiserror` and `unicode-normalization`.
 - **No panic of the bytes fed**: whatever a program writes, `Terminal::feed` does not panic, as the fuzz targets hold. The crate's own `expect`s tell its invariants: one that fails is a bug to report.
 
 ## How fast
 
-The bytes fed in reads of 64 KiB, as a PTY hands them over, into a terminal of 120 by 40 of 10 000 lines of scrollback, the feeding alone timed: a file of 1 GiB of source code, as `cat` prints it, and the scenarios of vtebench, a suite of terminals' benchmarks. The median of 5 runs, the mean of two passes of them. Measured on 16 December 2026 on an Apple M5 Pro, macOS 27.3, Rust 1.100.1, a release build, on a machine left alone.
+The bytes fed in reads of 64 KiB, as a PTY hands them over, into a terminal of 120 by 40 of 10 000 lines of scrollback, the feeding alone timed: a file of 1 GiB of source code, as `cat` prints it, and the scenarios of vtebench, a suite of terminals' benchmarks. The median of 5 runs, the mean of two passes of them. Measured of version 0.1.1 on 16 December 2026, on an Apple M5 Pro, macOS 27.3, Rust 1.100.1, a release build, on a machine left alone.
 
 | Scenario | Throughput, higher is better |
 |---|---:|
