@@ -172,12 +172,27 @@ const NEEDED = ["background", "foreground", ...PALETTE];
  * them. */
 const OPAQUE = [...NEEDED, "cursor"];
 
+/** The opacity that ends an expression, whose rest is the color it is of. */
+const FADED = /^(.*?)\s*\/\s*([\d.]+)%\s*$/s;
+
+/** `percent` as the last two digits of a `#rrggbbaa`, none of a whole one. */
+const inHex = (percent) =>
+  percent === 100
+    ? ""
+    : Math.round((percent * 255) / 100)
+        .toString(16)
+        .padStart(2, "0");
+
 /** Every color that the page edits. */
 export const COLORS = [
   ...TERMINAL.map(({ name }) => name),
   ...PALETTE,
   ...GROUPS.flatMap(([, tokens]) => tokens),
 ];
+
+/** The names of an `expression`, those of its functions and of their arguments
+ * too. */
+const namesIn = (expression) => expression.match(/(?<![#\w])[a-z][a-z0-9.-]*/g) ?? [];
 
 /** What `theme` gives of the color `name`, as it writes it, or `null` of a
  * color left to its rule. */
@@ -222,10 +237,12 @@ export class Edited {
   #themes;
   #bases;
   #first;
+  #rules;
 
   constructor(themes, text, { bases = {}, now = text, file } = {}) {
     this.#themes = themes;
     this.#bases = bases;
+    this.#rules = new Map(themes.tokens().map((token) => [token.name, token]));
     this.#take(text);
     this.#first = { text: this.text, theme: this.theme, file: file ?? this.theme.name };
     if (now !== text) {
@@ -274,6 +291,82 @@ export class Edited {
   pick(name, color) {
     const opacity = this.color(name).slice(7);
     this.set(name, color + (opacity === "00" ? "" : opacity));
+  }
+
+  /** Whether the color `name` is a token of the interface, which an
+   * expression can give, and not one of the terminal's colors. */
+  isToken(name) {
+    return Object.hasOwn(this.theme.tokens, name);
+  }
+
+  /** Whether the color `name` may be translucent. */
+  fades(name) {
+    return !OPAQUE.includes(name);
+  }
+
+  /** The expression that the token `name` has, of the theme or of its rule. */
+  expression(name) {
+    return this.value(name) ?? this.#rules.get(name)[this.theme.dark ? "dark" : "light"];
+  }
+
+  /** The opacity of the color `name`, from 0 to 100. */
+  opacity(name) {
+    const written = this.isToken(name) && FADED.exec(this.expression(name));
+    const alpha = parseInt(this.color(name).slice(7) || "ff", 16);
+    return written ? Number(written[2]) : Math.round(alpha / 2.55);
+  }
+
+  /** Sets the color `name` to the theme's color `other`: a token by its name,
+   * so that it follows it, and one of the terminal's as `other` is now; of
+   * the opacity that it has, as `pick` does. */
+  take(name, other) {
+    if (!this.isToken(name)) {
+      this.pick(name, opaque(this.color(other)));
+      return;
+    }
+    const opacity = this.opacity(name);
+    this.set(name, opacity % 100 ? `${other} / ${opacity}%` : other);
+  }
+
+  /** Sets the opacity of the color `name` to `percent`, from 0 to 100, and
+   * leaves the color, or the expression that it is of. */
+  fade(name, percent) {
+    const written = this.isToken(name) ? this.expression(name) : this.color(name);
+    let base = written;
+    for (let found; (found = FADED.exec(base)); ) {
+      base = found[1];
+    }
+    if (base === "transparent" || base.startsWith("#")) {
+      this.set(name, (base === "transparent" ? "#000000" : opaque(base)) + inHex(percent));
+      return;
+    }
+    this.set(name, percent === 100 ? base : `${base} / ${percent}%`);
+    if (percent === 100 && this.opacity(name) < 100) {
+      // The color that it is of is translucent itself.
+      this.set(name, `${base} / 100%`);
+    }
+  }
+
+  /** The colors that the token `name` cannot name: itself, and those that take
+   * their color from it. */
+  followers(name) {
+    const known = new Map([[name, true]]);
+    const follows = (each) => {
+      if (!known.has(each)) {
+        known.set(each, false);
+        known.set(each, this.#names(each).some(follows));
+      }
+      return known.get(each);
+    };
+    return new Set([...Object.keys(this.theme.tokens), "selection"].filter(follows));
+  }
+
+  /** The names that the color `name` takes its own from. */
+  #names(name) {
+    if (name === "selection") {
+      return this.theme.terminal.selection ? [] : ["field.selection"];
+    }
+    return this.isToken(name) ? namesIn(this.expression(name)) : [];
   }
 
   /** Whether the color `name`, or the `name` or the `variant` of the theme,

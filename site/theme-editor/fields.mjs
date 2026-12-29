@@ -1,11 +1,11 @@
 // The fields of a theme being edited: its name, its appearance, and a row of
-// each color, of what it colors, a swatch that opens the browser's color
-// input, the value as the theme writes it, and the button that puts it back
-// where it is not the one that it was at first. A theme's texts go into the
-// page as text alone.
+// each color, of what it colors, a swatch that opens its panel, the value as
+// the theme writes it, and the button that puts it back where it is not the
+// one that it was at first. A theme's texts go into the page as text alone.
 
-import { COLORS, GROUPS, NAMES, TERMINAL } from "./edit.mjs";
+import { abouts, COLORS, GROUPS, NAMES, TERMINAL } from "./edit.mjs";
 import { make, titled, worded } from "./elements.mjs";
+import { Panel } from "./panel.mjs";
 import { ThemeError } from "./themes.mjs";
 
 /** How long typing pauses before a value that cannot be tells why, so that
@@ -132,17 +132,17 @@ class Field {
   }
 }
 
-/** The field of a color beside its swatch, over which lies the browser's
- * color input. */
+/** The field of a color beside its swatch, a button that opens the panel. */
 class Color {
   #name;
   #edited;
-  #picker;
   #swatch;
 
   /** The color `name`, `label` for a reader of the screen, in `room`;
-   * `edited` gives the theme, and `on` hears that it was `edited()` and that
-   * its field has the focus or no more, `look(focused)`. */
+   * `edited` gives the theme, and `on` hears that it was `edited()`, that its
+   * field has the focus or no more, `look(focused)`, and that its swatch asks
+   * for the panel, `open(swatch, take)`, whose edits `take` does; `isOpen()`
+   * tells whether it is open for it. */
   constructor({ name, label, room, edited, on }) {
     this.#name = name;
     this.#edited = edited;
@@ -158,19 +158,29 @@ class Color {
         ...on,
       },
     });
-    this.#picker = make("input", { type: "color", "aria-label": `Pick ${label}` });
-    this.#picker.addEventListener("input", () =>
-      this.field.take(() => edited().pick(name, this.#picker.value)),
-    );
-    this.#swatch = make("span", { class: "f-swatch" }, this.#picker);
+    this.#swatch = make("button", {
+      type: "button",
+      class: "f-swatch",
+      title: "Pick a color",
+      "aria-label": `Pick ${label}`,
+      "aria-haspopup": "dialog",
+    });
+    // A press on the swatch of the panel that is open closes it, before the
+    // click that would open it again.
+    let closes = false;
+    this.#swatch.addEventListener("pointerdown", () => (closes = on.isOpen()));
+    this.#swatch.addEventListener("click", () => {
+      if (!closes) {
+        on.open(this.#swatch, (edit) => this.field.take(edit));
+      }
+      closes = false;
+    });
     this.parts = [this.#swatch, this.field.box];
   }
 
   /** Shows the color, and `rule`, the one that it takes of no value. */
   show(rule) {
-    const color = this.#edited().color(this.#name);
-    this.#swatch.style.setProperty("--color", color);
-    this.#picker.value = color.slice(0, 7);
+    this.#swatch.style.setProperty("--color", this.#edited().color(this.#name));
     this.field.input.placeholder = rule ?? "";
     this.field.show();
   }
@@ -184,16 +194,26 @@ export class Fields {
   #groups = [];
   #name;
   #variants;
+  #panel;
+  /** The color whose field has the focus, or `null`. */
+  #focused = null;
   #on;
 
   /** Fields in `rooms`, elements of the page: the `name`'s, the two
-   * `variants`' radio buttons, the `terminal`'s colors', the `palette`'s and
-   * the interface's `groups`'; `tokens` as the module tells them. `on` hears
-   * of each edit, `edited(theme)`, and of the color whose field has the focus,
+   * `variants`' radio buttons, the `terminal`'s colors', the `palette`'s, the
+   * interface's `groups`' and the one that the `panel` of a color opens in;
+   * `tokens` as the module tells them. `on` hears of each edit,
+   * `edited(theme)`, and of the color in use, of its field or of the panel,
    * `look(name)`, `null` of none any more. */
   constructor({ rooms, tokens, on }) {
     this.#on = on;
     this.#rules = new Map(tokens.map((token) => [token.name, token]));
+    const about = abouts(tokens);
+    this.#panel = new Panel({
+      room: rooms.panel,
+      about: (name) => about.get(name),
+      closed: () => this.#look(),
+    });
     this.#name = new Field({
       id: "theme-name",
       label: "the name",
@@ -256,7 +276,13 @@ export class Fields {
       const changed = names.filter((name) => this.#edited.changed(name)).length;
       count.textContent = changed ? `${changed} changed` : "";
     }
+    this.#panel.show();
     this.#on.edited(this.#edited);
+  }
+
+  /** Tells the color in use. */
+  #look() {
+    this.#on.look(this.#panel.name ?? this.#focused);
   }
 
   /** The field and the swatch of the color `name`, as a list, `label` for a
@@ -269,7 +295,15 @@ export class Fields {
       edited: () => this.#edited,
       on: {
         edited: () => this.#shown(),
-        look: (focused) => this.#on.look(focused ? name : null),
+        look: (focused) => {
+          this.#focused = focused ? name : null;
+          this.#look();
+        },
+        isOpen: () => this.#panel.name === name,
+        open: (swatch, take) => {
+          this.#panel.open({ swatch, name, label, edited: () => this.#edited, take });
+          this.#look();
+        },
       },
     });
     this.#colors.set(name, color);

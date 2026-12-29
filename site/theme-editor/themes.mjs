@@ -29,6 +29,7 @@ export async function open(bytes) {
 class Themes {
   #module;
   #exports;
+  #tokens;
 
   constructor(module) {
     this.#module = module;
@@ -43,7 +44,7 @@ class Themes {
   /** Lokyr's tokens, each its `name`, what it colors, `about`, and its rule
    * in a `light` theme and in a `dark` one. */
   tokens() {
-    return this.#call("lokyr_tokens");
+    return (this.#tokens ??= this.#call("lokyr_tokens"));
   }
 
   /** The theme of `text`: its `name`, its `variant`, `terminal`'s colors,

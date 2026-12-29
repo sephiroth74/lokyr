@@ -103,6 +103,7 @@ export class Element {
     this.isOpen = true;
   }
   hidePopover() {
+    this.#told("beforetoggle", { newState: "closed" });
     this.isOpen = false;
   }
   /** Hears `name`, as a browser tells it; a test of one that nothing hears

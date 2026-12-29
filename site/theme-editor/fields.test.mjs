@@ -24,7 +24,14 @@ function page() {
     radio.setAttribute("value", variant);
     return radio;
   });
-  const rooms = { name: room(), variants, terminal: room(), palette: room(), groups: room() };
+  const rooms = {
+    name: room(),
+    variants,
+    terminal: room(),
+    palette: room(),
+    groups: room(),
+    panel: room(),
+  };
   const [told, looked] = [[], []];
   const on = { edited: (edited) => told.push(edited), look: (name) => looked.push(name) };
   const fields = new Fields({ rooms, tokens: themes.tokens(), on });
@@ -56,7 +63,7 @@ beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout"] });
 });
 
-test("every color has a field and a color input, each of a name of its own", () => {
+test("every color has a field and a swatch, each of a name of its own", () => {
   const { all, find } = page();
   const inputs = all.filter(({ tag }) => tag === "input");
   const names = inputs.map((input) => {
@@ -65,9 +72,9 @@ test("every color has a field and a color input, each of a name of its own", () 
   });
   assert.ok(names.every(Boolean), "a field of no name");
   assert.equal(new Set(names).size, names.length);
-  assert.equal(names.length, 1 + 2 * COLORS.length);
+  assert.equal(names.length, 1 + COLORS.length);
   const buttons = all.filter(({ tag }) => tag === "button").map((each) => each.getAttribute("aria-label"));
-  assert.equal(new Set(buttons).size, 1 + COLORS.length);
+  assert.equal(new Set(buttons).size, 1 + 2 * COLORS.length);
   // A color of its rule shows it dimmed, and one of its own its value.
   assert.deepEqual([find("id", "color-accent").value, find("id", "color-text").placeholder], ["", "foreground"]);
   assert.equal(find("id", "color-bright-red").value, "#ff6e6e");
@@ -107,12 +114,59 @@ test("a value that cannot be tells why once typing pauses, and leaves the theme"
   assert.deepEqual([problem("color-accent"), edited.value("accent")], [null, "red"]);
 });
 
-test("a color picked, the name and the appearance change the theme", () => {
-  const { edited, find, type, rooms, problem } = page();
-  const picker = find("aria-label", "Pick bright red");
+test("a swatch opens the panel of its color, whose edits show in the field", () => {
+  const { edited, find, looked, rooms } = page();
+  const [panel] = rooms.panel.children;
+  const within = (name, value) => panel.all.find((each) => each.getAttribute(name) === value);
+  const press = (label) => {
+    const swatch = find("aria-label", label);
+    swatch.tell("pointerdown");
+    if (panel.isOpen) {
+      panel.hidePopover();
+    }
+    swatch.tell("click");
+  };
+  press("Pick bright red");
+  assert.ok(panel.isOpen);
+  assert.equal(panel.getAttribute("aria-label"), "The color of bright red");
+  const picker = within("aria-label", "Pick any color");
+  assert.equal(picker.value, "#ff6e6e");
   picker.value = "#00ff00";
   picker.tell("input");
   assert.deepEqual([edited.color("bright-red"), find("id", "color-bright-red").value], ["#00ff00", "#00ff00"]);
+  // A color of no opacity of its own, and one of the theme taken as it is.
+  assert.equal(within("class", "c-opacity").hidden, true);
+  within("aria-label", "blue").tell("click");
+  assert.equal(edited.value("bright-red"), edited.color("blue"));
+  // Pressed again, it closes.
+  press("Pick bright red");
+  assert.equal(panel.isOpen, false);
+
+  press("Pick focus.ring");
+  within("aria-label", "red").tell("click");
+  assert.equal(find("id", "color-focus-ring").value, "red / 60%");
+  assert.equal(within("aria-label", "red").getAttribute("aria-pressed"), "true");
+  const opacity = within("aria-label", "Opacity");
+  assert.equal(Number(opacity.value), 60);
+  opacity.value = "25";
+  opacity.tell("input");
+  assert.equal(edited.value("focus.ring"), "red / 25%");
+  assert.equal(within("class", "c-told").textContent, "red / 25%");
+  within("aria-label", "accent").tell("pointerenter");
+  assert.equal(within("class", "c-told").textContent, "accent");
+  panel.hidePopover();
+  // A color that takes its own from it is offered no more.
+  press("Pick text");
+  assert.deepEqual(
+    panel.all.filter(({ disabled }) => disabled).map((each) => each.getAttribute("aria-label")),
+    ["text", "text.secondary"],
+  );
+  panel.hidePopover();
+  assert.deepEqual(looked, ["bright-red", null, "focus.ring", null, "text", null]);
+});
+
+test("the name and the appearance change the theme", () => {
+  const { edited, find, type, rooms, problem } = page();
   type("theme-name", "a/b");
   assert.match(problem("theme-name"), /^A theme's name/);
   type("theme-name", "<b>Mine");

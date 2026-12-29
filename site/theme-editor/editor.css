@@ -36,7 +36,8 @@
 .preview { position: relative; grid-area: preview; }
 @media (min-width: 1000px) {
   .editor-room { grid-template: "choice preview" auto "fields preview" 1fr / 340px minmax(0, 1fr); }
-  .preview { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; }
+  /* Of room for the frames round the parts at its edges. */
+  .preview { position: sticky; top: 78px; max-height: calc(100vh - 88px); overflow-y: auto; margin: -6px; padding: 6px; }
 }
 
 /* The fields: rows of a label, a color's swatch and its value. */
@@ -130,6 +131,30 @@
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
   overscroll-behavior: contain;
 }
+
+/* A color's panel. */
+.editor-room .c-panel { width: 296px; padding: 14px; font-size: var(--t-s); }
+.c-panel .c-title { margin-bottom: 10px; font-weight: 600; line-height: 1.4; }
+.c-colors { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.c-color { padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.c-color .swatch { width: 100%; height: 28px; }
+.c-color:hover .swatch { border-color: var(--fg); }
+.c-color[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
+.c-color:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+.c-color:disabled { opacity: 0.25; cursor: default; }
+.c-color:disabled:hover .swatch { border-color: var(--line-strong); }
+.c-panel .c-line { overflow: hidden; margin: 8px 0 10px; text-overflow: ellipsis; white-space: nowrap; }
+.c-told { color: var(--muted); font: var(--t-xs) var(--mono); }
+.c-any, .c-opacity { display: flex; gap: 10px; align-items: center; }
+.c-any { position: relative; padding: 6px 0; cursor: pointer; }
+.c-any .swatch { position: relative; width: 28px; height: 28px; }
+.c-any input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.c-any:hover .swatch { border-color: var(--fg); }
+.c-any:has(:focus-visible) .swatch { outline: 2px solid var(--violet); outline-offset: 2px; }
+.c-opacity { margin-top: 4px; }
+.c-opacity input { flex: 1; min-width: 0; accent-color: var(--violet); }
+.c-opacity output { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.c-panel .c-how { margin: 10px 0 0; color: var(--muted); font-size: var(--t-xs); line-height: 1.5; }
 
 /* What the theme goes out by, and what the page answers. */
 .e-out { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
@@ -250,19 +275,10 @@
     linear-gradient(var(--color), var(--color)),
     repeating-conic-gradient(#ffffff 0 25%, #b9b9c0 0 50%) 0 0 / 12px 12px;
 }
-.f-swatch { position: relative; overflow: hidden; width: 28px; height: 28px; border-radius: 7px; }
+.f-swatch { width: 28px; height: 28px; padding: 0; border-radius: 7px; cursor: pointer; }
+.f-swatch:hover { border-color: var(--fg); }
+.f-swatch:focus-visible { outline-offset: 2px; }
 .swatch { flex: none; width: 22px; height: 22px; border-radius: 6px; }
-.f-swatch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.f-swatch:has(:focus-visible) { outline: 2px solid var(--violet); outline-offset: 2px; }
 .f-problem { grid-column: 1 / -1; margin: 0; color: var(--pink); font-size: var(--t-xs); line-height: 1.4; }
 .f-group { border-top: 1px solid var(--line); }
 .f-group:last-child { border-bottom: 1px solid var(--line); }

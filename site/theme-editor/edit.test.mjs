@@ -96,6 +96,78 @@ test("a color picked keeps the opacity", () => {
   assert.equal(edited.value("pane.gap"), "#ddeeff");
 });
 
+test("a color of the theme taken goes in by its name, or as it is where names cannot", () => {
+  const edited = dark();
+  edited.take("tabs.bar.bg", "red");
+  assert.equal(edited.value("tabs.bar.bg"), "red");
+  // Of the opacity that it had, in its rule or in its color.
+  edited.take("cursor.guide", "accent");
+  assert.equal(edited.value("cursor.guide"), "accent / 10%");
+  edited.set("panel.border", "#11223380");
+  edited.take("panel.border", "blue");
+  assert.equal(edited.value("panel.border"), "blue / 50%");
+  // A clear one shows.
+  edited.set("tabs.inactive.bg", "transparent");
+  edited.take("tabs.inactive.bg", "green");
+  assert.equal(edited.value("tabs.inactive.bg"), "green");
+  edited.take("cursor", "accent");
+  assert.equal(edited.value("cursor"), edited.color("accent"));
+});
+
+test("the opacity changes, and leaves what it is of", () => {
+  const edited = dark();
+  const faded = (value, percent) => {
+    edited.set("annotation", value);
+    edited.fade("annotation", percent);
+    assert.equal(edited.opacity("annotation"), percent, `${value} at ${percent}%`);
+    return edited.value("annotation");
+  };
+  assert.equal(faded("red", 40), "red / 40%");
+  assert.equal(faded("red / 40%", 7), "red / 7%");
+  assert.equal(faded("mix(red, blue, 10%) / 40% / 30%", 100), "mix(red, blue, 10%)");
+  assert.equal(faded("mix(red / 50%, blue, 10%)", 0), "mix(red / 50%, blue, 10%) / 0%");
+  assert.equal(faded("separator", 100), "separator / 100%");
+  assert.equal(faded("#112233", 50), "#11223380");
+  assert.equal(faded("#11223380", 100), "#112233");
+  assert.equal(faded("#112233 / 20%", 60), "#11223399");
+  assert.equal(faded("transparent", 30), "#0000004d");
+  for (let percent = 0; percent <= 100; percent++) {
+    faded("#445566", percent);
+  }
+  // Of its rule's expression, where it has no value of its own.
+  assert.equal(edited.opacity("cursor.guide"), 10);
+  edited.fade("cursor.guide", 25);
+  assert.equal(edited.value("cursor.guide"), "foreground / 25%");
+  edited.set("selection", "");
+  edited.fade("selection", 50);
+  assert.equal(edited.value("selection"), `${edited.color("field.selection")}80`);
+  assert.deepEqual(COLORS.filter((name) => !edited.fades(name)), ["background", "foreground", "cursor", ...PALETTE]);
+});
+
+test("a token's followers are those that it cannot name", () => {
+  const own = new Edited(themes, held.Dracula);
+  const ruled = dark();
+  ruled.set("selection", "");
+  ruled.set("tabs.hover.bg", "first(red, tooltip.fg, on: annotation, at: 3)");
+  for (const edited of [own, ruled]) {
+    for (const name of ["accent", "text", "field.selection", "annotation", "button.default.bg", "keycap.fg"]) {
+      const refused = COLORS.filter((other) => {
+        const { text } = edited;
+        const tried = new Edited(themes, text);
+        try {
+          tried.set(name, other);
+          return false;
+        } catch (error) {
+          // The selected text's color has no name.
+          return !/names no color/.test(error.message);
+        }
+      });
+      assert.deepEqual([...edited.followers(name)].sort(), refused.sort(), name);
+    }
+  }
+  assert.ok(own.followers("text").has("separator"));
+});
+
 test("the terminal's colors are opaque, whatever their opacity, but the selection's", () => {
   const edited = dark();
   for (const name of ["background", "foreground", "cursor", "bright-red", "selection", "selection-text"]) {
