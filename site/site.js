@@ -14,6 +14,25 @@
   }
 })();
 
+// A section's menu closes as one of its pages is chosen, which may be a part
+// of the page shown, and opens under its button where the browser's styles
+// cannot tie it there.
+(function () {
+  document.querySelectorAll(".top nav .menu").forEach(function (menu) {
+    menu.addEventListener("click", function (event) {
+      if (event.target.closest("a") && menu.hidePopover) menu.hidePopover();
+    });
+    if (window.CSS && CSS.supports("position-area", "bottom")) return;
+    menu.addEventListener("toggle", function (event) {
+      if (event.newState !== "open") return;
+      var button = menu.previousElementSibling.getBoundingClientRect();
+      var most = document.documentElement.clientWidth - menu.offsetWidth - 12;
+      menu.style.right = "auto";
+      menu.style.left = Math.max(12, Math.min(button.left - 12, most)) + "px";
+    });
+  });
+})();
+
 // The table of contents follows the reading: the part in view is marked,
 // and its section's group opened, which closes again as the reading leaves
 // it unless it was opened by hand.

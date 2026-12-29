@@ -192,6 +192,16 @@ const THEME_EDITOR_PAGE: &str = "theme-editor/index.html";
 /// The files of the documents' folders that the site copies: their images.
 const IMAGES: [&str; 6] = ["svg", "png", "jpg", "jpeg", "gif", "webp"];
 
+/// The repository, which every page links first of the project's accounts.
+const REPOSITORY: &str = "https://github.com/sephiroth74/lokyr";
+
+/// The accounts' icons, each an SVG path of a 24 by 24 box, of Simple Icons
+/// (<https://simpleicons.org>), in the public domain.
+const GITHUB_ICON: &str = "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12";
+const BLUESKY_ICON: &str = "M5.202 2.857C7.954 4.922 10.913 9.11 12 11.358c1.087-2.247 4.046-6.436 6.798-8.501C20.783 1.366 24 .213 24 3.883c0 .732-.42 6.156-.667 7.037-.856 3.061-3.978 3.842-6.755 3.37 4.854.826 6.089 3.562 3.422 6.299-5.065 5.196-7.28-1.304-7.847-2.97-.104-.305-.152-.448-.153-.327 0-.121-.05.022-.153.327-.568 1.666-2.782 8.166-7.847 2.97-2.667-2.737-1.432-5.473 3.422-6.3-2.777.473-5.899-.308-6.755-3.369C.42 10.04 0 4.615 0 3.883c0-3.67 3.217-2.517 5.202-1.026";
+const X_ICON: &str = "M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z";
+const YOUTUBE_ICON: &str = "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z";
+
 /// The site's settings: the project's accounts, each linked from every page
 /// where it is set.
 #[derive(Debug, Default, serde::Deserialize)]
@@ -211,6 +221,30 @@ pub(crate) struct Social {
     pub(crate) x: String,
     #[serde(default)]
     pub(crate) youtube: String,
+}
+
+impl Social {
+    /// The project's accounts, the repository first, each a link of its icon
+    /// alone, on a line of its own; its name is told to who cannot see the
+    /// icon and to a resting pointer.
+    fn links(&self) -> String {
+        [
+            ("GitHub", REPOSITORY, GITHUB_ICON),
+            ("Bluesky", &self.bluesky, BLUESKY_ICON),
+            ("X", &self.x, X_ICON),
+            ("YouTube", &self.youtube, YOUTUBE_ICON),
+        ]
+        .into_iter()
+        .filter(|(_, address, _)| !address.is_empty())
+        .map(|(name, address, icon)| {
+            format!(
+                r#"<a class="account" href="{}" aria-label="{name}" title="{name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{icon}"/></svg></a>"#,
+                escaped(address)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+    }
 }
 
 pub fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
@@ -1804,6 +1838,61 @@ impl Section {
         }
     }
 
+    /// The pages of the section's menu, each of its label and its address
+    /// from the root; none of a section that is a link to its page.
+    fn menu(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Section::Themes => &[
+                ("Making a theme", "docs/themes/authoring.html"),
+                ("Theme Editor", "theme-editor/"),
+                (
+                    "Choosing a theme",
+                    "docs/themes/authoring.html#installing-and-choosing-a-theme",
+                ),
+                ("Theme settings", "docs/CONFIGURATION.html#theme"),
+            ],
+            _ => &[],
+        }
+    }
+
+    /// The section in the top bar of a page of `head`, `up` from the root:
+    /// a link to its page, or a button that opens its menu, the browser's
+    /// own popover, which needs no script. The page's own section is marked,
+    /// and the page itself in its menu.
+    fn link(self, head: &Head, up: &str) -> String {
+        let label = self.label();
+        let current = head.section == Some(self);
+        let menu = self.menu();
+        if menu.is_empty() {
+            let mark = if current {
+                r#" aria-current="page""#
+            } else {
+                ""
+            };
+            return format!(r#"<a href="{up}{}"{mark}>{label}</a>"#, self.page());
+        }
+        let id = format!("menu-{}", label.to_lowercase());
+        let mark = if current {
+            r#" aria-current="true""#
+        } else {
+            ""
+        };
+        let mut shown = format!(
+            r#"<button type="button" popovertarget="{id}"{mark}>{label}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg></button><span class="menu" id="{id}" popover>"#
+        );
+        for (name, page) in menu {
+            let address = format!("{ORIGIN}/{page}");
+            let mark = if head.canonical == Some(address.as_str()) {
+                r#" aria-current="page""#
+            } else {
+                ""
+            };
+            let _ = write!(shown, r#"<a href="{up}{page}"{mark}>{name}</a>"#);
+        }
+        shown.push_str("</span>");
+        shown
+    }
+
     /// The section of `document`: the configuration's, a plugin's or a
     /// theme's guide, the blog, the changelog and the release notes; the
     /// other documents of `docs/` the documentation's; the root's guides
@@ -1860,16 +1949,7 @@ fn template(
     extra: &str,
     more: &str,
 ) -> String {
-    let mut social = String::new();
-    for (name, address) in [
-        ("Bluesky", &settings.social.bluesky),
-        ("X", &settings.social.x),
-        ("YouTube", &settings.social.youtube),
-    ] {
-        if !address.is_empty() {
-            let _ = write!(social, r#"<a href="{}">{name}</a>"#, escaped(address));
-        }
-    }
+    let accounts = settings.social.links();
     let title = site_title(head.title);
     let mut tags = String::new();
     if let Some(description) = head.description {
@@ -1925,17 +2005,7 @@ fn template(
     // The bar's sections, the page's own marked as the current one.
     let mut sections = String::new();
     for section in Section::ALL {
-        let current = if head.section == Some(section) {
-            r#" aria-current="page""#
-        } else {
-            ""
-        };
-        let _ = write!(
-            sections,
-            "\n    <a href=\"{up}{}\"{current}>{}</a>",
-            section.page(),
-            section.label()
-        );
+        let _ = write!(sections, "\n    {}", section.link(head, up));
     }
     format!(
         r##"<!doctype html>
@@ -1960,7 +2030,9 @@ fn template(
 <div class="wrap top">
   <a class="brand" href="{root}"><img src="{up}icon.svg" alt="" width="28" height="28">Lokyr</a>
   <nav aria-label="Sections">{sections}
-    <a href="https://github.com/sephiroth74/lokyr">GitHub</a>{social}
+<span class="accounts">
+{accounts}
+</span>
   </nav>
 </div>
 </header>
@@ -1968,12 +2040,14 @@ fn template(
 <footer>
   <div class="wrap">
     <nav class="footer-links" aria-label="More">
-      <a href="https://github.com/sephiroth74/lokyr">GitHub</a>
       <a href="https://pkg.lokyr.dev">Plugin registry</a>
       <a href="{up}docs/releases/">Release notes</a>
       <a href="{up}releases.xml">Releases feed</a>
       <a href="{up}docs/blog/">Blog</a>
       <a href="{up}blog.xml">Blog feed</a>
+<span class="accounts">
+{accounts}
+</span>
     </nav>
     <p>© 2026 Alessandro Crugnola · Lokyr and Sleip are under the MIT License.</p>
     <p>{extra}</p>
@@ -2813,6 +2887,48 @@ mod tests {
     }
 
     #[test]
+    fn the_themes_menu_lists_its_pages_and_marks_the_one_shown() {
+        let settings = Settings::default();
+        let guide = page(
+            Path::new("docs/themes/authoring.md"),
+            "# Making a theme\n",
+            &settings,
+            &HashMap::new(),
+            &Summary::default(),
+        );
+        let editor = theme_editor_page("<main id=\"main\"></main>", &settings);
+        for (shown, up, marked) in [
+            (&guide, "../../", "docs/themes/authoring.html"),
+            (&editor, "../", "theme-editor/"),
+        ] {
+            // The button that opens the menu, marked as the page's section.
+            assert!(shown.contains(
+                r#"<button type="button" popovertarget="menu-themes" aria-current="true">Themes<svg"#
+            ));
+            assert!(shown.contains(r#"<span class="menu" id="menu-themes" popover>"#));
+            for (name, address) in Section::Themes.menu() {
+                let mark = if *address == marked {
+                    r#" aria-current="page""#
+                } else {
+                    ""
+                };
+                let link = format!(r#"<a href="{up}{address}"{mark}>{name}</a>"#);
+                assert!(shown.contains(&link), "{link}");
+            }
+            assert_eq!(shown.matches("aria-current").count(), 2);
+        }
+    }
+
+    #[test]
+    fn the_home_links_the_accounts_that_every_page_does() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let home = fs::read_to_string(root.join("site/public/index.html")).unwrap();
+        let settings: Settings =
+            toml::from_str(&fs::read_to_string(root.join("site/site.toml")).unwrap()).unwrap();
+        assert!(home.contains(&settings.social.links()));
+    }
+
+    #[test]
     fn the_home_s_road_tells_its_steps_and_the_one_under_way() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let home = fs::read_to_string(root.join("site/public/index.html")).unwrap();
@@ -3571,9 +3687,18 @@ mod tests {
             &HashMap::new(),
             &Summary::default(),
         );
-        assert!(shown.contains(r#"<a href="https://bsky.app/profile/lokyr.dev">Bluesky</a>"#));
-        assert!(!shown.contains(">X</a>"));
-        assert!(shown.contains(r#"<a href="https://www.youtube.com/@lokyr.dev">YouTube</a>"#));
+        for (name, address) in [
+            ("GitHub", REPOSITORY),
+            ("Bluesky", "https://bsky.app/profile/lokyr.dev"),
+            ("YouTube", "https://www.youtube.com/@lokyr.dev"),
+        ] {
+            let link = format!(
+                r#"<a class="account" href="{address}" aria-label="{name}" title="{name}">"#
+            );
+            // In the top bar and in the footer.
+            assert_eq!(shown.matches(&link).count(), 2, "{name}");
+        }
+        assert!(!shown.contains(r#"aria-label="X""#));
         let _ = fs::remove_dir_all(out);
     }
 }
