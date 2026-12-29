@@ -1,0 +1,159 @@
+[
+  {
+    "file": "ab.svg",
+    "title": "A/B: lokyr-b against lokyr-a",
+    "kind": "ab",
+    "groups": [
+      0,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ]
+  },
+  {
+    "file": "idle-cpu-percent.svg",
+    "title": "Its CPU",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "idle-package-idle-wakeups-per-s.svg",
+    "title": "Package idle wakeups a second",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "idle-interrupt-wakeups-per-s.svg",
+    "title": "Interrupt wakeups a second",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "idle-power-mw.svg",
+    "title": "The power that the kernel bills it",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  },
+  {
+    "file": "memory-footprint-mib.svg",
+    "title": "Its memory's footprint",
+    "kind": "bars",
+    "groups": [
+      4
+    ]
+  },
+  {
+    "file": "memory-footprint-without-gpu-mib.svg",
+    "title": "Its memory's footprint without the GPU's",
+    "kind": "bars",
+    "groups": [
+      5
+    ]
+  },
+  {
+    "file": "memory-peak-mib.svg",
+    "title": "Its memory's peak footprint",
+    "kind": "bars",
+    "groups": [
+      6
+    ]
+  },
+  {
+    "file": "latency-latency-ms.svg",
+    "title": "A key to its echo",
+    "kind": "distribution",
+    "groups": [
+      7
+    ]
+  },
+  {
+    "file": "latency-latency-ms-bars.svg",
+    "title": "A key to its echo",
+    "kind": "bars",
+    "groups": [
+      7
+    ]
+  },
+  {
+    "file": "latency-missed-keys.svg",
+    "title": "Keys of no echo seen",
+    "kind": "bars",
+    "groups": [
+      8
+    ]
+  },
+  {
+    "file": "scroll-frames-per-s.svg",
+    "title": "Frames a second that moved the text",
+    "kind": "bars",
+    "groups": [
+      9
+    ]
+  },
+  {
+    "file": "scroll-frame-gap-ms-time.svg",
+    "title": "The gap between two frames in time",
+    "kind": "intervals",
+    "groups": [
+      10
+    ]
+  },
+  {
+    "file": "scroll-frame-cpu-ms.svg",
+    "title": "A frame's time on the CPU",
+    "kind": "bars",
+    "groups": [
+      11
+    ]
+  },
+  {
+    "file": "throughput-written-mib-s-mib-256-text-plain.svg",
+    "title": "Its rate to the last write, mib 256, text plain",
+    "kind": "bars",
+    "groups": [
+      12
+    ]
+  },
+  {
+    "file": "throughput-written-mib-s-count-10000000-text-numbers.svg",
+    "title": "Its rate to the last write, count 10000000, text numbers",
+    "kind": "bars",
+    "groups": [
+      13
+    ]
+  },
+  {
+    "file": "throughput-quiet-mib-s-mib-256-text-plain.svg",
+    "title": "Its rate to the quiet, mib 256, text plain",
+    "kind": "bars",
+    "groups": [
+      14
+    ]
+  },
+  {
+    "file": "throughput-quiet-mib-s-count-10000000-text-numbers.svg",
+    "title": "Its rate to the quiet, count 10000000, text numbers",
+    "kind": "bars",
+    "groups": [
+      15
+    ]
+  }
+]

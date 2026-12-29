@@ -145,8 +145,7 @@ def summary(data):
               "measured once of their versions then, by ttybench as the releases' sessions, Lokyr's own value of that session beside it; "
               "of the columns of [the table](#every-measure): different sessions, which compare "
               "within a few percent alone. A panel without a dashed line has no budget, as `seq`'s, SGR's, "
-              "CJK's and the window's motion; without a dotted one, no other terminal was measured of it, "
-              "as of the measures of the tools before ttybench, which the comparison takes no longer.", ""]
+              "CJK's, a frame's and the window's motion; without a dotted one, no other terminal was measured of it.", ""]
     for chart in data["charts"]:
         subtitle = chart["subtitle"][0].lower() + chart["subtitle"][1:]
         lines.append(f"![{chart['title']}: {subtitle}]({chart['file']})")
@@ -204,6 +203,9 @@ def chart_files(data):
         names = [name for panel in chart["panels"] for name in panel["series"]]
         held = [i for i, r in enumerate(releases)
                 if any(r["id"] in measures[name]["values"] for name in names)]
+        if not held:
+            sys.exit(f"releases.py: {chart['file']}: no release shown has a value of its measures, "
+                     f"{', '.join(names)}: name others in releases.json's `charts`")
         first, last = min(held), max(held)
         shown = releases[first:last + 1]
         panels = []

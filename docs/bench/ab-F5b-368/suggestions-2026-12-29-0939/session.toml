@@ -1,0 +1,13 @@
+# The echo's latency with the suggestions off, A, and on, B.
+terminals = ["off", "on"]
+terminals-file = "terminals.toml"
+ab = { a = "off", b = "on" }
+pause = 2
+cycles = 4
+season = 1
+folder = "/tmp/lokyr/f361-bench/session-f368-{date}"
+
+[[run]]
+tool = "latency"
+args = ["--keys", "80"]
+rounds = 1

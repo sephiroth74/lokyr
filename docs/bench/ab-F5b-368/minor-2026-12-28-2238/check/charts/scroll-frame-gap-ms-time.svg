@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="336" viewBox="0 0 680 336" role="img" aria-labelledby="scroll-frame-gap-ms-time-title scroll-frame-gap-ms-time-desc">
+<title id="scroll-frame-gap-ms-time-title">The gap between two frames in time</title>
+<desc id="scroll-frame-gap-ms-time-desc">The gap between two frames in time, in ms, a panel of each terminal: lokyr-a, 239 frames over 11.9 s, median 49.44, 95th percentile 62.70, the longest 65.99; lokyr-b, 239 frames over 11.9 s, median 48.73, 95th percentile 62.72, the longest 67.42; a refresh lasts 16.7 ms.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="336" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">The gap between two frames in time</text>
+<text class="secondary" x="16" y="45" font-size="12">scroll · the gap before each frame, in ms, along the time of the measure, in seconds</text>
+<line class="t0-line" x1="56.0" y1="76.0" x2="72.0" y2="76.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="78.0" y="80.0" font-size="12" font-weight="600">lokyr-a</text>
+<line class="grid" x1="56.0" y1="178.0" x2="652.0" y2="178.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="182.0" font-size="11" text-anchor="end">0</text>
+<line class="grid" x1="56.0" y1="148.0" x2="652.0" y2="148.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="152.0" font-size="11" text-anchor="end">25</text>
+<line class="grid" x1="56.0" y1="118.0" x2="652.0" y2="118.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="122.0" font-size="11" text-anchor="end">50</text>
+<line class="grid" x1="56.0" y1="88.0" x2="652.0" y2="88.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="92.0" font-size="11" text-anchor="end">75</text>
+<line class="base" x1="56.0" y1="158.0" x2="652.0" y2="158.0" stroke-width="1"/>
+<text class="muted" x="652.0" y="154.0" font-size="11" text-anchor="end">a refresh, 16.7 ms</text>
+<polyline class="t0-line" points="59.2,100.1 61.5,123.7 63.7,124.0 66.4,113.5 68.4,129.4 71.1,111.8 73.3,126.0 76.1,110.1 78.6,117.5 81.1,118.2 83.5,119.6 86.0,117.5 88.5,117.3 91.1,115.6 93.6,116.4 95.6,129.9 97.8,124.6 100.9,103.2 103.1,125.0 105.5,119.9 108.5,105.5 110.9,120.9 112.9,128.7 115.9,107.2 118.4,117.1 120.3,131.7 122.9,116.1 125.9,105.7 128.3,118.2 130.4,127.4 132.9,117.0 135.8,108.0 138.4,116.2 140.1,136.3 143.0,108.7 145.7,112.4 147.4,136.7 150.3,107.9 152.9,115.7 155.8,107.3 157.6,134.2 160.4,110.8 163.1,113.3 164.8,137.3 167.7,107.1 170.3,115.4 173.2,108.4 174.8,138.8 177.8,106.6 180.7,108.2 182.3,138.2 185.2,107.2 187.7,119.7 189.8,126.7 193.0,100.9 195.1,127.1 197.5,120.4 200.4,107.6 202.8,119.9 204.9,127.4 207.3,119.1 210.2,107.4 212.7,117.6 214.8,128.0 217.3,117.5 220.2,107.2 222.7,117.9 224.8,127.7 227.4,115.5 229.4,129.6 232.0,114.2 234.9,109.5 237.6,112.2 239.4,133.4 242.2,110.6 245.0,110.9 247.7,114.2 249.2,140.7 252.3,102.8 254.8,118.8 256.9,126.1 260.1,100.9 262.2,127.4 264.6,119.8 267.6,106.4 270.0,118.7 272.1,127.2 274.6,119.0 277.5,107.0 279.6,127.1 281.7,127.9 284.2,116.0 287.1,109.4 289.7,114.2 291.5,135.9 294.4,108.2 297.0,114.6 299.8,108.8 301.5,138.3 304.5,105.7 306.9,119.9 309.1,124.0 312.3,101.9 314.6,122.4 316.8,124.7 319.2,119.5 322.2,105.4 324.3,126.8 326.6,122.3 328.8,124.3 332.0,102.5 334.1,126.7 336.4,121.5 339.4,105.5 341.7,123.2 343.9,124.3 346.2,122.1 349.3,103.7 351.5,125.8 354.3,110.9 356.5,123.4 358.7,125.4 361.1,119.0 363.6,118.1 366.4,110.5 368.5,127.6 371.7,101.7 373.9,124.5 375.9,129.0 378.5,115.3 380.9,119.6 383.7,109.5 385.9,125.4 388.3,121.6 390.4,126.3 393.7,98.8 395.8,127.5 398.2,118.9 401.1,107.5 403.6,119.1 405.7,126.9 408.1,118.7 411.1,107.1 413.5,119.6 415.6,125.9 418.2,116.8 420.7,118.1 423.1,119.5 426.1,105.8 428.4,121.9 430.6,124.7 432.9,121.9 436.0,102.8 438.1,127.6 440.4,122.0 443.5,104.2 445.6,125.7 448.0,121.8 451.0,104.1 453.2,124.9 455.5,124.1 457.6,125.8 460.8,100.8 462.8,129.2 465.3,117.5 468.3,106.5 470.8,118.6 472.8,128.2 475.3,117.5 478.2,107.7 479.9,136.4 482.8,109.1 485.5,113.7 487.4,130.6 490.1,112.5 492.9,110.2 495.7,112.4 497.4,136.3 500.4,104.8 502.9,117.7 505.0,127.8 507.5,117.4 510.5,105.2 513.0,118.7 515.0,128.2 517.4,120.4 520.3,107.8 522.2,132.1 524.9,112.9 527.5,115.0 530.2,113.6 532.1,132.6 534.8,112.6 537.5,112.4 540.4,108.1 542.2,134.4 545.0,110.6 547.8,109.8 549.5,135.8 552.2,112.7 554.6,120.2 557.8,102.1 559.9,126.6 562.2,121.5 565.2,105.6 567.6,120.5 569.7,127.6 572.1,119.5 575.1,106.6 577.6,117.4 579.6,129.4 582.1,118.0 585.0,106.5 587.5,118.6 589.6,126.7 592.1,117.2 595.0,108.2 596.6,139.7 599.7,102.8 602.1,120.7 604.3,124.7 607.4,102.9 609.5,126.6 611.8,123.8 614.9,103.2 617.1,123.4 619.4,124.2 621.6,124.5 624.7,102.4 626.9,125.7 629.2,121.2 632.2,105.6 634.5,123.9 636.6,126.5 638.9,123.4 642.0,101.9 644.1,126.3 646.5,122.1" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-a: median 49.44 ms, 95th percentile 62.70, the longest 65.99</title></polyline>
+<line class="t1-line" x1="56.0" y1="200.0" x2="72.0" y2="200.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="78.0" y="204.0" font-size="12" font-weight="600">lokyr-b</text>
+<line class="grid" x1="56.0" y1="302.0" x2="652.0" y2="302.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="306.0" font-size="11" text-anchor="end">0</text>
+<line class="grid" x1="56.0" y1="272.0" x2="652.0" y2="272.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="276.0" font-size="11" text-anchor="end">25</text>
+<line class="grid" x1="56.0" y1="242.0" x2="652.0" y2="242.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="246.0" font-size="11" text-anchor="end">50</text>
+<line class="grid" x1="56.0" y1="212.0" x2="652.0" y2="212.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="216.0" font-size="11" text-anchor="end">75</text>
+<line class="base" x1="56.0" y1="282.0" x2="652.0" y2="282.0" stroke-width="1"/>
+<text class="muted" x="652.0" y="278.0" font-size="11" text-anchor="end">a refresh, 16.7 ms</text>
+<polyline class="t1-line" points="58.2,247.8 60.4,249.2 63.2,235.1 65.9,236.1 68.2,248.1 70.9,236.4 73.1,248.3 75.8,236.0 77.8,255.1 80.5,235.5 82.6,252.1 85.2,239.2 87.4,247.5 90.4,230.1 93.0,239.1 95.0,253.7 97.6,238.8 100.5,233.6 103.1,238.3 104.8,262.0 107.6,232.9 110.7,228.6 113.0,244.2 115.2,250.1 118.0,233.5 119.7,260.7 122.6,232.4 125.3,237.0 127.1,259.8 129.9,232.5 132.6,236.4 135.4,234.7 137.1,262.0 139.8,236.4 142.8,229.5 145.3,242.4 147.4,251.1 149.8,242.5 152.8,229.5 154.5,263.2 157.4,229.9 159.7,246.8 162.7,229.2 165.1,245.2 167.3,249.5 169.6,245.4 172.6,228.7 175.0,245.7 177.1,249.8 179.5,244.7 182.6,227.7 184.9,246.7 187.1,248.8 189.4,246.0 192.4,227.9 194.7,248.3 196.9,248.8 199.9,228.2 202.2,246.6 205.0,233.8 206.7,262.4 209.6,231.6 212.2,239.4 214.2,253.4 216.9,236.9 219.7,234.7 222.3,237.7 224.0,260.7 226.9,232.2 229.6,236.4 231.6,255.2 234.3,236.7 237.1,235.2 239.8,235.8 241.4,263.5 244.5,226.2 246.9,244.5 249.0,251.8 251.5,241.7 254.3,232.9 257.0,237.8 258.9,256.9 261.6,236.1 264.4,234.0 267.1,238.0 268.6,264.1 271.8,225.7 274.0,249.3 276.3,246.3 279.4,227.4 281.6,248.6 283.8,246.9 286.9,228.9 289.2,245.5 291.4,248.5 293.7,246.5 295.9,248.4 299.0,226.7 301.2,249.0 303.6,245.9 306.5,232.2 308.5,251.5 311.1,240.1 314.1,230.5 316.6,240.8 318.3,261.2 321.2,231.2 323.8,240.3 325.8,252.1 328.3,241.3 331.3,229.5 333.8,243.5 335.9,249.5 338.3,244.2 341.4,227.2 343.7,246.4 346.0,247.7 348.3,246.7 351.3,227.7 353.3,253.8 355.6,248.1 358.1,241.6 360.8,235.4 363.1,248.1 365.8,236.0 368.0,248.8 370.2,247.9 372.3,251.0 374.8,243.5 378.1,221.7 381.0,232.1 383.1,251.7 385.1,253.7 387.8,236.8 389.8,252.3 392.7,231.9 395.3,239.4 398.1,233.8 399.7,263.2 402.8,228.9 405.1,246.5 408.1,229.8 410.3,246.9 412.6,246.8 414.9,247.9 417.9,227.2 420.2,248.2 422.4,247.6 424.6,250.1 427.7,225.7 429.9,250.1 432.2,246.0 435.2,230.1 437.4,247.7 439.7,247.6 442.7,228.3 444.9,248.2 447.3,244.9 450.3,228.8 452.6,248.3 454.8,248.1 457.1,246.9 460.1,227.8 462.4,248.1 464.6,247.1 466.8,249.2 470.0,226.3 472.2,249.1 474.4,247.4 477.5,227.4 479.8,247.2 482.0,246.9 484.2,250.9 487.4,224.5 490.3,231.9 491.9,262.0 494.9,230.9 497.3,243.0 499.4,251.1 501.9,241.6 504.8,233.4 507.3,239.7 509.0,262.7 511.9,231.1 514.4,241.2 517.3,233.3 518.9,262.8 521.7,235.0 524.7,228.1 527.0,245.9 529.2,248.9 532.3,226.7 534.5,251.1 536.8,246.2 539.8,229.6 542.0,247.2 544.2,248.4 546.5,246.8 549.6,229.0 551.8,247.5 554.1,246.4 556.2,250.3 559.4,226.7 561.5,249.5 564.0,242.0 566.8,235.4 569.2,242.4 571.1,258.0 573.8,235.9 576.5,236.3 579.3,235.8 581.9,238.2 583.6,260.5 586.5,233.1 588.9,243.6 591.3,242.7 594.4,228.4 596.8,243.9 599.0,249.5 601.3,244.6 603.5,249.9 606.7,224.7 608.8,251.7 611.2,242.2 614.1,232.2 616.6,242.4 618.7,250.7 621.2,242.8 624.1,231.2 626.6,241.1 628.7,252.7 632.0,221.1 633.3,272.0 636.6,222.3 638.7,249.8 641.1,243.9 643.2,250.8 646.5,223.9" fill="none" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-b: median 48.73 ms, 95th percentile 62.72, the longest 67.42</title></polyline>
+<text class="muted tick" x="56.0" y="317.0" font-size="11" text-anchor="middle">0 s</text>
+<text class="muted tick" x="155.3" y="317.0" font-size="11" text-anchor="middle">2 s</text>
+<text class="muted tick" x="254.7" y="317.0" font-size="11" text-anchor="middle">4 s</text>
+<text class="muted tick" x="354.0" y="317.0" font-size="11" text-anchor="middle">6 s</text>
+<text class="muted tick" x="453.3" y="317.0" font-size="11" text-anchor="middle">8 s</text>
+<text class="muted tick" x="552.7" y="317.0" font-size="11" text-anchor="middle">10 s</text>
+<text class="muted tick" x="652.0" y="317.0" font-size="11" text-anchor="middle">12 s</text>
+</svg>

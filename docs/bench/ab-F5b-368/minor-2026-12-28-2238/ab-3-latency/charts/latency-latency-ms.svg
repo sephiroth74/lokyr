@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="chart" width="680" height="500" viewBox="0 0 680 500" role="img" aria-labelledby="latency-latency-ms-title latency-latency-ms-desc">
+<title id="latency-latency-ms-title">A key to its echo</title>
+<desc id="latency-latency-ms-desc">The distribution of a key to its echo, in ms, of each terminal: lokyr-a, median 10.76, 95th percentile 19.95, 99th 26.84, the slowest 34.11; lokyr-b, median 10.90, 95th percentile 18.17, 99th 26.96, the slowest 29.07.</desc>
+<style>
+  .chart .surface { fill: #fcfcfb; }
+  .chart .primary { fill: #0b0b0b; }
+  .chart .secondary { fill: #52514e; }
+  .chart .muted { fill: #898781; }
+  .chart .grid { stroke: #e1e0d9; }
+  .chart .base { stroke: #c3c2b7; }
+  .chart .budget { stroke: #52514e; }
+  .chart .context { fill: #898781; }
+  .chart .context-line { stroke: #898781; }
+  .chart .ring { stroke: #fcfcfb; }
+  .chart .halo { stroke: #fcfcfb; }
+  .chart .better { fill: #0ca30c; }
+  .chart .better-line { stroke: #0ca30c; }
+  .chart .worse { fill: #d03b3b; }
+  .chart .worse-line { stroke: #d03b3b; }
+  .chart .plain { fill: #52514e; }
+  .chart .plain-line { stroke: #52514e; }
+  .chart .t0 { fill: #2a78d6; }
+  .chart .t0-line { stroke: #2a78d6; }
+  .chart .t1 { fill: #eb6834; }
+  .chart .t1-line { stroke: #eb6834; }
+  .chart .t2 { fill: #1baf7a; }
+  .chart .t2-line { stroke: #1baf7a; }
+  .chart .t3 { fill: #eda100; }
+  .chart .t3-line { stroke: #eda100; }
+  .chart .t4 { fill: #e87ba4; }
+  .chart .t4-line { stroke: #e87ba4; }
+  .chart .t5 { fill: #008300; }
+  .chart .t5-line { stroke: #008300; }
+  .chart .t6 { fill: #6250d6; }
+  .chart .t6-line { stroke: #6250d6; }
+  .chart .t7 { fill: #e34948; }
+  .chart .t7-line { stroke: #e34948; }
+  .chart text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .chart .tick { font-variant-numeric: tabular-nums; }
+  .chart .hit { fill: transparent; }
+  .chart .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+  @media (prefers-color-scheme: dark) {
+    .chart:not(.light) .surface { fill: #1a1a19; }
+    .chart:not(.light) .primary { fill: #f0efec; }
+    .chart:not(.light) .secondary { fill: #c3c2b7; }
+    .chart:not(.light) .muted { fill: #898781; }
+    .chart:not(.light) .grid { stroke: #2c2c2a; }
+    .chart:not(.light) .base { stroke: #383835; }
+    .chart:not(.light) .budget { stroke: #c3c2b7; }
+    .chart:not(.light) .context { fill: #6f6e69; }
+    .chart:not(.light) .context-line { stroke: #6f6e69; }
+    .chart:not(.light) .ring { stroke: #1a1a19; }
+    .chart:not(.light) .halo { stroke: #1a1a19; }
+    .chart:not(.light) .better { fill: #0ca30c; }
+    .chart:not(.light) .better-line { stroke: #0ca30c; }
+    .chart:not(.light) .worse { fill: #d03b3b; }
+    .chart:not(.light) .worse-line { stroke: #d03b3b; }
+    .chart:not(.light) .plain { fill: #c3c2b7; }
+    .chart:not(.light) .plain-line { stroke: #c3c2b7; }
+    .chart:not(.light) .t0 { fill: #3987e5; }
+    .chart:not(.light) .t0-line { stroke: #3987e5; }
+    .chart:not(.light) .t1 { fill: #d95926; }
+    .chart:not(.light) .t1-line { stroke: #d95926; }
+    .chart:not(.light) .t2 { fill: #199e70; }
+    .chart:not(.light) .t2-line { stroke: #199e70; }
+    .chart:not(.light) .t3 { fill: #c98500; }
+    .chart:not(.light) .t3-line { stroke: #c98500; }
+    .chart:not(.light) .t4 { fill: #d55181; }
+    .chart:not(.light) .t4-line { stroke: #d55181; }
+    .chart:not(.light) .t5 { fill: #0ca30c; }
+    .chart:not(.light) .t5-line { stroke: #0ca30c; }
+    .chart:not(.light) .t6 { fill: #9085e9; }
+    .chart:not(.light) .t6-line { stroke: #9085e9; }
+    .chart:not(.light) .t7 { fill: #e66767; }
+    .chart:not(.light) .t7-line { stroke: #e66767; }
+  }
+  .chart.dark .surface { fill: #1a1a19; }
+  .chart.dark .primary { fill: #f0efec; }
+  .chart.dark .secondary { fill: #c3c2b7; }
+  .chart.dark .muted { fill: #898781; }
+  .chart.dark .grid { stroke: #2c2c2a; }
+  .chart.dark .base { stroke: #383835; }
+  .chart.dark .budget { stroke: #c3c2b7; }
+  .chart.dark .context { fill: #6f6e69; }
+  .chart.dark .context-line { stroke: #6f6e69; }
+  .chart.dark .ring { stroke: #1a1a19; }
+  .chart.dark .halo { stroke: #1a1a19; }
+  .chart.dark .better { fill: #0ca30c; }
+  .chart.dark .better-line { stroke: #0ca30c; }
+  .chart.dark .worse { fill: #d03b3b; }
+  .chart.dark .worse-line { stroke: #d03b3b; }
+  .chart.dark .plain { fill: #c3c2b7; }
+  .chart.dark .plain-line { stroke: #c3c2b7; }
+  .chart.dark .t0 { fill: #3987e5; }
+  .chart.dark .t0-line { stroke: #3987e5; }
+  .chart.dark .t1 { fill: #d95926; }
+  .chart.dark .t1-line { stroke: #d95926; }
+  .chart.dark .t2 { fill: #199e70; }
+  .chart.dark .t2-line { stroke: #199e70; }
+  .chart.dark .t3 { fill: #c98500; }
+  .chart.dark .t3-line { stroke: #c98500; }
+  .chart.dark .t4 { fill: #d55181; }
+  .chart.dark .t4-line { stroke: #d55181; }
+  .chart.dark .t5 { fill: #0ca30c; }
+  .chart.dark .t5-line { stroke: #0ca30c; }
+  .chart.dark .t6 { fill: #9085e9; }
+  .chart.dark .t6-line { stroke: #9085e9; }
+  .chart.dark .t7 { fill: #e66767; }
+  .chart.dark .t7-line { stroke: #e66767; }
+</style>
+<rect class="surface" width="680" height="500" rx="8"/>
+<text class="primary" x="16" y="26" font-size="15" font-weight="600">A key to its echo</text>
+<text class="secondary" x="16" y="45" font-size="12">latency · the share of the samples at or under each time, in ms, then the slowest tenth</text>
+<line class="t0-line" x1="16.0" y1="64.0" x2="32.0" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="38.0" y="68.0" font-size="12">lokyr-a</text>
+<line class="t1-line" x1="99.6" y1="64.0" x2="115.6" y2="64.0" stroke-width="2" stroke-linecap="round"/>
+<text class="secondary" x="121.6" y="68.0" font-size="12">lokyr-b</text>
+<text class="secondary" x="56.0" y="94.0" font-size="12" font-weight="600">Every sample</text>
+<line class="grid" x1="56.0" y1="276.0" x2="652.0" y2="276.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="280.0" font-size="11" text-anchor="end">0 %</text>
+<line class="grid" x1="56.0" y1="233.5" x2="652.0" y2="233.5" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="237.5" font-size="11" text-anchor="end">25 %</text>
+<line class="grid" x1="56.0" y1="191.0" x2="652.0" y2="191.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="195.0" font-size="11" text-anchor="end">50 %</text>
+<line class="grid" x1="56.0" y1="148.5" x2="652.0" y2="148.5" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="152.5" font-size="11" text-anchor="end">75 %</text>
+<line class="grid" x1="56.0" y1="106.0" x2="652.0" y2="106.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="110.0" font-size="11" text-anchor="end">100 %</text>
+<line class="grid" x1="56.0" y1="106.0" x2="56.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="205.0" y1="106.0" x2="205.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="354.0" y1="106.0" x2="354.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="503.0" y1="106.0" x2="503.0" y2="276.0" stroke-width="1"/>
+<line class="grid" x1="652.0" y1="106.0" x2="652.0" y2="276.0" stroke-width="1"/>
+<path class="t0-line" d="M141.2,276.0 H141.2 V275.6 H155.0 V275.1 H170.2 V274.7 H170.7 V274.3 H181.3 V273.9 H183.2 V273.4 H190.1 V273.0 H191.5 V272.6 H192.1 V272.2 H193.3 V271.8 H194.1 V271.3 H194.6 V270.9 H194.6 V270.5 H195.5 V270.1 H196.3 V269.6 H196.5 V269.2 H196.6 V268.8 H196.9 V268.4 H197.1 V267.9 H198.1 V267.5 H198.3 V267.1 H198.8 V266.6 H199.2 V266.2 H199.6 V265.8 H200.3 V265.4 H200.3 V264.9 H200.8 V264.5 H201.0 V264.1 H201.6 V263.7 H201.7 V263.2 H201.9 V262.8 H202.0 V262.4 H202.1 V262.0 H202.3 V261.6 H202.4 V261.1 H202.5 V260.7 H202.7 V260.3 H202.8 V259.9 H203.1 V259.4 H203.1 V259.0 H203.2 V258.6 H203.4 V258.1 H203.4 V257.7 H203.5 V257.3 H203.6 V256.9 H203.6 V256.4 H203.7 V256.0 H204.0 V255.6 H204.0 V255.2 H204.0 V254.8 H204.1 V254.3 H204.2 V253.9 H204.3 V253.5 H204.3 V253.1 H204.4 V252.6 H204.6 V252.2 H204.8 V251.8 H204.8 V251.3 H204.8 V250.9 H204.9 V250.5 H205.2 V250.1 H205.2 V249.7 H205.3 V249.2 H205.4 V248.8 H205.4 V248.4 H205.8 V247.9 H205.8 V247.5 H206.0 V247.1 H206.0 V246.7 H206.0 V246.2 H206.0 V245.8 H206.0 V245.4 H206.1 V245.0 H206.1 V244.6 H206.2 V244.1 H206.4 V243.7 H206.5 V243.3 H206.5 V242.8 H206.6 V242.4 H206.9 V242.0 H207.0 V241.6 H207.0 V241.2 H207.0 V240.7 H207.1 V240.3 H207.2 V239.9 H207.2 V239.4 H207.5 V239.0 H207.5 V238.6 H207.6 V238.2 H207.7 V237.8 H207.8 V237.3 H207.8 V236.9 H208.0 V236.5 H208.1 V236.1 H208.1 V235.6 H208.1 V235.2 H208.1 V234.8 H208.4 V234.3 H208.5 V233.9 H208.5 V233.5 H208.5 V233.1 H208.6 V232.7 H208.6 V232.2 H208.9 V231.8 H208.9 V231.4 H208.9 V230.9 H209.0 V230.5 H209.0 V230.1 H209.1 V229.7 H209.1 V229.2 H209.5 V228.8 H209.6 V228.4 H209.6 V228.0 H209.7 V227.6 H209.9 V227.1 H209.9 V226.7 H209.9 V226.3 H210.1 V225.8 H210.1 V225.4 H210.2 V225.0 H210.2 V224.6 H210.2 V224.2 H210.3 V223.7 H210.6 V223.3 H210.7 V222.9 H210.7 V222.4 H210.7 V222.0 H210.8 V221.6 H210.8 V221.2 H210.8 V220.8 H210.9 V220.3 H211.0 V219.9 H211.1 V219.5 H211.1 V219.1 H211.1 V218.6 H211.2 V218.2 H211.2 V217.8 H211.3 V217.3 H211.3 V216.9 H211.3 V216.5 H211.3 V216.1 H211.5 V215.7 H211.5 V215.2 H211.7 V214.8 H211.7 V214.4 H211.8 V213.9 H211.8 V213.5 H212.0 V213.1 H212.0 V212.7 H212.1 V212.2 H212.1 V211.8 H212.1 V211.4 H212.3 V211.0 H212.4 V210.6 H212.5 V210.1 H212.5 V209.7 H212.5 V209.3 H212.5 V208.8 H212.6 V208.4 H212.6 V208.0 H212.6 V207.6 H212.6 V207.1 H212.6 V206.7 H212.7 V206.3 H212.7 V205.9 H212.7 V205.4 H213.0 V205.0 H213.0 V204.6 H213.2 V204.2 H213.2 V203.8 H213.2 V203.3 H213.3 V202.9 H213.3 V202.5 H213.3 V202.1 H213.4 V201.6 H213.7 V201.2 H213.7 V200.8 H213.8 V200.3 H213.9 V199.9 H214.0 V199.5 H214.0 V199.1 H214.2 V198.6 H214.2 V198.2 H214.3 V197.8 H214.4 V197.4 H215.0 V196.9 H215.2 V196.5 H215.2 V196.1 H215.2 V195.7 H215.3 V195.2 H215.4 V194.8 H215.5 V194.4 H215.6 V194.0 H215.6 V193.6 H215.8 V193.1 H215.8 V192.7 H215.9 V192.3 H216.1 V191.8 H216.2 V191.4 H216.3 V191.0 H216.3 V190.6 H216.7 V190.2 H216.7 V189.7 H216.7 V189.3 H216.9 V188.9 H216.9 V188.4 H217.0 V188.0 H217.0 V187.6 H217.0 V187.2 H217.1 V186.8 H217.1 V186.3 H217.1 V185.9 H217.2 V185.5 H217.2 V185.1 H217.2 V184.6 H217.6 V184.2 H217.6 V183.8 H217.9 V183.3 H218.0 V182.9 H218.2 V182.5 H218.2 V182.1 H218.3 V181.6 H218.4 V181.2 H218.4 V180.8 H218.5 V180.4 H218.7 V179.9 H219.0 V179.5 H219.1 V179.1 H219.2 V178.7 H219.3 V178.2 H219.4 V177.8 H219.6 V177.4 H219.8 V177.0 H220.0 V176.6 H220.6 V176.1 H220.7 V175.7 H220.7 V175.3 H220.9 V174.9 H221.0 V174.4 H221.0 V174.0 H221.2 V173.6 H221.2 V173.2 H221.6 V172.7 H221.6 V172.3 H221.7 V171.9 H221.7 V171.4 H221.9 V171.0 H222.1 V170.6 H222.1 V170.2 H222.4 V169.8 H222.4 V169.3 H222.4 V168.9 H222.5 V168.5 H222.6 V168.1 H222.6 V167.6 H222.9 V167.2 H223.0 V166.8 H223.0 V166.3 H223.1 V165.9 H223.3 V165.5 H223.4 V165.1 H223.4 V164.6 H223.5 V164.2 H223.6 V163.8 H223.6 V163.4 H223.7 V162.9 H223.8 V162.5 H223.9 V162.1 H224.1 V161.7 H224.4 V161.2 H224.5 V160.8 H224.6 V160.4 H224.8 V160.0 H225.0 V159.6 H225.5 V159.1 H225.7 V158.7 H225.7 V158.3 H225.8 V157.9 H225.9 V157.4 H226.0 V157.0 H226.2 V156.6 H226.3 V156.2 H226.6 V155.7 H226.8 V155.3 H226.9 V154.9 H227.0 V154.4 H227.1 V154.0 H227.4 V153.6 H227.4 V153.2 H227.6 V152.8 H227.9 V152.3 H227.9 V151.9 H228.2 V151.5 H228.5 V151.1 H228.5 V150.6 H228.7 V150.2 H228.8 V149.8 H229.6 V149.3 H230.6 V148.9 H231.1 V148.5 H231.9 V148.1 H232.2 V147.7 H232.2 V147.2 H232.3 V146.8 H232.3 V146.4 H232.7 V145.9 H232.9 V145.5 H233.0 V145.1 H233.2 V144.7 H233.5 V144.2 H233.6 V143.8 H233.8 V143.4 H234.1 V143.0 H235.5 V142.5 H236.0 V142.1 H237.1 V141.7 H237.4 V141.3 H237.4 V140.8 H237.4 V140.4 H237.4 V140.0 H237.7 V139.6 H237.8 V139.2 H237.9 V138.7 H238.2 V138.3 H238.4 V137.9 H238.7 V137.5 H239.2 V137.0 H239.4 V136.6 H240.0 V136.2 H240.0 V135.8 H240.2 V135.3 H240.5 V134.9 H240.5 V134.5 H240.5 V134.1 H240.7 V133.6 H241.1 V133.2 H241.3 V132.8 H241.6 V132.3 H241.7 V131.9 H242.4 V131.5 H242.5 V131.1 H242.7 V130.7 H243.2 V130.2 H243.9 V129.8 H244.0 V129.4 H244.1 V128.9 H245.8 V128.5 H246.7 V128.1 H247.0 V127.7 H248.1 V127.2 H249.1 V126.8 H249.1 V126.4 H249.1 V126.0 H251.0 V125.6 H253.0 V125.1 H253.0 V124.7 H255.9 V124.3 H256.7 V123.8 H261.1 V123.4 H261.8 V123.0 H263.0 V122.6 H265.1 V122.2 H267.2 V121.7 H269.4 V121.3 H269.7 V120.9 H270.0 V120.4 H271.1 V120.0 H271.6 V119.6 H278.1 V119.2 H278.3 V118.8 H280.7 V118.3 H292.1 V117.9 H306.0 V117.5 H314.0 V117.0 H320.0 V116.6 H332.0 V116.2 H340.3 V115.8 H341.8 V115.3 H343.6 V114.9 H352.2 V114.5 H372.1 V114.1 H372.9 V113.7 H386.3 V113.2 H386.5 V112.8 H387.1 V112.4 H412.4 V112.0 H423.8 V111.5 H424.5 V111.1 H424.5 V110.7 H433.6 V110.2 H433.9 V109.8 H437.5 V109.4 H439.5 V109.0 H448.5 V108.6 H453.4 V108.1 H455.9 V107.7 H457.3 V107.3 H459.8 V106.8 H529.4 V106.4 H564.2 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-a, 400 samples</title></path>
+<path class="t1-line" d="M174.5,276.0 H174.5 V275.6 H180.4 V275.1 H180.6 V274.7 H192.6 V274.3 H192.7 V273.9 H194.6 V273.4 H195.6 V273.0 H196.2 V272.6 H196.3 V272.2 H196.4 V271.8 H196.5 V271.3 H196.6 V270.9 H196.7 V270.5 H196.7 V270.1 H196.8 V269.6 H197.1 V269.2 H197.6 V268.8 H198.3 V268.4 H198.3 V267.9 H198.7 V267.5 H198.7 V267.1 H198.8 V266.6 H198.9 V266.2 H198.9 V265.8 H199.2 V265.4 H199.4 V264.9 H199.7 V264.5 H199.8 V264.1 H200.0 V263.7 H200.1 V263.2 H200.1 V262.8 H200.9 V262.4 H200.9 V262.0 H201.1 V261.6 H201.2 V261.1 H201.8 V260.7 H201.9 V260.3 H202.2 V259.9 H202.3 V259.4 H202.6 V259.0 H202.6 V258.6 H202.6 V258.1 H202.7 V257.7 H203.1 V257.3 H203.2 V256.9 H203.4 V256.4 H203.5 V256.0 H203.6 V255.6 H203.9 V255.2 H203.9 V254.8 H203.9 V254.3 H204.0 V253.9 H204.0 V253.5 H204.5 V253.1 H204.6 V252.6 H204.8 V252.2 H205.0 V251.8 H205.0 V251.3 H205.0 V250.9 H205.0 V250.5 H205.1 V250.1 H205.2 V249.7 H205.3 V249.2 H205.4 V248.8 H205.4 V248.4 H205.4 V247.9 H205.7 V247.5 H205.8 V247.1 H206.0 V246.7 H206.2 V246.2 H206.3 V245.8 H206.3 V245.4 H206.5 V245.0 H206.7 V244.6 H206.8 V244.1 H206.9 V243.7 H207.1 V243.3 H207.2 V242.8 H207.2 V242.4 H207.3 V242.0 H207.4 V241.6 H207.6 V241.2 H207.7 V240.7 H207.7 V240.3 H207.8 V239.9 H207.8 V239.4 H207.9 V239.0 H208.1 V238.6 H208.2 V238.2 H208.2 V237.8 H208.2 V237.3 H208.3 V236.9 H208.3 V236.5 H208.4 V236.1 H208.5 V235.6 H208.6 V235.2 H208.7 V234.8 H208.7 V234.3 H208.8 V233.9 H208.9 V233.5 H209.0 V233.1 H209.1 V232.7 H209.1 V232.2 H209.2 V231.8 H209.2 V231.4 H209.2 V230.9 H209.3 V230.5 H209.4 V230.1 H209.4 V229.7 H209.4 V229.2 H209.6 V228.8 H209.6 V228.4 H209.8 V228.0 H209.8 V227.6 H209.8 V227.1 H209.9 V226.7 H210.0 V226.3 H210.2 V225.8 H210.4 V225.4 H210.7 V225.0 H210.7 V224.6 H210.8 V224.2 H210.9 V223.7 H210.9 V223.3 H211.1 V222.9 H211.1 V222.4 H211.3 V222.0 H211.3 V221.6 H211.3 V221.2 H211.3 V220.8 H211.3 V220.3 H211.6 V219.9 H211.7 V219.5 H211.7 V219.1 H211.9 V218.6 H212.0 V218.2 H212.0 V217.8 H212.1 V217.3 H212.1 V216.9 H212.2 V216.5 H212.4 V216.1 H212.4 V215.7 H212.4 V215.2 H212.4 V214.8 H212.6 V214.4 H212.6 V213.9 H212.6 V213.5 H212.6 V213.1 H212.9 V212.7 H212.9 V212.2 H213.1 V211.8 H213.1 V211.4 H213.6 V211.0 H213.7 V210.6 H213.8 V210.1 H214.1 V209.7 H214.1 V209.3 H214.1 V208.8 H214.2 V208.4 H214.2 V208.0 H214.3 V207.6 H214.4 V207.1 H214.4 V206.7 H214.7 V206.3 H214.8 V205.9 H214.8 V205.4 H215.1 V205.0 H215.1 V204.6 H215.3 V204.2 H215.4 V203.8 H215.5 V203.3 H215.6 V202.9 H215.7 V202.5 H215.7 V202.1 H215.7 V201.6 H215.7 V201.2 H215.8 V200.8 H215.8 V200.3 H216.0 V199.9 H216.0 V199.5 H216.1 V199.1 H216.1 V198.6 H216.2 V198.2 H216.2 V197.8 H216.2 V197.4 H216.5 V196.9 H216.8 V196.5 H216.8 V196.1 H216.9 V195.7 H217.0 V195.2 H217.3 V194.8 H217.5 V194.4 H217.5 V194.0 H217.5 V193.6 H217.6 V193.1 H217.9 V192.7 H218.1 V192.3 H218.2 V191.8 H218.4 V191.4 H218.4 V191.0 H218.4 V190.6 H218.5 V190.2 H218.5 V189.7 H218.7 V189.3 H218.8 V188.9 H218.8 V188.4 H218.9 V188.0 H218.9 V187.6 H219.1 V187.2 H219.1 V186.8 H219.5 V186.3 H219.5 V185.9 H219.6 V185.5 H219.7 V185.1 H219.7 V184.6 H220.0 V184.2 H220.1 V183.8 H220.3 V183.3 H220.5 V182.9 H220.7 V182.5 H220.7 V182.1 H220.8 V181.6 H220.9 V181.2 H220.9 V180.8 H221.0 V180.4 H221.0 V179.9 H221.2 V179.5 H221.2 V179.1 H221.2 V178.7 H221.3 V178.2 H221.4 V177.8 H221.6 V177.4 H221.7 V177.0 H221.7 V176.6 H221.8 V176.1 H221.8 V175.7 H221.8 V175.3 H221.9 V174.9 H221.9 V174.4 H222.0 V174.0 H222.0 V173.6 H222.1 V173.2 H222.1 V172.7 H222.2 V172.3 H222.2 V171.9 H222.3 V171.4 H222.3 V171.0 H222.5 V170.6 H222.5 V170.2 H223.0 V169.8 H223.0 V169.3 H223.2 V168.9 H223.3 V168.5 H223.5 V168.1 H223.7 V167.6 H223.8 V167.2 H223.9 V166.8 H224.1 V166.3 H224.2 V165.9 H224.3 V165.5 H224.3 V165.1 H224.5 V164.6 H224.5 V164.2 H224.5 V163.8 H224.5 V163.4 H224.8 V162.9 H225.1 V162.5 H225.2 V162.1 H225.4 V161.7 H225.5 V161.2 H225.8 V160.8 H225.9 V160.4 H225.9 V160.0 H226.4 V159.6 H226.5 V159.1 H226.5 V158.7 H226.8 V158.3 H226.8 V157.9 H227.2 V157.4 H227.2 V157.0 H228.0 V156.6 H228.2 V156.2 H228.3 V155.7 H228.4 V155.3 H228.5 V154.9 H228.5 V154.4 H228.6 V154.0 H228.6 V153.6 H228.7 V153.2 H228.7 V152.8 H228.7 V152.3 H229.1 V151.9 H229.4 V151.5 H229.4 V151.1 H229.5 V150.6 H229.6 V150.2 H229.6 V149.8 H229.8 V149.3 H229.9 V148.9 H230.7 V148.5 H231.0 V148.1 H231.1 V147.7 H231.4 V147.2 H231.5 V146.8 H232.2 V146.4 H232.3 V145.9 H232.3 V145.5 H232.8 V145.1 H232.8 V144.7 H233.4 V144.2 H233.6 V143.8 H234.0 V143.4 H234.5 V143.0 H234.5 V142.5 H234.5 V142.1 H234.7 V141.7 H234.8 V141.3 H234.8 V140.8 H235.0 V140.4 H235.2 V140.0 H235.3 V139.6 H235.7 V139.2 H235.8 V138.7 H236.0 V138.3 H236.4 V137.9 H237.5 V137.5 H237.6 V137.0 H237.7 V136.6 H237.8 V136.2 H238.8 V135.8 H238.9 V135.3 H239.7 V134.9 H240.2 V134.5 H240.6 V134.1 H241.5 V133.6 H241.5 V133.2 H241.5 V132.8 H241.8 V132.3 H242.2 V131.9 H243.7 V131.5 H243.9 V131.1 H245.0 V130.7 H245.4 V130.2 H245.7 V129.8 H246.4 V129.4 H247.1 V128.9 H251.2 V128.5 H251.4 V128.1 H251.8 V127.7 H251.9 V127.2 H252.8 V126.8 H253.0 V126.4 H253.4 V126.0 H256.5 V125.6 H257.7 V125.1 H260.5 V124.7 H261.5 V124.3 H262.3 V123.8 H262.4 V123.4 H263.0 V123.0 H266.4 V122.6 H268.0 V122.2 H268.6 V121.7 H271.4 V121.3 H271.8 V120.9 H271.9 V120.4 H273.2 V120.0 H278.1 V119.6 H279.0 V119.2 H280.1 V118.8 H281.8 V118.3 H287.9 V117.9 H299.4 V117.5 H310.8 V117.0 H311.2 V116.6 H314.4 V116.2 H317.2 V115.8 H319.5 V115.3 H326.4 V114.9 H326.6 V114.5 H329.8 V114.1 H333.0 V113.7 H333.7 V113.2 H354.6 V112.8 H358.9 V112.4 H359.5 V112.0 H400.3 V111.5 H413.2 V111.1 H418.5 V110.7 H420.9 V110.2 H421.0 V109.8 H423.8 V109.4 H438.6 V109.0 H440.3 V108.6 H456.3 V108.1 H457.6 V107.7 H468.8 V107.3 H483.0 V106.8 H485.2 V106.4 H489.1 V106.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-b, 400 samples</title></path>
+<text class="secondary" x="56.0" y="308.0" font-size="12" font-weight="600">The slowest tenth</text>
+<line class="grid" x1="56.0" y1="460.0" x2="652.0" y2="460.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="464.0" font-size="11" text-anchor="end">90 %</text>
+<line class="grid" x1="56.0" y1="390.0" x2="652.0" y2="390.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="394.0" font-size="11" text-anchor="end">95 %</text>
+<line class="grid" x1="56.0" y1="334.0" x2="652.0" y2="334.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="338.0" font-size="11" text-anchor="end">99 %</text>
+<line class="grid" x1="56.0" y1="320.0" x2="652.0" y2="320.0" stroke-width="1"/>
+<text class="muted tick" x="48.0" y="324.0" font-size="11" text-anchor="end">100 %</text>
+<line class="grid" x1="56.0" y1="320.0" x2="56.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="205.0" y1="320.0" x2="205.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="354.0" y1="320.0" x2="354.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="503.0" y1="320.0" x2="503.0" y2="460.0" stroke-width="1"/>
+<line class="grid" x1="652.0" y1="320.0" x2="652.0" y2="460.0" stroke-width="1"/>
+<path class="t0-line" d="M261.8,460.0 H261.8 V460.0 H263.0 V456.5 H265.1 V453.0 H267.2 V449.5 H269.4 V446.0 H269.7 V442.5 H270.0 V439.0 H271.1 V435.5 H271.6 V432.0 H278.1 V428.5 H278.3 V425.0 H280.7 V421.5 H292.1 V418.0 H306.0 V414.5 H314.0 V411.0 H320.0 V407.5 H332.0 V404.0 H340.3 V400.5 H341.8 V397.0 H343.6 V393.5 H352.2 V390.0 H372.1 V386.5 H372.9 V383.0 H386.3 V379.5 H386.5 V376.0 H387.1 V372.5 H412.4 V369.0 H423.8 V365.5 H424.5 V362.0 H424.5 V358.5 H433.6 V355.0 H433.9 V351.5 H437.5 V348.0 H439.5 V344.5 H448.5 V341.0 H453.4 V337.5 H455.9 V334.0 H457.3 V330.5 H459.8 V327.0 H529.4 V323.5 H564.2 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-a, 400 samples</title></path>
+<path class="t1-line" d="M263.0,460.0 H263.0 V460.0 H266.4 V456.5 H268.0 V453.0 H268.6 V449.5 H271.4 V446.0 H271.8 V442.5 H271.9 V439.0 H273.2 V435.5 H278.1 V432.0 H279.0 V428.5 H280.1 V425.0 H281.8 V421.5 H287.9 V418.0 H299.4 V414.5 H310.8 V411.0 H311.2 V407.5 H314.4 V404.0 H317.2 V400.5 H319.5 V397.0 H326.4 V393.5 H326.6 V390.0 H329.8 V386.5 H333.0 V383.0 H333.7 V379.5 H354.6 V376.0 H358.9 V372.5 H359.5 V369.0 H400.3 V365.5 H413.2 V362.0 H418.5 V358.5 H420.9 V355.0 H421.0 V351.5 H423.8 V348.0 H438.6 V344.5 H440.3 V341.0 H456.3 V337.5 H457.6 V334.0 H468.8 V330.5 H483.0 V327.0 H485.2 V323.5 H489.1 V320.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>lokyr-b, 400 samples</title></path>
+<text class="muted tick" x="56.0" y="475.0" font-size="11" text-anchor="middle">0</text>
+<text class="muted tick" x="205.0" y="475.0" font-size="11" text-anchor="middle">10</text>
+<text class="muted tick" x="354.0" y="475.0" font-size="11" text-anchor="middle">20</text>
+<text class="muted tick" x="503.0" y="475.0" font-size="11" text-anchor="middle">30</text>
+<text class="muted tick" x="652.0" y="475.0" font-size="11" text-anchor="middle">40</text>
+<text class="muted" x="652.0" y="490.0" font-size="11" text-anchor="end">ms</text>
+</svg>
