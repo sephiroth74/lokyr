@@ -129,6 +129,7 @@ body {
 .brand img { width: 28px; height: 28px; }
 .top nav {
   display: flex;
+  align-items: center;
   gap: 22px;
   min-width: 0;
   overflow-x: auto;
@@ -140,10 +141,95 @@ body {
 .top nav::-webkit-scrollbar { display: none; }
 .top nav a { color: var(--muted); text-decoration: none; }
 .top nav a:hover { color: var(--fg); }
-.top nav a[aria-current="page"] {
+.top nav > [aria-current] {
   color: var(--fg);
   text-decoration: underline 2px var(--violet);
   text-underline-offset: 7px;
+}
+
+/* A section of several pages: a button that opens its menu under it. The
+   menu is the browser's own popover, over the page and out of the row, which
+   would clip it; it opens and closes without a script, at a click, at a
+   click elsewhere and at Escape. A browser that ties no box to another gets
+   it at the bar's right, where the script moves it under its button. */
+.top nav button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  anchor-name: --section-menu;
+}
+.top nav button:hover, .top nav button:has(+ .menu:popover-open) { color: var(--fg); }
+.top nav button svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s ease;
+}
+.top nav button:has(+ .menu:popover-open) svg { transform: rotate(180deg); }
+.menu {
+  position: fixed;
+  inset: 52px 24px auto auto;
+  margin: 0;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+@supports (position-area: bottom) {
+  .menu {
+    inset: auto;
+    margin: 10px 0 0 -12px;
+    position-anchor: --section-menu;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-inline;
+  }
+}
+.top nav .menu a {
+  display: block;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 7px;
+}
+.top nav .menu a:hover { background: var(--line); }
+.top nav .menu a[aria-current] { background: rgba(165, 146, 255, 0.14); color: var(--fg); }
+
+/* The project's accounts, each its icon alone in a square of 28 px, at the
+   end of the footer's row, and of the top bar's where they fit beside the
+   sections. */
+.accounts { display: flex; flex: none; gap: 6px; margin: -4px -6px -4px auto; }
+.accounts .account, .top nav .account {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border-radius: 6px;
+}
+.account svg { width: 16px; height: 16px; fill: currentColor; }
+.top .accounts { margin-inline: 0 -6px; }
+@media (max-width: 840px) { .top .accounts { display: none; } }
+/* The sections scroll under a fade at the right where they do not fit. */
+@media (max-width: 690px) {
+  .top nav {
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+            mask-image: linear-gradient(90deg, #000 85%, transparent);
+    padding-right: 24px;
+  }
 }
 
 /* The keyboard's place: a ring of the brand's violet round what has the
@@ -152,8 +238,8 @@ body {
    given back by their margins. The skip link waits above the page and comes
    down as it takes the focus. */
 :focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; }
-.top nav a { padding-inline: 6px; margin-inline: -6px; }
-.top nav a:focus-visible { outline-offset: 2px; border-radius: 6px; }
+:is(.top nav > a, .top nav > button) { padding-inline: 6px; margin-inline: -6px; }
+.top nav :is(a, button):focus-visible { outline-offset: 2px; border-radius: 6px; }
 .skip {
   position: absolute;
   top: -100px;
@@ -624,19 +710,13 @@ footer a:hover { color: var(--fg); }
 @media (max-width: 600px) {
   .doc h2 { font-size: var(--t-xl); }
   .doc pre code { font-size: var(--t-xs); }
-  /* The sections beside the brand, scrolling under a fade at the right,
-     each a target of 44 px. */
+  /* The sections beside the brand, each a target of 44 px. */
   .top { gap: 20px; padding: 6px 0; }
-  .top nav {
-    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
-            mask-image: linear-gradient(90deg, #000 85%, transparent);
-    padding-right: 24px;
-  }
   .top nav { padding-block: 0; }
-  .top nav a { padding-block: 12px; }
+  .top nav > :is(a, button), .top nav .menu a { padding-block: 12px; }
   /* The documentation's menu's pages, each a target of 40 px or so. */
   .pages-inline nav a { padding-block: 9px; }
-  .top nav a:focus-visible { outline-offset: -4px; }
+  .top nav :is(a, button):focus-visible { outline-offset: -4px; }
 }
 
 /* Pagefind's interface, in the site's colours. */
