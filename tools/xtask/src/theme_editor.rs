@@ -62,7 +62,7 @@ pub(crate) fn run(mut args: impl Iterator<Item = String>) -> Result<ExitCode> {
         .args(["--test", "--test-reporter=spec"])
         .args(
             [
-                "themes", "preview", "edit", "fields", "library", "list", "editor",
+                "themes", "preview", "zones", "edit", "fields", "library", "list", "editor",
             ]
             .map(|name| root.join(SOURCES).join(format!("{name}.test.mjs"))),
         )

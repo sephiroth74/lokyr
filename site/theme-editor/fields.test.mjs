@@ -25,8 +25,9 @@ function page() {
     return radio;
   });
   const rooms = { name: room(), variants, terminal: room(), palette: room(), groups: room() };
-  const told = [];
-  const fields = new Fields({ rooms, tokens: themes.tokens(), on: (edited) => told.push(edited) });
+  const [told, looked] = [[], []];
+  const on = { edited: (edited) => told.push(edited), look: (name) => looked.push(name) };
+  const fields = new Fields({ rooms, tokens: themes.tokens(), on });
   const edited = new Edited(themes, held.Dracula);
   fields.edit(edited);
   const all = [rooms.name, rooms.terminal, rooms.palette, rooms.groups].flatMap((each) => each.all);
@@ -47,7 +48,7 @@ function page() {
     const rows = [rooms.name, rooms.terminal, rooms.palette, rooms.groups];
     return at && rows.flatMap((each) => each.all).find((each) => each.getAttribute("id") === at).textContent;
   };
-  return { rooms, fields, edited, told, all, find, type, problem };
+  return { rooms, fields, edited, told, looked, all, find, type, problem };
 }
 
 beforeEach(() => {
@@ -119,6 +120,20 @@ test("a color picked, the name and the appearance change the theme", () => {
   rooms.variants[0].tell("change");
   assert.equal(edited.theme.variant, "light");
   assert.deepEqual(rooms.variants.map(({ checked }) => checked), [true, false]);
+});
+
+test("going to a color opens its group, and the field in use is told", () => {
+  const { fields, find, looked, all } = page();
+  const groups = () => all.filter(({ tag, open }) => tag === "details" && open).map((each) => each.textContent);
+  fields.go("bright-red");
+  assert.equal(document.focused, find("id", "color-bright-red"));
+  assert.equal(groups().length, 0);
+  fields.go("keycap.fg");
+  assert.equal(document.focused, find("id", "color-keycap-fg"));
+  assert.equal(groups().length, 1);
+  assert.match(groups()[0], /^Callouts, tags and keys/);
+  document.focused.tell("blur");
+  assert.deepEqual(looked, ["bright-red", "keycap.fg", null]);
 });
 
 test("each group tells how many of its colors changed, and another theme takes its place", () => {

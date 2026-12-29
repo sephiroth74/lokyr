@@ -37,8 +37,8 @@ class Field {
 
   /** The field of `id`, named `label`, in whose `room`, an element, it tells
    * what cannot be; `on` what it does: `read()` its value, `set(text)` and
-   * `reset()` it, tell whether it is `changed()`, and hear that it was
-   * `edited()`. */
+   * `reset()` it, tell whether it is `changed()`, hear that it was `edited()`,
+   * and that it has the focus or no more, `look(focused)`. */
   constructor({ id, label, room, on }) {
     this.#on = on;
     this.#room = room;
@@ -58,6 +58,8 @@ class Field {
     this.box = make("span", { class: "f-box" }, this.input, this.reset);
     this.input.addEventListener("input", () => this.take(() => on.set(this.input.value), false));
     this.input.addEventListener("change", () => this.take(() => on.set(this.input.value)));
+    this.input.addEventListener("focus", () => on.look?.(true));
+    this.input.addEventListener("blur", () => on.look?.(false));
     this.input.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && this.#refused !== null) {
         this.renew();
@@ -139,7 +141,8 @@ class Color {
   #swatch;
 
   /** The color `name`, `label` for a reader of the screen, in `room`;
-   * `edited` gives the theme, and `on` hears that it was edited. */
+   * `edited` gives the theme, and `on` hears that it was `edited()` and that
+   * its field has the focus or no more, `look(focused)`. */
   constructor({ name, label, room, edited, on }) {
     this.#name = name;
     this.#edited = edited;
@@ -152,7 +155,7 @@ class Color {
         set: (text) => edited().set(name, text),
         reset: () => edited().reset(name),
         changed: () => edited().changed(name),
-        edited: on,
+        ...on,
       },
     });
     this.#picker = make("input", { type: "color", "aria-label": `Pick ${label}` });
@@ -185,8 +188,9 @@ export class Fields {
 
   /** Fields in `rooms`, elements of the page: the `name`'s, the two
    * `variants`' radio buttons, the `terminal`'s colors', the `palette`'s and
-   * the interface's `groups`'; `tokens` as the module tells them, and `on`
-   * hears of each edit. */
+   * the interface's `groups`'; `tokens` as the module tells them. `on` hears
+   * of each edit, `edited(theme)`, and of the color whose field has the focus,
+   * `look(name)`, `null` of none any more. */
   constructor({ rooms, tokens, on }) {
     this.#on = on;
     this.#rules = new Map(tokens.map((token) => [token.name, token]));
@@ -224,6 +228,18 @@ export class Fields {
     this.#shown();
   }
 
+  /** Goes to the field of the color `name`, its group opened. */
+  go(name) {
+    const { input } = this.#colors.get(name).field;
+    const group = this.#groups.find(({ names }) => names.includes(name));
+    if (group) {
+      group.element.open = true;
+    }
+    input.scrollIntoView({ block: "center" });
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+
   /** Shows the theme as an edit left it, and tells it. */
   #shown() {
     const { theme } = this.#edited;
@@ -240,7 +256,7 @@ export class Fields {
       const changed = names.filter((name) => this.#edited.changed(name)).length;
       count.textContent = changed ? `${changed} changed` : "";
     }
-    this.#on(this.#edited);
+    this.#on.edited(this.#edited);
   }
 
   /** The field and the swatch of the color `name`, as a list, `label` for a
@@ -251,7 +267,10 @@ export class Fields {
       label,
       room,
       edited: () => this.#edited,
-      on: () => this.#shown(),
+      on: {
+        edited: () => this.#shown(),
+        look: (focused) => this.#on.look(focused ? name : null),
+      },
     });
     this.#colors.set(name, color);
     return color.parts;
@@ -282,12 +301,13 @@ export class Fields {
   /** The group `title` of the tokens `names`, closed. */
   #group(title, names) {
     const count = make("span", { class: "f-count" });
-    this.#groups.push({ count, names });
-    return make(
+    const element = make(
       "details",
       { class: "f-group" },
       make("summary", {}, title, count),
       ...names.map((name) => this.#row(name, this.#rules.get(name).about)),
     );
+    this.#groups.push({ element, count, names });
+    return element;
   }
 }

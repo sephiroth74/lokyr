@@ -155,6 +155,16 @@ export const GROUPS = [
   ["Tooltips", ["tooltip.bg", "tooltip.fg", "tooltip.border"]],
 ];
 
+/** What each color is, by its name: a token as the module's `tokens` tell it,
+ * the terminal's as the page names them. */
+export function abouts(tokens) {
+  return new Map([
+    ...TERMINAL.map(({ name, about }) => [name, `The terminal's ${about.toLowerCase()}`]),
+    ...PALETTE.map((name) => [name, `The terminal's ${name.replace("-", " ")}`]),
+    ...tokens.map(({ name, about }) => [name, about]),
+  ]);
+}
+
 /** The colors that a theme always gives. */
 const NEEDED = ["background", "foreground", ...PALETTE];
 

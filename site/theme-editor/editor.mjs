@@ -4,12 +4,14 @@
 // file. A theme's texts go into the page as text alone.
 
 import { Address } from "./address.mjs";
+import { abouts } from "./edit.mjs";
 import { make, titled, worded } from "./elements.mjs";
 import { Fields } from "./fields.mjs";
 import { fileName, Library } from "./library.mjs";
 import { List } from "./list.mjs";
 import { properties } from "./preview.mjs";
 import { open, ThemeError } from "./themes.mjs";
+import { Zones } from "./zones.mjs";
 
 const element = (id) => document.getElementById(id);
 
@@ -77,6 +79,17 @@ async function start() {
     }
   };
 
+  const tokens = themes.tokens();
+  const about = abouts(tokens);
+  const zones = new Zones({
+    preview,
+    room: element("editor"),
+    on: {
+      about: (name) => about.get(name),
+      color: (name) => current.edited.color(name),
+      choose: (name) => fields.go(name),
+    },
+  });
   const fields = new Fields({
     rooms: {
       name: element("editor-name"),
@@ -85,11 +98,14 @@ async function start() {
       palette: element("editor-palette"),
       groups: element("editor-groups"),
     },
-    tokens: themes.tokens(),
-    on: ({ theme, isChanged }) => {
-      draw(theme);
-      reset.hidden = !isChanged;
-      address.edited();
+    tokens,
+    on: {
+      edited: ({ theme, isChanged }) => {
+        draw(theme);
+        reset.hidden = !isChanged;
+        address.edited();
+      },
+      look: (name) => zones.light(name),
     },
   });
   const show = (entry) => {
