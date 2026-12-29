@@ -165,6 +165,63 @@ test("a swatch opens the panel of its color, whose edits show in the field", () 
   assert.deepEqual(looked, ["bright-red", null, "focus.ring", null, "text", null]);
 });
 
+test("what a token can hold is told under its field, and taken by the keys", () => {
+  const { fields, edited, find, type } = page();
+  const input = find("id", "color-tooltip-bg");
+  const box = input.parent;
+  const popup = () => box.children.find((each) => each.classList.contains("k-popup"));
+  const shown = () => popup().all.filter((each) => each.getAttribute("role") === "option");
+  const active = () => popup().all.find((each) => each.classList.contains("active"))?.textContent ?? null;
+  const press = (key, more = {}) => {
+    const event = { key, defaultPrevented: false, preventDefault: () => (event.defaultPrevented = true), ...more };
+    input.tell("keydown", event);
+    return event.defaultPrevented;
+  };
+  const chosen = () => input.value.slice(input.selectionStart, input.selectionEnd);
+  fields.go("tooltip.bg");
+  assert.equal(popup(), undefined);
+  assert.equal(press("Enter"), false);
+  press("ArrowDown");
+  assert.equal(popup().hidden, false);
+  assert.equal(input.getAttribute("aria-expanded"), "true");
+  assert.equal(active(), null);
+  // Its own name, and those that take its color, are none to name.
+  assert.ok(!shown().some((each) => /^tooltip\.bg/.test(each.textContent)));
+
+  type("color-tooltip-bg", "mi", false);
+  assert.match(active(), /^mix\(background, foreground, 10%\)/);
+  assert.equal(input.getAttribute("aria-activedescendant"), "color-option-0");
+  assert.equal(press("Tab"), true);
+  assert.deepEqual([edited.value("tooltip.bg"), chosen()], ["mix(background, foreground, 10%)", "background"]);
+  assert.match(popup().all.find((each) => each.classList.contains("k-now")).textContent, /^mix\(X, Y, N%\) X is the color/);
+  press("ArrowDown");
+  press("Enter");
+  assert.deepEqual([edited.value("tooltip.bg"), chosen()], ["mix(foreground, foreground, 10%)", "foreground"]);
+  shown().find((each) => each.textContent.startsWith("accent")).tell("click");
+  assert.deepEqual([edited.value("tooltip.bg"), chosen()], ["mix(foreground, accent, 10%)", "10%"]);
+  press("PageDown");
+  press("Enter");
+  assert.equal(edited.value("tooltip.bg"), "mix(foreground, accent, 80%)");
+  assert.equal(popup().hidden, true);
+  assert.equal(press("Tab"), false);
+
+  // An Escape closes the list, and another gives the theme's value back.
+  type("color-tooltip-bg", "acc", false);
+  assert.equal(popup().hidden, false);
+  press("Escape");
+  assert.deepEqual([popup().hidden, input.value], [true, "acc"]);
+  press("Escape");
+  assert.equal(input.value, "mix(foreground, accent, 80%)");
+  // One that is whole is as Return leaves it.
+  type("color-tooltip-bg", "red", false);
+  assert.deepEqual([active(), press("Enter"), popup().hidden], [null, false, true]);
+  type("color-tooltip-bg", "blu", false);
+  input.tell("blur");
+  assert.equal(popup().hidden, true);
+  // The terminal's colors take no name.
+  assert.equal(find("id", "color-red").getAttribute("role"), null);
+});
+
 test("the name and the appearance change the theme", () => {
   const { edited, find, type, rooms, problem } = page();
   type("theme-name", "a/b");

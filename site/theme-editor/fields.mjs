@@ -3,7 +3,8 @@
 // the theme writes it, and the button that puts it back where it is not the
 // one that it was at first. A theme's texts go into the page as text alone.
 
-import { abouts, COLORS, GROUPS, NAMES, TERMINAL } from "./edit.mjs";
+import { Completion } from "./completion.mjs";
+import { abouts, COLORS, GROUPS, NAMES, PALETTE, TERMINAL } from "./edit.mjs";
 import { make, titled, worded } from "./elements.mjs";
 import { Panel } from "./panel.mjs";
 import { ThemeError } from "./themes.mjs";
@@ -11,6 +12,9 @@ import { ThemeError } from "./themes.mjs";
 /** How long typing pauses before a value that cannot be tells why, so that
  * one half typed is left alone. */
 const PAUSE = 900;
+
+/** The colors that an expression can name, but the tokens. */
+const NAMED = ["background", "foreground", "cursor", "selection", ...PALETTE, "transparent"];
 
 /** The sign of what puts a value back, an arrow that turns. */
 function arrow() {
@@ -61,7 +65,7 @@ class Field {
     this.input.addEventListener("focus", () => on.look?.(true));
     this.input.addEventListener("blur", () => on.look?.(false));
     this.input.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && this.#refused !== null) {
+      if (event.key === "Escape" && this.#refused !== null && !event.defaultPrevented) {
         this.renew();
       }
     });
@@ -142,8 +146,9 @@ class Color {
    * `edited` gives the theme, and `on` hears that it was `edited()`, that its
    * field has the focus or no more, `look(focused)`, and that its swatch asks
    * for the panel, `open(swatch, take)`, whose edits `take` does; `isOpen()`
-   * tells whether it is open for it. */
-  constructor({ name, label, room, edited, on }) {
+   * tells whether it is open for it. A `completion` serves the field, or
+   * none. */
+  constructor({ name, label, room, edited, completion, on }) {
     this.#name = name;
     this.#edited = edited;
     this.field = new Field({
@@ -157,6 +162,14 @@ class Color {
         changed: () => edited().changed(name),
         ...on,
       },
+    });
+    const { input, box } = this.field;
+    completion?.serve({
+      input,
+      box,
+      name,
+      edited,
+      take: (done) => this.field.take(() => edited().set(name, input.value), done),
     });
     this.#swatch = make("button", {
       type: "button",
@@ -195,6 +208,7 @@ export class Fields {
   #name;
   #variants;
   #panel;
+  #completion;
   /** The color whose field has the focus, or `null`. */
   #focused = null;
   #on;
@@ -214,6 +228,13 @@ export class Fields {
       about: (name) => about.get(name),
       closed: () => this.#look(),
     });
+    this.#completion = new Completion(
+      [...NAMED, ...GROUPS.flatMap(([, names]) => names)].map((name) => ({
+        name,
+        about: about.get(name) ?? "Clear: nothing shows",
+        isToken: this.#rules.has(name),
+      })),
+    );
     this.#name = new Field({
       id: "theme-name",
       label: "the name",
@@ -293,6 +314,7 @@ export class Fields {
       label,
       room,
       edited: () => this.#edited,
+      completion: this.#rules.has(name) ? this.#completion : null,
       on: {
         edited: () => this.#shown(),
         look: (focused) => {

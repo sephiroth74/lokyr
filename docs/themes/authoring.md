@@ -9,7 +9,7 @@ A theme gives colors alone: the tab bar's look and place, the fonts, the padding
 The [Theme Editor online](https://lokyr.dev/theme-editor/), a page of this site, makes a theme's file without a text editor, and without Lokyr · Since 1.10.
 
 1. Under **Start from**, type part of a theme's name, such as `gruv`, and press Return. The list has Lokyr's two themes and the 278 of the collection. To start from a theme of your own, click **Open File…**, or drop its `.toml` or `.itermcolors` file on the page.
-2. Change its colors: click a part of the preview to go to its color, then type a value, or click the swatch to pick one: one of the theme's colors, which goes in by its name, or any other, at an opacity. The page draws a window of Lokyr and a plugin's panel with each change, by the app's own rules.
+2. Change its colors: click a part of the preview to go to its color, then type a value, or click the swatch to pick one: one of the theme's colors, which goes in by its name, or any other, at an opacity. A color of the interface can be a [formula](#colors-of-other-colors) of others too: as you type one, or press ↓, its field shows the names and the formulas that can go there, each with the color that it gives. The page draws a window of Lokyr and a plugin's panel with each change, by the app's own rules.
 3. Give the theme a name, then click **Download .toml** and [install the file](#installing-and-choosing-a-theme).
 
 **Copy Link** copies an address that holds the whole theme: it opens the page with the theme as you left it, and a reload loses nothing. The page runs in your browser and sends your theme nowhere.

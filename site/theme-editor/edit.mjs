@@ -262,8 +262,12 @@ export class Edited {
     return given(this.theme, name);
   }
 
-  /** The color `name` as it comes out, `#rrggbb` or `#rrggbbaa`. */
+  /** The color `name` as it comes out, `#rrggbb` or `#rrggbbaa`; the one that
+   * an expression names `transparent` too. */
   color(name) {
+    if (name === "transparent") {
+      return "#00000000";
+    }
     const { terminal, tokens } = this.theme;
     const rule = name === "selection" ? tokens["field.selection"] : terminal.foreground;
     const color = tokens[name] ?? given(this.theme, name) ?? rule;
@@ -344,6 +348,20 @@ export class Edited {
     if (percent === 100 && this.opacity(name) < 100) {
       // The color that it is of is translucent itself.
       this.set(name, `${base} / 100%`);
+    }
+  }
+
+  /** The color that the token `name` would have of `value`, or `null` of one
+   * that cannot be. */
+  tried(name, value) {
+    try {
+      const text = this.#themes.set(this.text, name, value, this.#bases);
+      return this.#themes.resolve(text, this.#bases).tokens[name];
+    } catch (error) {
+      if (error instanceof ThemeError) {
+        return null;
+      }
+      throw error;
     }
   }
 

@@ -21,8 +21,6 @@ const OFFERED = [
 
 export class Panel {
   #element;
-  #about;
-  #title = make("p", { class: "c-title" });
   #offered;
   #told = make("code", { class: "c-told" });
   #how = make("p", { class: "c-how" });
@@ -38,7 +36,6 @@ export class Panel {
   /** The panel, closed, in `room`; `about(name)` tells what a color is, and
    * `closed()` hears that it closed. */
   constructor({ room, about, closed }) {
-    this.#about = about;
     this.#offered = OFFERED.map((name) => {
       const swatch = make("i", { class: "swatch" });
       const button = make(
@@ -66,7 +63,6 @@ export class Panel {
     this.#element = popup(
       room,
       { class: "c-panel", role: "dialog" },
-      this.#title,
       make("div", { class: "c-colors" }, ...this.#offered.map(({ button }) => button)),
       make("p", { class: "c-line" }, this.#told),
       this.#any,
@@ -92,7 +88,6 @@ export class Panel {
   open({ swatch, name, label, edited, take }) {
     this.#of = { name, edited, take };
     this.#element.setAttribute("aria-label", `The color of ${label}`);
-    this.#title.textContent = this.#about(name);
     this.show();
     openAt(this.#element, swatch.getBoundingClientRect());
     this.#picker.focus({ focusVisible: false });

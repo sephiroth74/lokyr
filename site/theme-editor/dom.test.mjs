@@ -11,9 +11,11 @@ export class Element {
   /** What it hears, by its event, and each listener of it. */
   heard = new Map();
   hidden = false;
+  selectionStart = 0;
+  selectionEnd = 0;
+  #value = "";
   /** Whether it shows, of a popover. */
   isOpen = false;
-  value = "";
   properties = new Map();
   style = { setProperty: (name, value) => this.properties.set(name, value) };
   classList = {
@@ -31,6 +33,18 @@ export class Element {
     const done = edit(names);
     this.setAttribute("class", [...names].join(" "));
     return done;
+  }
+  get value() {
+    return this.#value;
+  }
+  /** What a field holds, of the caret at its end. */
+  set value(value) {
+    this.#value = String(value);
+    this.setSelectionRange(this.#value.length, this.#value.length);
+  }
+  setSelectionRange(start, end) {
+    this.selectionStart = start;
+    this.selectionEnd = end;
   }
   get id() {
     return this.getAttribute("id");
@@ -62,8 +76,9 @@ export class Element {
   remove() {
     this.parent.children = this.parent.children.filter((child) => child !== this);
   }
-  addEventListener(name, listener) {
-    this.heard.set(name, [...(this.heard.get(name) ?? []), listener]);
+  addEventListener(name, listener, { capture = false } = {}) {
+    const heard = this.heard.get(name) ?? [];
+    this.heard.set(name, capture ? [listener, ...heard] : [...heard, listener]);
   }
   focus() {
     document.focused = this;
@@ -73,7 +88,9 @@ export class Element {
   click() {
     document.clicked = this;
   }
-  select() {}
+  select() {
+    this.setSelectionRange(0, this.#value.length);
+  }
   scrollIntoView() {}
   get textContent() {
     return this.children.map((child) => child.textContent ?? child).join("");
