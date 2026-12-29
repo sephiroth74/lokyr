@@ -1,0 +1,72 @@
+[
+  {
+    "file": "ab.svg",
+    "title": "A/B: lokyr-b against lokyr-a",
+    "kind": "ab",
+    "groups": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  {
+    "file": "startup-window-ms.svg",
+    "title": "From the launch to its window",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "startup-ready-ms.svg",
+    "title": "From the launch to running the payload",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "startup-floor-window-ms.svg",
+    "title": "From the launch to the floor app's window",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "startup-window-gap-ms.svg",
+    "title": "Its window after the floor app's",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  },
+  {
+    "file": "memory-footprint-mib.svg",
+    "title": "Its memory's footprint",
+    "kind": "bars",
+    "groups": [
+      4
+    ]
+  },
+  {
+    "file": "memory-footprint-without-gpu-mib.svg",
+    "title": "Its memory's footprint without the GPU's",
+    "kind": "bars",
+    "groups": [
+      5
+    ]
+  },
+  {
+    "file": "memory-peak-mib.svg",
+    "title": "Its memory's peak footprint",
+    "kind": "bars",
+    "groups": [
+      6
+    ]
+  }
+]

@@ -1,0 +1,117 @@
+[
+  {
+    "file": "ab.svg",
+    "title": "A/B: lokyr-b against lokyr-a",
+    "kind": "ab",
+    "groups": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ]
+  },
+  {
+    "file": "scroll-frames-per-s-amplitude-200-by-pixels-rate-120-text-plain.svg",
+    "title": "Frames a second that moved the text, amplitude 200, by pixels, rate 120, text plain",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "scroll-frames-per-s-smooth-scroll-amplitude-200-by-pixels-rate-120-text-plain.svg",
+    "title": "Frames a second that moved the text, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  },
+  {
+    "file": "scroll-frames-per-s-by-lines-rate-20-text-plain.svg",
+    "title": "Frames a second that moved the text, by lines, rate 20, text plain",
+    "kind": "bars",
+    "groups": [
+      2
+    ]
+  },
+  {
+    "file": "scroll-frames-per-s-by-lines-rate-20-text-wide.svg",
+    "title": "Frames a second that moved the text, by lines, rate 20, text wide",
+    "kind": "bars",
+    "groups": [
+      3
+    ]
+  },
+  {
+    "file": "scroll-frame-gap-ms-amplitude-200-by-pixels-rate-120-text-plain-time.svg",
+    "title": "The gap between two frames, amplitude 200, by pixels, rate 120, text plain in time",
+    "kind": "intervals",
+    "groups": [
+      4
+    ]
+  },
+  {
+    "file": "scroll-frame-gap-ms-smooth-scroll-amplitude-200-by-pixels-rate-120-text-plain-time.svg",
+    "title": "The gap between two frames, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain in time",
+    "kind": "intervals",
+    "groups": [
+      5
+    ]
+  },
+  {
+    "file": "scroll-frame-gap-ms-by-lines-rate-20-text-plain-time.svg",
+    "title": "The gap between two frames, by lines, rate 20, text plain in time",
+    "kind": "intervals",
+    "groups": [
+      6
+    ]
+  },
+  {
+    "file": "scroll-frame-gap-ms-by-lines-rate-20-text-wide-time.svg",
+    "title": "The gap between two frames, by lines, rate 20, text wide in time",
+    "kind": "intervals",
+    "groups": [
+      7
+    ]
+  },
+  {
+    "file": "scroll-frame-cpu-ms-amplitude-200-by-pixels-rate-120-text-plain.svg",
+    "title": "A frame's time on the CPU, amplitude 200, by pixels, rate 120, text plain",
+    "kind": "bars",
+    "groups": [
+      8
+    ]
+  },
+  {
+    "file": "scroll-frame-cpu-ms-smooth-scroll-amplitude-200-by-pixels-rate-120-text-plain.svg",
+    "title": "A frame's time on the CPU, of smooth-scroll, amplitude 200, by pixels, rate 120, text plain",
+    "kind": "bars",
+    "groups": [
+      9
+    ]
+  },
+  {
+    "file": "scroll-frame-cpu-ms-by-lines-rate-20-text-plain.svg",
+    "title": "A frame's time on the CPU, by lines, rate 20, text plain",
+    "kind": "bars",
+    "groups": [
+      10
+    ]
+  },
+  {
+    "file": "scroll-frame-cpu-ms-by-lines-rate-20-text-wide.svg",
+    "title": "A frame's time on the CPU, by lines, rate 20, text wide",
+    "kind": "bars",
+    "groups": [
+      11
+    ]
+  }
+]

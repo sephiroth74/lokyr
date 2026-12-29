@@ -1,0 +1,798 @@
+{
+  "session": "session-f368-2026-12-29-0939",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.3.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1798533599,
+    1798534873
+  ],
+  "runs": {
+    "done": 8,
+    "failed": 0,
+    "skipped": 0,
+    "disturbed": 5,
+    "kept_disturbed": 0,
+    "not_quiet": 0,
+    "tolerated": 0
+  },
+  "stopped": null,
+  "terminals": [
+    {
+      "name": "off",
+      "version": "1.9.1 (202612281812)"
+    },
+    {
+      "name": "on",
+      "version": "1.9.1 (202612281812)"
+    }
+  ],
+  "ab": {
+    "a": "off",
+    "b": "on"
+  },
+  "groups": [
+    {
+      "tool": "latency",
+      "metric": "latency_ms",
+      "unit": "ms",
+      "title": "A key to its echo",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 120,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 80,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 40,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "off",
+          "summary": {
+            "count": 320,
+            "min": 6.294625,
+            "median": 10.7034375,
+            "p95": 14.815894050000004,
+            "p99": 25.62153854,
+            "max": 34.65275,
+            "mean": 11.373843118750006,
+            "stddev": 3.13437270207655,
+            "median_interval": [
+              10.350167,
+              10.991187499999999
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 10.353313
+            },
+            {
+              "cycle": 2,
+              "median": 10.7034585
+            },
+            {
+              "cycle": 3,
+              "median": 11.105229
+            },
+            {
+              "cycle": 4,
+              "median": 10.66275
+            }
+          ],
+          "runs": 4
+        },
+        {
+          "terminal": "on",
+          "summary": {
+            "count": 320,
+            "min": 8.348542,
+            "median": 10.974709,
+            "p95": 16.945397900000003,
+            "p99": 24.600713250000002,
+            "max": 28.225667,
+            "mean": 11.695762778125005,
+            "stddev": 2.9056304343229824,
+            "median_interval": [
+              10.7713335,
+              11.215375000000002
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 10.819666999999999
+            },
+            {
+              "cycle": 2,
+              "median": 11.117916000000001
+            },
+            {
+              "cycle": 3,
+              "median": 11.1599375
+            },
+            {
+              "cycle": 4,
+              "median": 10.840667
+            }
+          ],
+          "runs": 4
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 10.7034375,
+        "b": 10.974709,
+        "change": 0.271271500000001,
+        "percent": 2.5344334471986314,
+        "interval": [
+          -0.09750083749999865,
+          0.6738574499999987
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "latency",
+      "metric": "missed_keys",
+      "unit": "keys",
+      "title": "Keys of no echo seen",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "awake": true,
+        "beside": "rest",
+        "cols": 120,
+        "echo": "tty",
+        "jitter_ms": 16.666667,
+        "keys": 80,
+        "phase": "random",
+        "refresh_hz": 60.0,
+        "rounds": 1,
+        "rows": 40,
+        "source": "window",
+        "spacing_ms": 150.0,
+        "to": "process"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "off",
+          "summary": {
+            "count": 4,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            },
+            {
+              "cycle": 3,
+              "median": 0.0
+            },
+            {
+              "cycle": 4,
+              "median": 0.0
+            }
+          ],
+          "runs": 4
+        },
+        {
+          "terminal": "on",
+          "summary": {
+            "count": 4,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            },
+            {
+              "cycle": 3,
+              "median": 0.0
+            },
+            {
+              "cycle": 4,
+              "median": 0.0
+            }
+          ],
+          "runs": 4
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 0.0,
+        "b": 0.0,
+        "change": 0.0,
+        "percent": null,
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "verdict": "within-noise"
+      }
+    }
+  ],
+  "budgets": [],
+  "judgements": [],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-latency-off",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "off",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798533599,
+      "seconds": 19.181403625,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.7607421875,
+        "after": 1.95166015625,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 24.0
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 17.9
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 15.4
+          }
+        ]
+      },
+      "waited_s": 31.904898875,
+      "quiet": true
+    },
+    {
+      "id": "c1-r1-latency-on",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "on",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798533647,
+      "seconds": 20.540803084,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.7666015625,
+        "after": 1.916015625,
+        "busiest": [
+          {
+            "name": "XProtectRemediatorPirrit",
+            "cpu_percent": 72.4
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 24.8
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 23.5
+          }
+        ]
+      },
+      "waited_s": 21.286583958,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "XProtectRemediatorPirrit",
+          "cpu_percent": 89.72575600364824,
+          "seconds": 16.216079583
+        }
+      ]
+    },
+    {
+      "id": "c1-r1-latency-on",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "on",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798533909,
+      "seconds": 20.449775375,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 2.16259765625,
+        "after": 2.3759765625,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 84.7
+          },
+          {
+            "name": "XProtectRemediatorAdload",
+            "cpu_percent": 67.9
+          },
+          {
+            "name": "a security agent",
+            "cpu_percent": 28.8
+          }
+        ]
+      },
+      "waited_s": 234.041464917,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "XProtectRemediatorAdload",
+          "cpu_percent": 96.83215064867927,
+          "seconds": 16.254931749999997
+        },
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 91.87380681518805,
+          "seconds": 4.070801167
+        },
+        {
+          "process": "a security agent",
+          "cpu_percent": 41.62876185209707,
+          "seconds": 4.059693166000001
+        }
+      ]
+    },
+    {
+      "id": "c1-r1-latency-on",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "on",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534395,
+      "seconds": 19.59172,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.64111328125,
+        "after": 1.630859375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 24.4
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 11.9
+          }
+        ]
+      },
+      "waited_s": 457.64918675,
+      "quiet": true
+    },
+    {
+      "id": "c2-r1-latency-on",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "on",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534454,
+      "seconds": 19.224799,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.24169921875,
+        "after": 1.43896484375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 24.2
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 16.5
+          },
+          {
+            "name": "MenuBarAgent",
+            "cpu_percent": 10.4
+          }
+        ]
+      },
+      "waited_s": 31.927693,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "Google Chrome Helper (Aperitif Renderer)",
+          "cpu_percent": 33.079294089256436,
+          "seconds": 4.050872417
+        }
+      ]
+    },
+    {
+      "id": "c2-r1-latency-on",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "on",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534513,
+      "seconds": 20.1164885,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.396484375,
+        "after": 1.37451171875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 22.6
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 15.7
+          }
+        ]
+      },
+      "waited_s": 31.911852792,
+      "quiet": true
+    },
+    {
+      "id": "c2-r1-latency-off",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "off",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534583,
+      "seconds": 19.794966125,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.37646484375,
+        "after": 1.14453125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 26.4
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 23.0
+          },
+          {
+            "name": "a security agent",
+            "cpu_percent": 20.3
+          }
+        ]
+      },
+      "waited_s": 42.532087458,
+      "quiet": true
+    },
+    {
+      "id": "c3-r1-latency-off",
+      "cycle": 3,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "off",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534643,
+      "seconds": 20.419635791,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.19580078125,
+        "after": 1.21240234375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 25.1
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 20.0
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 16.3
+          }
+        ]
+      },
+      "waited_s": 31.919077375,
+      "quiet": true
+    },
+    {
+      "id": "c3-r1-latency-on",
+      "cycle": 3,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "on",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534692,
+      "seconds": 19.088420375,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.1796875,
+        "after": 1.18359375,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 89.5
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 27.3
+          },
+          {
+            "name": "a security agent",
+            "cpu_percent": 17.3
+          }
+        ]
+      },
+      "waited_s": 21.284750334,
+      "quiet": true
+    },
+    {
+      "id": "c4-r1-latency-on",
+      "cycle": 4,
+      "run": 1,
+      "position": 1,
+      "tool": "latency",
+      "terminal": "on",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534719,
+      "seconds": 19.323887916,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.24853515625,
+        "after": 1.39794921875,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 79.1
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 28.1
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 27.4
+          }
+        ]
+      },
+      "waited_s": 0.0,
+      "quiet": true
+    },
+    {
+      "id": "c4-r1-latency-off",
+      "cycle": 4,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "off",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534746,
+      "seconds": 19.756623583,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.40966796875,
+        "after": 1.4970703125,
+        "busiest": [
+          {
+            "name": "a security agent",
+            "cpu_percent": 80.3
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 23.9
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 23.3
+          }
+        ]
+      },
+      "waited_s": 0.0,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "a security agent",
+          "cpu_percent": 65.11584997568747,
+          "seconds": 10.120423833
+        },
+        {
+          "process": "Google Chrome Helper (Aperitif Renderer)",
+          "cpu_percent": 42.332982635187285,
+          "seconds": 4.039403542
+        }
+      ]
+    },
+    {
+      "id": "c4-r1-latency-off",
+      "cycle": 4,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "off",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534826,
+      "seconds": 19.366154041,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.53662109375,
+        "after": 1.77392578125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 25.7
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 16.5
+          },
+          {
+            "name": "coreaudiod",
+            "cpu_percent": 13.2
+          }
+        ]
+      },
+      "waited_s": 53.1826715,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 66.9376244751157,
+          "seconds": 6.1101660419999995
+        }
+      ]
+    },
+    {
+      "id": "c4-r1-latency-off",
+      "cycle": 4,
+      "run": 1,
+      "position": 2,
+      "tool": "latency",
+      "terminal": "off",
+      "args": [
+        "--keys",
+        "80",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798534853,
+      "seconds": 19.785712125,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.7119140625,
+        "after": 1.50927734375,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 24.4
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 14.2
+          }
+        ]
+      },
+      "waited_s": 0.0,
+      "quiet": true
+    }
+  ]
+}

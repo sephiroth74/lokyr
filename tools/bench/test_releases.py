@@ -141,6 +141,20 @@ class Files(unittest.TestCase):
 
 
 
+class ChartFiles(unittest.TestCase):
+    def test_a_chart_of_no_value_in_the_releases_shown_is_named(self):
+        data = {
+            "releases": [{"id": "1.7.0", "label": "1.7.0"}],
+            "measures": [{"id": "old", "values": {"1.6.1": 0.3}}],
+            "charts": [{"file": "releases/frames.svg", "title": "A frame", "subtitle": "Its time",
+                        "panels": [{"title": "Plain", "series": ["old"]}]}],
+        }
+        with self.assertRaises(SystemExit) as refused:
+            releases.chart_files(data)
+        self.assertIn("releases/frames.svg", str(refused.exception))
+        self.assertIn("old", str(refused.exception))
+
+
 class FromSessions(unittest.TestCase):
     def report(self, name, groups, ab=("old", "new")):
         return {"session": name, "ab": {"a": ab[0], "b": ab[1]} if ab else None,

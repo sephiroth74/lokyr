@@ -1,0 +1,785 @@
+{
+  "session": "ab-2-idle",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.3.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1798496992,
+    1798498354
+  ],
+  "runs": {
+    "done": 4,
+    "failed": 0,
+    "skipped": 0,
+    "disturbed": 3,
+    "kept_disturbed": 0,
+    "not_quiet": 1,
+    "tolerated": 0
+  },
+  "stopped": {
+    "cycle": 2,
+    "cycles": 4,
+    "why": "every budget was decided, 4 intervals wholly within their limits and 0 wholly past one"
+  },
+  "terminals": [
+    {
+      "name": "lokyr-a",
+      "version": "1.9.1 (202612201005)"
+    },
+    {
+      "name": "lokyr-b",
+      "version": "1.9.1 (202612281812)"
+    }
+  ],
+  "ab": {
+    "a": "lokyr-a",
+    "b": "lokyr-b"
+  },
+  "groups": [
+    {
+      "tool": "idle",
+      "metric": "cpu_percent",
+      "unit": "%",
+      "title": "Its CPU",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 30.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 60,
+            "min": 0.02358515249509848,
+            "median": 0.05014662142603943,
+            "p95": 0.06998598498221087,
+            "p99": 0.0767124323976008,
+            "max": 0.08299271989637969,
+            "mean": 0.047714767806872775,
+            "stddev": 0.013244691579550138,
+            "median_interval": [
+              0.048804246253088976,
+              0.05213583769204659
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.05016084010259529
+            },
+            {
+              "cycle": 2,
+              "median": 0.049810066252027274
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 60,
+            "min": 0.020921892246617634,
+            "median": 0.05041443743355474,
+            "p95": 0.07075678571466056,
+            "p99": 0.08204305830946383,
+            "max": 0.08830300896365141,
+            "mean": 0.04677841517081869,
+            "stddev": 0.014703855548519894,
+            "median_interval": [
+              0.04603391886901304,
+              0.052290892819397805
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.04956177014105151
+            },
+            {
+              "cycle": 2,
+              "median": 0.05096603139215446
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 0.05014662142603943,
+        "b": 0.05041443743355474,
+        "change": 0.00026781600751531187,
+        "percent": 0.5340659049389999,
+        "interval": [
+          -0.004710726214104726,
+          0.002713164582323489
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "idle",
+      "metric": "package_idle_wakeups_per_s",
+      "unit": "/s",
+      "title": "Package idle wakeups a second",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 30.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 60,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 60,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "mean": 0.0,
+            "stddev": 0.0,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "mean",
+        "a": 0.0,
+        "b": 0.0,
+        "change": 0.0,
+        "percent": null,
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "idle",
+      "metric": "interrupt_wakeups_per_s",
+      "unit": "/s",
+      "title": "Interrupt wakeups a second",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 30.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 60,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.9939027446174801,
+            "p99": 0.9955832852092402,
+            "max": 0.996449774011419,
+            "mean": 0.3302256671644479,
+            "stddev": 0.4709528530051215,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 60,
+            "min": 0.0,
+            "median": 0.0,
+            "p95": 0.996032176518088,
+            "p99": 0.9974186822264028,
+            "max": 0.9980324618381804,
+            "mean": 0.3303408156079507,
+            "stddev": 0.4711190668154661,
+            "median_interval": [
+              0.0,
+              0.0
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.0
+            },
+            {
+              "cycle": 2,
+              "median": 0.0
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "mean",
+        "a": 0.3302256671644479,
+        "b": 0.3303408156079507,
+        "change": 0.0001151484435027994,
+        "percent": 0.03486962248923462,
+        "interval": [
+          -0.16523746881202767,
+          0.16510709651790967
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "idle",
+      "metric": "power_mw",
+      "unit": "mW",
+      "title": "The power that the kernel bills it",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "duration_s": 30.0,
+        "interval_s": 1.0,
+        "rounds": 1,
+        "settle_s": 20.0,
+        "workload": "rest"
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "lokyr-a",
+          "summary": {
+            "count": 60,
+            "min": 0.02904139118967406,
+            "median": 0.05738616218760195,
+            "p95": 0.08099428143119893,
+            "p99": 0.09857322112185761,
+            "max": 0.10305570076927172,
+            "mean": 0.05618247714879712,
+            "stddev": 0.016176583237744374,
+            "median_interval": [
+              0.05626635743391114,
+              0.06078262358779303
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.056954014300425966
+            },
+            {
+              "cycle": 2,
+              "median": 0.05967106878725054
+            }
+          ],
+          "runs": 2
+        },
+        {
+          "terminal": "lokyr-b",
+          "summary": {
+            "count": 60,
+            "min": 0.02649907990881217,
+            "median": 0.05753798549820249,
+            "p95": 0.07790546340033262,
+            "p99": 0.09506816665560995,
+            "max": 0.10155006694097243,
+            "mean": 0.05467129762753863,
+            "stddev": 0.017519243523325352,
+            "median_interval": [
+              0.054600237214696715,
+              0.061776504169525445
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 0.05994783617100327
+            },
+            {
+              "cycle": 2,
+              "median": 0.05670617312152661
+            }
+          ],
+          "runs": 2
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 0.05738616218760195,
+        "b": 0.05753798549820249,
+        "change": 0.00015182331060054066,
+        "percent": 0.26456432145473124,
+        "interval": [
+          -0.00489895313877317,
+          0.004558262103054581
+        ],
+        "verdict": "within-noise"
+      }
+    }
+  ],
+  "budgets": [
+    {
+      "metric": "interrupt_wakeups_per_s",
+      "stat": "mean",
+      "at-most": 0.5
+    },
+    {
+      "metric": "package_idle_wakeups_per_s",
+      "stat": "mean",
+      "at-most": 0.0
+    }
+  ],
+  "judgements": [
+    {
+      "budget": 1,
+      "metric": "interrupt_wakeups_per_s",
+      "stat": "mean",
+      "group": 2,
+      "terminal": "lokyr-a",
+      "limit": "≤ 0.5 /s",
+      "value": 0.3302256671644479,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 1,
+      "metric": "interrupt_wakeups_per_s",
+      "stat": "mean",
+      "group": 2,
+      "terminal": "lokyr-b",
+      "limit": "≤ 0.5 /s",
+      "value": 0.3303408156079507,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 2,
+      "metric": "package_idle_wakeups_per_s",
+      "stat": "mean",
+      "group": 1,
+      "terminal": "lokyr-a",
+      "limit": "≤ 0 /s",
+      "value": 0.0,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    },
+    {
+      "budget": 2,
+      "metric": "package_idle_wakeups_per_s",
+      "stat": "mean",
+      "group": 1,
+      "terminal": "lokyr-b",
+      "limit": "≤ 0 /s",
+      "value": 0.0,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    }
+  ],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-idle-lokyr-a",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "idle",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "30",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798496992,
+      "seconds": 51.291886625,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.25244140625,
+        "after": 1.33740234375,
+        "busiest": [
+          {
+            "name": "mds",
+            "cpu_percent": 55.0
+          },
+          {
+            "name": "backupd-helper",
+            "cpu_percent": 50.8
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 24.4
+          }
+        ]
+      },
+      "waited_s": 74.442907791,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "backupd-helper",
+          "cpu_percent": 61.77259768714987,
+          "seconds": 14.472436541
+        },
+        {
+          "process": "mds",
+          "cpu_percent": 51.13168041218222,
+          "seconds": 14.472436541
+        }
+      ]
+    },
+    {
+      "id": "c1-r1-idle-lokyr-a",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "idle",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "30",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798497072,
+      "seconds": 51.285026834,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.1591796875,
+        "after": 1.6669921875,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 19.0
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 16.5
+          },
+          {
+            "name": "a security agent",
+            "cpu_percent": 12.5
+          }
+        ]
+      },
+      "waited_s": 21.264661542,
+      "quiet": true
+    },
+    {
+      "id": "c1-r1-idle-lokyr-b",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "idle",
+      "terminal": "lokyr-b",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "30",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798497163,
+      "seconds": 51.273126875,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.197265625,
+        "after": 1.4873046875,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 22.0
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 19.7
+          },
+          {
+            "name": "a security agent",
+            "cpu_percent": 13.5
+          }
+        ]
+      },
+      "waited_s": 31.918654708,
+      "quiet": true
+    },
+    {
+      "id": "c2-r1-idle-lokyr-b",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "idle",
+      "terminal": "lokyr-b",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "30",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798497254,
+      "seconds": 51.283186166,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.50537109375,
+        "after": 1.31591796875,
+        "busiest": [
+          {
+            "name": "jetbrains-toolbox",
+            "cpu_percent": 23.3
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 16.9
+          },
+          {
+            "name": "BiomeAgent",
+            "cpu_percent": 15.1
+          }
+        ]
+      },
+      "waited_s": 31.903771333,
+      "quiet": true
+    },
+    {
+      "id": "c2-r1-idle-lokyr-a",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "idle",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "30",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798497366,
+      "seconds": 51.2931645,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.01708984375,
+        "after": 1.90673828125,
+        "busiest": [
+          {
+            "name": "epsext",
+            "cpu_percent": 22.3
+          },
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 21.9
+          },
+          {
+            "name": "Python",
+            "cpu_percent": 21.0
+          }
+        ]
+      },
+      "waited_s": 53.126875584,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 64.59406215316201,
+          "seconds": 6.285407458
+        },
+        {
+          "process": "Google Chrome Helper (Aperitif Renderer)",
+          "cpu_percent": 53.44172106522523,
+          "seconds": 4.1540578329999995
+        }
+      ]
+    },
+    {
+      "id": "c2-r1-idle-lokyr-a",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "idle",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "30",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798498020,
+      "seconds": 51.677607,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 2.212890625,
+        "after": 2.21533203125,
+        "busiest": [
+          {
+            "name": "Python",
+            "cpu_percent": 39.0
+          },
+          {
+            "name": "epsext",
+            "cpu_percent": 14.9
+          }
+        ]
+      },
+      "waited_s": 595.126199958,
+      "quiet": false,
+      "not_quiet": [
+        "quit: Visual Studio Code 5 %",
+        "other processes' work, waited for: epsext 48 %, Python 44 %, a security agent 18 %"
+      ],
+      "disturbed": [
+        {
+          "process": "epsext",
+          "cpu_percent": 42.55105821129008,
+          "seconds": 51.538083709000006
+        }
+      ]
+    },
+    {
+      "id": "c2-r1-idle-lokyr-a",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "idle",
+      "terminal": "lokyr-a",
+      "args": [
+        "--settle",
+        "20",
+        "--duration",
+        "30",
+        "--interval",
+        "1",
+        "--rounds",
+        "1"
+      ],
+      "started": 1798498302,
+      "seconds": 51.421439459,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.59765625,
+        "after": 1.470703125,
+        "busiest": [
+          {
+            "name": "Code Helper (Renderer)",
+            "cpu_percent": 73.7
+          },
+          {
+            "name": "a security agent",
+            "cpu_percent": 18.1
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 16.6
+          }
+        ]
+      },
+      "waited_s": 223.236358458,
+      "quiet": true
+    }
+  ]
+}
