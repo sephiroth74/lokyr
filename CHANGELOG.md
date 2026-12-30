@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Added
+
+- Five icons in clay for the Dock: Lokyr's serpent, `jormungandr-clay`, `jormungandr-clay-blue` and `jormungandr-clay-dark`, and the crab of Rust, `crab` and `crab-dark`.
+
 ### Fixed
 
 - A tab that runs a shell script, such as `./build.sh`, shows that it runs, as with any other program: before, it looked idle, so that the `awake` plugin, in Sleep After Jobs, let the Mac sleep through a long build. The progress and the title that a script sets go with it as it ends, and an AI agent that a script starts gets its marks on the tab.
@@ -22,6 +26,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - When you change the language, the tooltips of the tab bar's buttons, and what VoiceOver reads on them, change at once, as the menus do: before, they stayed in the old language until the bar changed.
 - Deleting the first word of a command at the prompt, as with ⌥D at the line's start, no longer loses the suggestions, the names of the completions popup and the clicks that move the cursor until the next prompt.
 - → accepts a suggestion, and the completions popup inserts the name that you choose, after a key that sends the shell a text of yours and shows nothing, such as a ⌘→ bound to go to the line's end, or a Tab that completes nothing.
+- The icons that you choose with `[app] icon`, such as `laguz`, have in the Dock the size, the corners and the edge that macOS gives the icons of the other apps.
 
 ## [1.10.0] - 2026-12-29
 
