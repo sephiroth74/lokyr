@@ -32,6 +32,7 @@ name: Release
 # A release's pull request in draft builds and drafts the next candidate,
 # `X.Y.Z-rc.N`, of N one above the last candidate published, in place of its
 # draft at each push, of no feed nor cask; ready for review, the release.
+# Which of the two is what GitHub tells as `build` starts, not the event.
 #
 # A release's pull request into `test/main`, a branch of tests, rehearses
 # it all: the release a pre-release, never the latest, the site built and
@@ -105,6 +106,10 @@ jobs:
       cancel-in-progress: true
     # The build of everything without a cache, and two notarizations.
     timeout-minutes: 90
+    permissions:
+      contents: read
+      # Whether the pull request is in draft.
+      pull-requests: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -117,18 +122,34 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The version asked, or the crate's; of a pull request in draft, the
-      # crate's next candidate, one above the last one published.
+      # crate's next candidate, one above the last one published. GitHub is
+      # asked whether it is in draft, as the event tells what it was: of a
+      # push and a Ready for review within seconds, the push's run may be
+      # the one that stays, and a run again keeps its first event.
       - name: Tell the version
         id: version
         env:
           VERSION: ${{ inputs.version }}
-          CANDIDATE: ${{ github.event.pull_request.draft }}
+          NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          why="asked by hand"
           if [ -z "$VERSION" ]; then
+            draft=false
+            if [ -n "$NUMBER" ]; then
+              draft="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq .draft)"
+              case "$draft" in
+                true) why="as the pull request is in draft" ;;
+                false) why="as the pull request is ready for review" ;;
+                *)
+                  echo "::error::GitHub does not tell whether the pull request is in draft."
+                  exit 1
+                  ;;
+              esac
+            fi
             VERSION="$(cargo metadata --no-deps --format-version 1 \
               | jq -r '.packages[] | select(.name == "xtask") | .version')"
-            if [ "$CANDIDATE" = true ] && [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            if [ "$draft" = true ] && [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               last="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 \
                 --json tagName --jq '.[].tagName' \
                 | sed -n "s/^v${VERSION//./\\.}-rc\.\([0-9][0-9]*\)$/\1/p" | sort -n | tail -n 1)"
@@ -143,6 +164,7 @@ jobs:
           fi
           echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Version::$VERSION, $why."
       # The renderer's shaders build with the Metal toolchain, a download
       # of its own since Xcode 26, which a runner's image may lack.
       - name: Install the Metal toolchain where the runner lacks it

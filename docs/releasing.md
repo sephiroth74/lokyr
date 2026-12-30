@@ -47,6 +47,9 @@ While the pull request is a draft, `build` and `draft` make the next candidate, 
 
 1. Publish the candidate from its draft to try it: `cargo xtask release publish X.Y.Z-rc.N`.
 2. Mark the pull request ready for review: `build` and `draft` run again, for the release.
+3. Before you merge, check that the comment on the pull request names `vX.Y.Z`, not a candidate.
+
+`build` asks GitHub whether the pull request is a draft as it starts, after your approval. The run's summary names the version and tells why.
 
 Publishing the release deletes the drafts of its candidates that are left.
 
@@ -66,7 +69,21 @@ Merge the pull request with a merge commit. Once you approve it, `publish`:
 4. Asks for a run of the site of `main`, which serves the new release's feed. The merge's own push deploys nothing, so that no copy of the app sees an update before its DMG is public. The site's build, and the release's steps that read the feed, fail rather than go on with an older feed when GitHub doesn't answer, or when the latest release lacks its feed.
 5. Pushes the cask to the Homebrew tap.
 
+If the merge finds no draft of `vX.Y.Z`, `publish` fails. Make the draft from `main`, before you merge anything else:
+
+1. Start the workflow: `gh workflow run release.yml --ref main -f version=X.Y.Z`.
+2. Approve its `build` and its `draft`.
+3. Approve the merge's `publish`, or run it again if it failed already.
+
 A step that fails stops the rest, and the run's summary lists what is left to do by hand. You can also run the failed jobs again: a release already published at the merge, and a cask already pushed, pass unchanged.
+
+## When GitHub has no runner
+
+GitHub has few macOS runners at times. It cancels a job that waits for one for some 15 minutes, and the run fails with "The job was not acquired by Runner of type hosted".
+
+The workflow `.github/workflows/run-again.yml` runs such a job again by itself, twice at most. It leaves the run as it is when another job failed, when the run was cancelled, or when its branch has moved on. A `build` or a `draft` that runs again waits for your approval again.
+
+If the third attempt finds no runner either, run it again by hand: `gh run rerun <run> --failed`.
 
 ## Rehearse a release
 

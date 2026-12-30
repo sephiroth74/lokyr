@@ -1,0 +1,84 @@
+name: Run again
+
+# A job that GitHub gave no runner, run again by itself, twice at most.
+# GitHub has few macOS runners at times: it cancels a job that waited for
+# one some 15 minutes, and the run fails though none of its checks did.
+#
+# Such a job is cancelled, of no runner, and an annotation of GitHub's tells
+# why. A run with any other job not passed is left as it is: a check that
+# failed asks for a change, whose push runs everything. So is a run that
+# was cancelled, by a newer push or by hand, and one whose branch has moved
+# on since.
+#
+# A release's `build` or `draft` run again waits for its approval again.
+#
+# GitHub starts this workflow of main's file, whatever branch the run was
+# of. It checks nothing out, and tells no text that a pull request may
+# choose, such as a job's name.
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  run-again:
+    name: run again
+    # The first two attempts alone, so that a run has three at most.
+    if: >-
+      github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # The run's jobs read, and run again.
+      actions: write
+      # The jobs' annotations.
+      checks: read
+      # The branch's last commit.
+      contents: read
+    steps:
+      - name: Run again the jobs that had no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          ADDRESS: ${{ github.event.workflow_run.html_url }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          tell() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          api="repos/$GITHUB_REPOSITORY"
+          jobs="$(gh api "$api/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq \
+            '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+              | "\(.id) \(.conclusion) \(.runner_id // 0)"')"
+          waited=0
+          while read -r id conclusion runner; do
+            [ -n "$id" ] || continue
+            starved=false
+            if [ "$conclusion" = cancelled ] && [ "$runner" = 0 ]; then
+              starved="$(gh api "$api/check-runs/$id/annotations" --jq \
+                'any(.[]; .message | startswith("The job was not acquired by Runner"))')"
+            fi
+            if [ "$starved" != true ]; then
+              tell "Left as it is: a job of $ADDRESS did not pass, and had a runner or was cancelled."
+              exit 0
+            fi
+            waited=$((waited + 1))
+          done <<< "$jobs"
+          if [ "$waited" = 0 ]; then
+            tell "Left as it is: no job of $ADDRESS waited for a runner."
+            exit 0
+          fi
+          # A branch deleted since, as a merged pull request's, has no last
+          # commit.
+          branch="$(jq -rn --arg name "$HEAD_BRANCH" '$name | @uri')"
+          last="$(gh api "repos/$HEAD_REPOSITORY/branches/$branch" --jq .commit.sha)" || last=""
+          if [ "$last" != "$HEAD_SHA" ]; then
+            tell "Left as it is: the branch of $ADDRESS has moved on, or is gone."
+            exit 0
+          fi
+          gh run rerun "$RUN" --failed --repo "$GITHUB_REPOSITORY"
+          tell "Run again: $ADDRESS, of $waited job(s) that GitHub gave no runner."
