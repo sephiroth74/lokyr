@@ -5,7 +5,8 @@
 //! image does, the cache holding a weak reference to it, which no other
 //! image's place can take; an image that no snapshot shows lets it go
 //! [`KEPT_FOR`] after the last frame that drew it; and the pictures' pixels
-//! stay within [`MOST_HELD`], the least recently drawn going first. A
+//! stay within [`MOST_HELD`], the least recently drawn going first, but
+//! those that show, which stay past it, within [`MOST_SHOWN`]. A
 //! placement draws over its cells, within its pane, as kitty's protocol
 //! orders them: under the cells' backgrounds of a z below
 //! [`UNDER_BACKGROUNDS`], over them and under the text of a negative one,
@@ -55,8 +56,15 @@ const KEPT_FOR: Duration = Duration::from_secs(30);
 const MOST_SIDE: u32 = 4096;
 
 /// The most pixels of the pictures held, past which the least recently
-/// drawn go: some 170 MB of the graphics' memory, of their mipmaps.
+/// drawn go, but those that show: some 170 MB of the graphics' memory, of
+/// their mipmaps.
 const MOST_HELD: u64 = 32_000_000;
+
+/// The most pixels of the pictures that show, in every window: those of
+/// more than four displays of 6K, each covered whole, some 510 MB of the
+/// graphics' memory. A picture past it is not made, as of a program that
+/// places image over image, until another goes.
+const MOST_SHOWN: u64 = 96_000_000;
 
 /// The most pixels of a program's own that a frame makes pictures of
 /// itself, some 3 ms of the main thread's; the decoder's thread makes the
@@ -110,6 +118,9 @@ struct Kept {
     asked: Option<(u32, u32)>,
     /// Whether the image does not decode, which is not tried again.
     failed: bool,
+    /// Whether its picture had no room beside those that show, which is
+    /// tried again once there is.
+    crowded: bool,
     /// When a frame last drew it.
     used: Instant,
 }
@@ -120,6 +131,12 @@ impl Kept {
     fn waits(&self) -> bool {
         let shows_none = self.shown.is_none() && !self.failed;
         self.image.strong_count() > 0 && (self.before || shows_none)
+    }
+
+    /// Whether one of `panes`, those that show, holds its image in its
+    /// view, as more than the terminal holds it.
+    fn shows(&self, panes: &[u64]) -> bool {
+        self.image.strong_count() > 1 && panes.contains(&self.place.pane)
     }
 }
 
@@ -255,6 +272,11 @@ pub struct InlineImages {
     /// The pixels of the pictures held, and the most that they may be.
     held: u64,
     budget: u64,
+    /// The most pixels that those that show may be, past the budget.
+    most: u64,
+    /// The panes that show, in every window, by their numbers, as the app
+    /// tells before a frame of images.
+    showing: Vec<u64>,
     /// The pixels of a program's own that the frame under way made
     /// pictures of itself.
     at_once: u64,
@@ -272,6 +294,8 @@ impl Default for InlineImages {
             kept: HashMap::new(),
             held: 0,
             budget: MOST_HELD,
+            most: MOST_SHOWN,
+            showing: Vec::new(),
             at_once: 0,
             late: Vec::new(),
             worker: None,
@@ -358,6 +382,18 @@ impl InlineImages {
         }
     }
 
+    /// Whether it holds no picture, nor waits for one.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.kept.is_empty()
+    }
+
+    /// Takes the panes that show, in every window, by their numbers: the
+    /// pictures of the images that their views hold stay as they show,
+    /// whatever the others need.
+    pub(crate) fn show_in(&mut self, panes: Vec<u64>) {
+        self.showing = panes;
+    }
+
     /// Whether the decoder made pictures that the next frame takes.
     pub(crate) fn has_made(&self) -> bool {
         self.worker.as_ref().is_some_and(|worker| {
@@ -369,9 +405,10 @@ impl InlineImages {
         })
     }
 
-    /// Lets go of the pictures whose images went, and of those that no
-    /// frame drew for [`KEPT_FOR`] whose images no snapshot shows, as the
-    /// terminal alone holds them; the end of a frame.
+    /// Lets go of the pictures whose images went, of those that no frame
+    /// drew for [`KEPT_FOR`] whose images no snapshot shows, as the
+    /// terminal alone holds them, and of those past the budget that do not
+    /// show; the end of a frame.
     pub(crate) fn let_go<R: Renderer>(&mut self, renderer: &mut R, now: Instant) {
         self.at_once = 0;
         self.late.clear();
@@ -380,13 +417,14 @@ impl InlineImages {
             let holders = kept.image.strong_count();
             let stale = now.saturating_duration_since(kept.used) >= KEPT_FOR;
             let keep = holders > 1 || (holders == 1 && !stale);
-            if !keep && let Some((picture, (width, height))) = kept.shown {
+            if !keep && let Some((picture, size)) = kept.shown {
                 renderer.drop_picture(picture);
-                freed += u64::from(width) * u64::from(height);
+                freed += pixels_of(size);
             }
             keep
         });
         self.held -= freed;
+        self.within_budget(renderer, None, 0);
     }
 
     /// How many of its pictures are of images that no terminal holds any
@@ -397,6 +435,12 @@ impl InlineImages {
             .values()
             .filter(|kept| kept.shown.is_some() && kept.image.strong_count() == 0)
             .count()
+    }
+
+    /// Has its pictures' pixels stay within `budget`, but those that show.
+    #[cfg(test)]
+    pub(crate) fn set_budget(&mut self, budget: u64) {
+        self.budget = budget;
     }
 
     /// How many pictures it holds.
@@ -452,6 +496,7 @@ impl InlineImages {
             before: false,
             asked: None,
             failed: false,
+            crowded: false,
             used: now,
         });
         kept.used = now;
@@ -467,7 +512,10 @@ impl InlineImages {
             .asked
             .is_some_and(|asked| asked.0 >= size.0 && asked.1 >= size.1);
         let shown = kept.shown.map(|(picture, _)| picture);
-        if smaller && !asked_enough {
+        // One that had no room is not made anew at each frame.
+        let own = kept.shown.map_or(0, |(_, size)| pixels_of(size));
+        kept.crowded &= self.held - own + pixels_of(size) > self.most;
+        if smaller && !asked_enough && !kept.crowded {
             kept.asked = Some(size);
             let pixels = u64::from(own_width) * u64::from(own_height);
             let at_once = is_raw(&placement.image) && self.at_once + pixels <= MOST_AT_ONCE;
@@ -569,7 +617,8 @@ impl InlineImages {
     /// placement that still asks for it; of an image that went meanwhile,
     /// as an animation's faster than the decoder, for the one in its place
     /// that waits for its own, or, of none, for one that comes in the
-    /// frame; the least recently drawn let go past [`MOST_HELD`].
+    /// frame; the least recently drawn let go past [`MOST_HELD`], and none
+    /// taken where those that show leave it no room.
     fn take<R: Renderer<Error: std::fmt::Display>>(
         &mut self,
         renderer: &mut R,
@@ -618,14 +667,25 @@ impl InlineImages {
             if is_there && (kept.shown.is_none() || kept.before) {
                 kept.failed = true;
                 kept.before = false;
-                if let Some((picture, (width, height))) = kept.shown.take() {
+                if let Some((picture, size)) = kept.shown.take() {
                     renderer.drop_picture(picture);
-                    self.held -= u64::from(width) * u64::from(height);
+                    self.held -= pixels_of(size);
                 }
             }
             return;
         };
         let (rgba, width, height) = pixels.rgba();
+        let own = kept.shown.map_or(0, |(_, size)| pixels_of(size));
+        let more = pixels_of((width, height)).saturating_sub(own);
+        if !self.within_budget(renderer, Some(key), more) {
+            if let Some(kept) = self.kept.get_mut(&key) {
+                kept.crowded = true;
+            }
+            return;
+        }
+        let Some(kept) = self.kept.get_mut(&key) else {
+            return;
+        };
         let picture = match renderer.picture_of_pixels(rgba, width, height) {
             Ok(Some(picture)) => picture,
             Ok(None) => return,
@@ -634,40 +694,53 @@ impl InlineImages {
                 return;
             }
         };
-        if let Some((old, (old_width, old_height))) = kept.shown.replace((picture, (width, height)))
-        {
+        if let Some((old, size)) = kept.shown.replace((picture, (width, height))) {
             renderer.drop_picture(old);
-            self.held -= u64::from(old_width) * u64::from(old_height);
+            self.held -= pixels_of(size);
         }
-        self.held += u64::from(width) * u64::from(height);
+        self.held += pixels_of((width, height));
         kept.before = !is_there;
         kept.used = now;
-        self.within_budget(renderer, key);
     }
 
-    /// Lets go of the least recently drawn pictures but `keep`'s, as long
-    /// as their pixels pass the budget.
-    fn within_budget<R: Renderer>(&mut self, renderer: &mut R, keep: Key) {
-        while self.held > self.budget {
+    /// Lets go of the least recently drawn pictures, but `keep`'s and those
+    /// that show, as long as their pixels and `more` pass the budget;
+    /// whether `more` fits beside those left, which show, past the budget
+    /// too.
+    fn within_budget<R: Renderer>(
+        &mut self,
+        renderer: &mut R,
+        keep: Option<Key>,
+        more: u64,
+    ) -> bool {
+        while self.held + more > self.budget {
             let oldest = self
                 .kept
                 .iter()
-                .filter(|(key, kept)| **key != keep && kept.shown.is_some())
+                .filter(|&(&key, kept)| {
+                    Some(key) != keep && kept.shown.is_some() && !kept.shows(&self.showing)
+                })
                 .min_by_key(|(_, kept)| kept.used)
                 .map(|(&key, _)| key);
             let Some(key) = oldest else {
-                return;
+                return self.held + more <= self.most;
             };
             if let Some(Kept {
-                shown: Some((picture, (width, height))),
+                shown: Some((picture, size)),
                 ..
             }) = self.kept.remove(&key)
             {
                 renderer.drop_picture(picture);
-                self.held -= u64::from(width) * u64::from(height);
+                self.held -= pixels_of(size);
             }
         }
+        true
     }
+}
+
+/// How many pixels a picture of `size` has, its width and its height.
+fn pixels_of((width, height): (u32, u32)) -> u64 {
+    u64::from(width) * u64::from(height)
 }
 
 /// The rectangle of `size` cells, its columns and its rows, whose top left
@@ -1201,6 +1274,77 @@ mod tests {
         assert_eq!(images.held(), 2);
         assert_eq!(images.held, 200);
         assert_eq!(renderer.dropped, [PictureId(1)]);
+    }
+
+    /// An image of 10 by 10 pixels of a program's own.
+    fn small() -> Arc<Image> {
+        image(ImageFormat::Rgb, (10, 10), vec![0; 300])
+    }
+
+    #[test]
+    fn the_pictures_that_show_stay_past_their_budget_and_the_others_go() {
+        let mut images = InlineImages {
+            budget: 250,
+            ..InlineImages::default()
+        };
+        images.show_in(vec![1]);
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        let all = [small(), small(), small(), small()];
+        let shown: Vec<Placed> = all.iter().map(|image| placed(image, None)).collect();
+        // Each its picture, the same ones frame after frame.
+        for _ in 0..3 {
+            assert_eq!(drawn(&mut images, &mut renderer, &shown, now).len(), 4);
+            images.let_go(&mut renderer, now);
+        }
+        assert_eq!((renderer.pictures, images.held), (4, 400));
+        assert!(renderer.dropped.is_empty());
+        // Two scrolled out of the view: back within the budget, of no new
+        // picture asked for.
+        let rest = shown[2..].to_vec();
+        drop(shown);
+        assert_eq!(drawn(&mut images, &mut renderer, &rest, now).len(), 2);
+        images.let_go(&mut renderer, now);
+        assert_eq!((images.held(), images.held), (2, 200));
+        // Of a pane that no longer shows, as its tab went behind another,
+        // the first to go.
+        images.show_in(vec![2]);
+        let other = [small(), small()];
+        let others: Vec<Placed> = other.iter().map(|image| placed(image, None)).collect();
+        let later = now + Duration::from_secs(1);
+        drawn(&mut images, &mut renderer, &others, later);
+        images.let_go(&mut renderer, later);
+        assert_eq!((images.held(), images.held), (2, 200));
+        assert_eq!(renderer.dropped.len(), 4);
+    }
+
+    #[test]
+    fn a_picture_past_what_may_show_waits_for_room_without_being_made_anew() {
+        let mut images = InlineImages {
+            budget: 100,
+            most: 250,
+            ..InlineImages::default()
+        };
+        images.show_in(vec![1]);
+        let mut renderer = FakeRenderer::default();
+        let now = Instant::now();
+        let all = [small(), small(), small()];
+        let shown: Vec<Placed> = all.iter().map(|image| placed(image, None)).collect();
+        for _ in 0..3 {
+            assert_eq!(drawn(&mut images, &mut renderer, &shown, now).len(), 2);
+            images.let_go(&mut renderer, now);
+        }
+        // Two uploaded, and the third tried once.
+        assert_eq!((renderer.pictures, images.held), (2, 200));
+        let crowded = |images: &InlineImages| images.kept.values().any(|kept| kept.crowded);
+        assert!(crowded(&images));
+        // Room for it as another goes out of the view.
+        let rest = shown[1..].to_vec();
+        drop(shown);
+        images.let_go(&mut renderer, now);
+        assert_eq!(drawn(&mut images, &mut renderer, &rest, now).len(), 2);
+        assert_eq!((renderer.pictures, images.held), (3, 200));
+        assert!(!crowded(&images));
     }
 
     #[test]
