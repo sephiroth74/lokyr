@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- A trigger's highlights and marks on lines printed right before a full-screen program started, as in `make; less build.log`, now show once that program quits, where they were lost.
+
 ## [1.10.0] - 2026-12-29
 
 ### Added

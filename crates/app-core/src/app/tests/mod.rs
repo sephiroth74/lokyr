@@ -4488,6 +4488,42 @@ fn a_trigger_s_match_highlights_its_text_marks_its_line_or_tells_it() {
 }
 
 #[test]
+fn a_build_s_matches_show_once_the_program_started_after_it_quits() {
+    let (mut fake, mut app, path) = with_file(
+        "trigger-behind",
+        concat!(
+            "[triggers.lit]\npattern = \"hello\"\naction = \"highlight\"\n\n",
+            "[triggers.marked]\npattern = \"hello\"\naction = \"mark\"\n\n",
+            // Of the same lines, to know that the app took their matches.
+            "[triggers.told]\npattern = \"hello\"\naction = \"notify\"\n",
+        ),
+    );
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    // A line that matches, then at once a program's own screen, before the
+    // app draws the matches of the line and of its echo.
+    app.pane(window).send_text("hello\r\x1b[?1049h\r");
+    let start = Instant::now();
+    while !app.pane(window).is_alternate_screen() {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    run_until(&mut fake, &mut app, |fake, _| {
+        !fake.notifications().is_empty()
+    });
+    // The program quits: both show.
+    app.pane(window).send_text("\x1b[?1049l\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        let shown = app
+            .pane(window)
+            .terminal()
+            .map_or(0, |terminal| terminal.decorations().len());
+        shown == 2 && trigger_marks(app, window) == 2
+    });
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
 fn a_trigger_s_command_runs_in_its_pane_and_one_that_feeds_itself_pauses() {
     // A command that sends a line that the trigger matches again, which a
     // program writes back slower than a pace, as the terminal's own echo
