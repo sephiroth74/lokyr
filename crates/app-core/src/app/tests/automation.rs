@@ -611,9 +611,9 @@ fn a_focus_of_a_hidden_session_s_pane_switches_to_its_session() {
     });
 }
 
-/// A plugin whose command, `opener.go`, runs the app's `window.new` twenty
+/// A plugin whose command, `opener.go`, runs a command of the app's twenty
 /// times in one call.
-struct Opener;
+struct Opener(&'static str);
 
 impl lokyr_kernel::plugins::Plugin for Opener {
     fn activate(&mut self, cx: &mut lokyr_kernel::plugins::Cx<'_>) -> Result<(), Error> {
@@ -634,7 +634,7 @@ impl lokyr_kernel::plugins::Plugin for Opener {
         _: Args,
     ) -> Result<(), Error> {
         for _ in 0..20 {
-            cx.run_command(NEW_WINDOW, Args::new())?;
+            cx.run_command(self.0, Args::new())?;
         }
         Ok(())
     }
@@ -643,7 +643,8 @@ impl lokyr_kernel::plugins::Plugin for Opener {
 #[test]
 fn a_plugin_s_runs_of_the_app_s_new_window_open_as_many_panes_as_its_own() {
     let mut fake = Fake::default();
-    let mut app = app(Config::default(), quiet()).with_plugin("opener", Box::new(Opener));
+    let mut app =
+        app(Config::default(), quiet()).with_plugin("opener", Box::new(Opener(NEW_WINDOW)));
     fake.start(&mut app);
     assert_eq!(fake.windows().count(), 1);
     app.run(&mut fake, "opener.go", Args::new());
@@ -660,6 +661,39 @@ fn a_plugin_s_runs_of_the_app_s_new_window_open_as_many_panes_as_its_own() {
         fake.windows().count(),
         2 + lokyr_kernel::plugins::host::MOST_PANES_A_CALL
     );
+}
+
+#[test]
+fn a_plugin_s_runs_of_the_man_pages_open_as_many_panes_as_its_own() {
+    for command in [MAN_PAGE, MAN_SEARCH] {
+        let mut config = Config::default();
+        config.window = unpadded().window;
+        let program = shell("stty raw -echo; printf 'hello world\\r\\nready'; cat -v");
+        let mut fake = Fake::default();
+        let mut app = app(config, program).with_plugin("opener", Box::new(Opener(command)));
+        // A `man` that prints nothing, whose windows stay.
+        app.man = Some("/usr/bin/true".into());
+        fake.start(&mut app);
+        let window = fake.windows().next().unwrap();
+        run_until(&mut fake, &mut app, |_, app| {
+            row(app, window, 1).starts_with("ready")
+        });
+        // The word that a right click selects, whose menu's item runs the
+        // plugin's command.
+        right_click(&mut fake, &mut app, window, cell(8, 0), Modifiers::NONE);
+        fake.send(
+            &mut app,
+            window,
+            WindowEvent::ContextCommand("opener.go".to_owned()),
+        );
+        let pause = Instant::now() + Duration::from_millis(200);
+        run_until(&mut fake, &mut app, |_, _| Instant::now() > pause);
+        assert_eq!(
+            fake.windows().count(),
+            1 + lokyr_kernel::plugins::host::MOST_PANES_A_CALL,
+            "{command}"
+        );
+    }
 }
 
 #[test]

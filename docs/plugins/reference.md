@@ -127,7 +127,8 @@ Each plugin runs in a VM of its own, so a failing plugin never affects the termi
 - **Declarations**: a plugin's commands, keys and menu items, 4096 at most together.
 - **Keys that a pane takes**: a binding whose keys start without `cmd`, such as a letter, an arrow, Return, a function key, `alt+f`, `ctrl+c` or a click, holds only while the plugin's own panel has the keyboard. Its `when` needs `<namespace>.focused`, or `<namespace>.<panel>.focused` of one of its panels, such as `font-picker.focused`, so that it holds nowhere else; `<namespace>.open`, which holds while a panel of the plugin shows whichever pane has the keyboard, is not enough, and `cx.bind` refuses another with error 108. Lokyr's own plugins are not held to it, and a manifest's `keybindings`, which have no `when`, start with `cmd` · Since 1.9.1
 - **Chains** of commands that run commands: 16 deep and 256 runs at most.
-- **Data**: a view nests 64 levels at most, and a value of data 64 too; texts of 16 MiB at most a call; numbers finite.
+- **Data**: a view nests 64 levels at most, and a value of data 64 too; texts of 16 MiB at most a value; numbers finite.
+- **A call's requests together** give the host 64 MiB at most, of their texts, their bytes and their values; past them, a request fails and the call goes on. · not released yet
 - **State**: the plugin's own file, 1 MiB at most.
 
 ## Errors
