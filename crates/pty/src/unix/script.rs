@@ -1,13 +1,13 @@
 //! What a shell runs, as its arguments tell: a script, or commands given
-//! with them, rather than what the user types at its prompt.
+//! with them, rather than what it reads from its input, as what the user
+//! types at its prompt.
 
-/// What a shell runs, other than what the user types.
+/// What a shell runs, other than what it reads from its input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Script<'a> {
     /// The script at this path.
     File(&'a str),
-    /// Commands of no file: its argument's, as of `-c`, or those that it
-    /// reads from its input, as of `-s` alone.
+    /// Commands of no file, an argument's, as of `-c`.
     Commands,
 }
 
@@ -72,8 +72,9 @@ fn options_of(shell: &str) -> Options {
 }
 
 /// What `shell`, by its name, runs as `arguments` tell, its own name first:
-/// none of a shell at its prompt, of options alone, as `zsh -l`,
-/// `bash --rcfile file` or `fish -C 'set x 1'`.
+/// none of a shell at its prompt, or that reads its commands from its
+/// input, of options alone, as `zsh -l`, `bash --rcfile file` or
+/// `fish -C 'set x 1'`, or of `-s`, whatever comes after.
 pub(super) fn of_shell<'a>(shell: &str, arguments: &'a [String]) -> Option<Script<'a>> {
     let shell = shell.trim_start_matches('-');
     if shell == "pwsh" {
@@ -81,9 +82,8 @@ pub(super) fn of_shell<'a>(shell: &str, arguments: &'a [String]) -> Option<Scrip
     }
     let options = options_of(shell);
     let mut rest = arguments.iter().skip(1).map(String::as_str);
-    // Whether it reads its commands from its input, and whether from the
-    // user anyway, as `-i` says.
-    let (mut reads, mut interactive) = (false, false);
+    // Whether it reads its commands from its input.
+    let mut reads = false;
     while let Some(argument) = rest.next() {
         // What follows the options' end is the script, but of `-s`, whose
         // script takes it.
@@ -110,14 +110,12 @@ pub(super) fn of_shell<'a>(shell: &str, arguments: &'a [String]) -> Option<Scrip
             return Some(Script::File(argument));
         };
         if letters.starts_with('-') || options.of_words {
-            interactive |= argument == "--interactive";
             continue;
         }
         for (at, letter) in letters.char_indices() {
             match letter {
                 'c' => return Some(Script::Commands),
                 's' => reads = true,
-                'i' => interactive = true,
                 valued if options.valued.contains(valued) => {
                     // Its value is the rest of the argument, or the next.
                     if at + valued.len_utf8() == letters.len() {
@@ -129,7 +127,7 @@ pub(super) fn of_shell<'a>(shell: &str, arguments: &'a [String]) -> Option<Scrip
             }
         }
     }
-    (reads && !interactive).then_some(Script::Commands)
+    None
 }
 
 /// What PowerShell runs as `arguments` tell: its options are words, of any
@@ -189,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shell_at_its_prompt_runs_nothing() {
+    fn a_shell_that_reads_its_input_runs_nothing_of_its_arguments() {
         for line in [
             "-zsh",
             "zsh",
@@ -203,6 +201,9 @@ mod tests {
             "bash +O extglob -O histappend",
             "bash -is",
             "bash -s -i",
+            "bash -s -- --yes",
+            "sh -s",
+            "bash -es one",
             "sh -i",
             "zsh -o extendedglob -f",
             "zsh -oextendedglob",
@@ -251,9 +252,6 @@ mod tests {
             "zsh -lic ls",
             "zsh -i -c ls",
             "bash -o pipefail -c ls",
-            "bash -s -- --yes",
-            "sh -s",
-            "bash -es one",
             "fish --command ls",
             "fish --command=ls",
             "nu --commands ls",

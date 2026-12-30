@@ -3207,8 +3207,10 @@ impl Pane {
     /// when its name cannot be read: the first process of its terminal, the
     /// foreground's first, that is no shell, nor tmux or screen, whose
     /// sessions outlive the window. A job that the shell runs counts,
-    /// stopped or in the background too, and a program that started a
-    /// shell, as vim's `:sh`. `None` at a shell's prompt without a job,
+    /// stopped or in the background too, a program that started a shell, as
+    /// vim's `:sh`, and a script that a shell runs in the foreground, by the
+    /// script's name, as `build.sh`, between its programs or as it waits for
+    /// an answer. `None` at a shell's prompt without a job,
     /// once the program ended, or of a program that runs elsewhere, of a
     /// source, which the pane's closing does not end.
     pub fn running(&self) -> Option<String> {
@@ -3225,7 +3227,19 @@ impl Pane {
                 None => Some(String::new()),
             };
         }
-        programs.into_iter().find(|name| !is_shell(name))
+        programs
+            .into_iter()
+            .find(|name| !is_shell(name))
+            .or_else(|| {
+                // The last name of the group's first process: its script's,
+                // or its own.
+                let script = session.foreground_runs_script();
+                let names = script.then(|| session.foreground_process_names());
+                names.map(|names| {
+                    let first = names.into_iter().next().unwrap_or_default();
+                    first.into_iter().next_back().unwrap_or_default()
+                })
+            })
     }
 }
 

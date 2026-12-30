@@ -11,6 +11,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 ### Fixed
 
 - A tab that runs a shell script, such as `./build.sh`, shows that it runs, as with any other program: before, it looked idle, so that the `awake` plugin, in Sleep After Jobs, let the Mac sleep through a long build. The progress and the title that a script sets go with it as it ends, and an AI agent that a script starts gets its marks on the tab.
+- So does a tab whose command is a pipeline into a shell, such as `curl … | sh`, or a shell that reads its commands from a file: before, it looked idle once the first program of the pipeline had ended. A shell that you start with `-s`, and that waits for what you type, no longer looks at work.
+- Closing a tab or a window, or quitting, asks first while a shell script runs there, as it does for any other program, also when the script waits for an answer or is between two of its programs.
 - Images that cover more than about one and a half 6K displays together, across all your windows, all show: before, one of them stayed blank, another at each frame, and Lokyr kept a processor core busy as long as they showed.
 - In the tabs of `tmux -CC`, a large paste or drop in one pane no longer holds up what you type in another: a key goes after a few hundred of the paste's commands at most, where it waited for all of them, seconds for some megabytes.
 - The settings window shows what each key does without Markdown's marks, such as the backquotes around a name or a link's address.

@@ -823,6 +823,73 @@ fn a_shell_that_runs_a_script_is_told_from_one_at_its_prompt() {
     line(&mut output, "bash -c 'echo given-$((1 + 1)); read line'");
     output.until("given-2");
     assert!(pty.foreground_runs_script());
+    line(&mut output, "");
+    output.until("deep> ");
+    // One that reads the keyboard is at its prompt, whatever it was told.
+    line(&mut output, "PS1=re'ads> ' bash --norc --noprofile -s one");
+    output.until("reads> ");
+    assert!(!pty.foreground_runs_script());
+    // And one that reads a file or a here-document is not.
+    let waits = format!(
+        "while [ ! -e '{}/go' ]; do sleep 0.01; done",
+        folder.display()
+    );
+    let file = folder.join("from-a-file");
+    std::fs::write(&file, format!("echo read-$((1 + 1))\n{waits}\n")).unwrap();
+    let go = folder.join("go");
+    let commands = [
+        format!("bash < {}", file.display()),
+        format!("bash -s one << END\n$(cat {})\nEND", file.display()),
+    ];
+    for command in commands {
+        line(&mut output, &command);
+        output.until("read-2");
+        assert!(pty.foreground_runs_script(), "{command}");
+        std::fs::write(&go, "").unwrap();
+        output.until("reads> ");
+        std::fs::remove_file(&go).unwrap();
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn a_pipeline_whose_first_program_ended_is_of_the_next_one() {
+    let folder = temp_dir("pipeline");
+    let go = folder.join("go");
+    let script = folder.join("install");
+    // Commands of the shell's own, then a program that it runs, while the
+    // program that gave them has ended.
+    let waits = format!("while [ ! -e '{}' ]; do sleep 0.01; done", go.display());
+    std::fs::write(&script, format!("echo piped-$((1 + 1))\n{waits}\n")).unwrap();
+    let bash = Program::command("/bin/bash", ["--norc", "--noprofile", "-i"]);
+    let mut options = Options::new(bash, "xterm-256color");
+    options.env.push(("PS1".into(), "own> ".into()));
+    let pty = spawn(&options).unwrap();
+    let mut output = Output::new(pty.reader().unwrap());
+    let mut writer = pty.writer().unwrap();
+    output.until("own> ");
+    let start = std::time::Instant::now();
+    let script = script.display();
+    for (command, program) in [("bash", "bash"), ("perl -ne 'print; sleep 9'", "perl")] {
+        output.text.clear();
+        writeln!(writer, "cat {script} | {command}").unwrap();
+        output.until(if program == "bash" {
+            "piped-2"
+        } else {
+            "echo piped-"
+        });
+        // Once the shell looked at the first, which ended.
+        while pty.foreground_program().as_deref() != Some(program) {
+            assert!(start.elapsed() < Duration::from_secs(10), "{program}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(pty.foreground_runs_script(), program == "bash");
+        assert!(pty.foreground_directory().is_some());
+        if program == "bash" {
+            std::fs::write(&go, "").unwrap();
+            output.until("own> ");
+        }
+    }
     std::fs::remove_dir_all(&folder).unwrap();
 }
 

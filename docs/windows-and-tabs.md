@@ -32,7 +32,7 @@ Press ⌘T: the tab bar shows two tabs, the new one in front. Press ⌘1 to show
 
 Press ⌘N, or choose Shell › New Window, to open a window. Its shell starts in the folder of the window you were in, as [`new-directory`](CONFIGURATION.md#new-directory) says. The first window opens where you last moved or resized one, as [`remember-frame`](CONFIGURATION.md#remember-frame) says, and later windows open a little down and to the right of the one you're in.
 
-Press ⇧⌘W, or choose Shell › Close Window, to close the window with all its tabs. Lokyr asks first while a program other than a shell runs in it, such as vim or a build, because closing the window ends that program.
+Press ⇧⌘W, or choose Shell › Close Window, to close the window with all its tabs. Lokyr asks first while a program other than a shell runs in it, such as vim or a build, because closing the window ends that program. A script, such as `./build.sh`, counts too · not released yet.
 
 A pane closes when its shell exits, such as after `exit`, as [`close-on-exit`](CONFIGURATION.md#close-on-exit) says. A tab closes with its last pane, and a window with its last tab. Lokyr stays open without windows, like other Mac apps: click its icon in the Dock, or press ⌘N, to open one. Set [`quit-after-last-window-closed`](CONFIGURATION.md#quit-after-last-window-closed) to `true` to quit Lokyr instead.
 
