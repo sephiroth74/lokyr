@@ -451,6 +451,62 @@ fn a_tab_s_title_is_its_folder_and_its_program_and_a_plugin_reads_its_keys() {
 }
 
 #[test]
+fn a_shell_script_marks_its_tab_running_and_a_shell_typed_does_not() {
+    // A shell at its prompt, a script of its shell's own commands, and a
+    // shell typed within the shell.
+    let folder = std::env::temp_dir().join(format!("lokyr-app-script-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = folder.join("build.sh");
+    std::fs::write(&script, "echo built-$((1 + 1)); read line\n").unwrap();
+    let mut fake = Fake::default();
+    let mut app = app(
+        Config::default(),
+        Program::command("/bin/bash", ["--norc", "--noprofile", "-i"]),
+    );
+    app.title_look = Some(Duration::from_millis(100));
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    let tab = app.workspace.tab_of(app.focused(window).unwrap()).unwrap();
+    let running = |app: &App| app.workspace.tab(tab).unwrap().marks().running;
+    let type_line = |fake: &mut Fake, app: &mut App, line: &str| {
+        let line = format!("{line}\r");
+        fake.send(
+            app,
+            window,
+            typed(lokyr_platform_core::KeyCode::KeyA, &line, false),
+        );
+    };
+    let shows = |app: &App, wanted: &str| {
+        let pane = app.pane(window);
+        (0..24).any(|row| {
+            pane.line_text(row, 0)
+                .is_some_and(|(text, _)| text.trim_end() == wanted)
+        })
+    };
+    type_line(&mut fake, &mut app, "PS1=; echo own-$((1 + 1))");
+    run_until(&mut fake, &mut app, |_, app| shows(app, "own-2"));
+    assert!(!running(&app));
+    type_line(&mut fake, &mut app, &format!("bash '{}'", script.display()));
+    run_until(&mut fake, &mut app, |_, app| running(app));
+    // Its end, as its line is read, leaves the shell at its prompt.
+    type_line(&mut fake, &mut app, "");
+    run_until(&mut fake, &mut app, |_, app| !running(app));
+    // A shell typed there is at its prompt too.
+    type_line(&mut fake, &mut app, "bash --norc --noprofile");
+    type_line(&mut fake, &mut app, "PS1=; echo typed-$((1 + 1)) $SHLVL");
+    run_until(&mut fake, &mut app, |_, app| {
+        (0..24).any(|row| {
+            app.pane(window)
+                .line_text(row, 0)
+                .is_some_and(|(text, _)| text.starts_with("typed-2"))
+        })
+    });
+    assert!(!running(&app));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn a_program_started_without_a_word_marks_its_tab_running_as_the_titles_look_again() {
     let mut fake = Fake::default();
     let mut app = app(

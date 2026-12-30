@@ -327,8 +327,9 @@ pub struct Marks {
     /// output that no input asked for came within the last few seconds,
     /// [`PRINTING`].
     pub printing: bool,
-    /// A program other than a shell runs in the foreground of one of its
-    /// panes, as the app finds it, whichever has the keyboard.
+    /// A program other than a shell at its prompt runs in the foreground
+    /// of one of its panes, a shell's script too, as the app finds it,
+    /// whichever has the keyboard.
     pub running: bool,
     /// Its split pane's program shows the alternate screen, as the app
     /// finds it with `running`.

@@ -6,6 +6,7 @@ mod closing;
 mod held;
 mod io;
 mod keys;
+mod script;
 mod wake;
 
 use std::collections::BTreeMap;
@@ -23,6 +24,7 @@ pub use ahead::{Batch, Next, Pusher, ReadAhead, Waker};
 pub use held::HeldFile;
 pub use io::{PtyReader, PtyWriter};
 pub use keys::{INTERRUPT, Keys, ask_terminal, output_size};
+use script::Script;
 
 use crate::{Error, Exit, Options, Program, Size};
 
@@ -367,6 +369,31 @@ impl Pty {
         program_name(self.foreground_process()?)
     }
 
+    /// Whether the program in the terminal's foreground, of
+    /// [`Pty::foreground_program`], is a shell that runs a script, or
+    /// commands given with its arguments, as `./build.sh`, `bash -c` or
+    /// `bash -s` of a here-document do, rather than one at its prompt, as
+    /// the terminal's own or one that the user started in it; false of any
+    /// other program. The commands of a shell in the group of the
+    /// terminal's first process are how the terminal starts, as `login`
+    /// starts the user's shell, and count for none; a script there does.
+    /// A look at the process's arguments, a few microseconds, at each call:
+    /// the same process may be the other a moment later, as a script that
+    /// ends of `exec bash` leaves a prompt.
+    pub fn foreground_runs_script(&self) -> bool {
+        let Some(process) = self.foreground_process() else {
+            return false;
+        };
+        let Some(shell) = program_name(process).filter(|name| at_prompt(name)) else {
+            return false;
+        };
+        match script::of_shell(&shell, &arguments_of(process, MOST_SHELL_ARGUMENTS)) {
+            Some(Script::File(_)) => true,
+            Some(Script::Commands) => self.foreground_process_group() != Some(self.pid),
+            None => false,
+        }
+    }
+
     /// The process of the program in the terminal's foreground: its process
     /// group's first process; or, where that is the terminal's first
     /// process of a login shell's, as `login` that runs a command of a
@@ -481,7 +508,7 @@ impl Pty {
     /// ids: its executable's file name, its first argument's, as a link
     /// names it, and, of an interpreter, its script's or its module's, as
     /// `node /opt/homebrew/bin/gemini` runs `gemini` and `python3 -m aider`
-    /// runs `aider`; each once, empty ones left out, so that a process of
+    /// runs `aider`, or of a shell, its script's, as `sh ~/bin/claude`; each once, empty ones left out, so that a process of
     /// no name that reads has none. The processes past [`MOST_NAMED`] have
     /// none either. It reads each process's arguments, which takes some
     /// microseconds a process: a look as the foreground's group changes,
@@ -508,7 +535,16 @@ impl Pty {
                         .first()
                         .and_then(|first| file_name(first))
                         .is_some_and(|first| is_interpreter(&first));
-                let script = interpreter.then(|| script_of(&arguments)).flatten();
+                let script = if interpreter {
+                    script_of(&arguments)
+                } else if at_prompt(&process.name) {
+                    match script::of_shell(&process.name, &arguments) {
+                        Some(Script::File(path)) => Some(path),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
                 let candidates = [
                     Some(process.name.as_str()),
                     arguments.first().map(String::as_str),
@@ -533,6 +569,10 @@ const MOST_NAMED: usize = 16;
 /// The most arguments of a process that [`arguments`] reads: the program's
 /// name, and those of an interpreter before its script's.
 const MOST_ARGUMENTS: usize = 8;
+
+/// The most arguments of a shell that [`Pty::foreground_runs_script`]
+/// reads: its name, and its options before its script's.
+const MOST_SHELL_ARGUMENTS: usize = 32;
 
 /// The most arguments of a program that [`Pty::foreground_arguments`]
 /// reads.
