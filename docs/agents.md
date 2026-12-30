@@ -4,7 +4,7 @@ Lokyr knows the AI coding agents that run in its panes, as Claude Code, Codex, G
 
 ## What a tab shows
 
-Lokyr recognizes an agent by its program in the pane's foreground: Claude Code, Codex, Gemini CLI, OpenCode, Aider, Cursor's agent, Copilot, Amp, Goose, Qwen, Crush and Droid, as [`[agents] programs`](CONFIGURATION.md#programs) lists them, and any program that you add there; and any program that tells its status, as [below](#programs-that-tell-their-status). An agent that a shell script starts counts too. · not released yet Its tab then shows one of three marks:
+Lokyr recognizes an agent by its program in the pane's foreground: Claude Code, Codex, Gemini CLI, OpenCode, Aider, Cursor's agent, Copilot, Amp, Goose, Qwen, Crush and Droid, as [`[agents] programs`](CONFIGURATION.md#programs) lists them, and any program that you add there; and any program that tells its status, as [below](#programs-that-tell-their-status). An agent that a shell script starts counts too. · Since 1.10.1 Its tab then shows one of three marks:
 
 - **At work**, a sparkle: while the agent prints of its own, apart from the echo of your keys, tells a progress, or turns its title's spinner.
 - **Waiting for you**, a dot: once it asks for you, by a notification of its own or its bell, as when it asks for a permission, and until you type into its pane. The tab's tooltip tells what it asked, as "Claude needs your permission to use Bash", and in a tab of several panes a ring goes round the pane that waits.

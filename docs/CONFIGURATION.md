@@ -1740,8 +1740,8 @@ The variant of Lokyr's icon that shows in the Dock and the app switcher while Lo
 | `"crab"`, `"crab-dark"`, `"jormungandr"`, `"jormungandr-clay"`, `"jormungandr-clay-blue"`, `"jormungandr-clay-dark"`, `"jormungandr-sticker"`, `"jormungandr-sticker-2"`, `"laguz"` | `"jormungandr"` |
 
 - `"jormungandr"` is Lokyr's serpent as a ring around the prompt, and `"jormungandr-sticker"` and `"jormungandr-sticker-2"` draw it as a sticker; `"laguz"` is the rune of water.
-- `"jormungandr-clay"` and `"jormungandr-clay-blue"` show the serpent in clay behind a terminal, on cream and on light blue, and `"jormungandr-clay-dark"` shows it placing the cursor · not released yet.
-- `"crab"` is the crab of Rust, the language that Lokyr is written in, holding a terminal, and `"crab-dark"` shows it placing the cursor · not released yet.
+- `"jormungandr-clay"` and `"jormungandr-clay-blue"` show the serpent in clay behind a terminal, on cream and on light blue, and `"jormungandr-clay-dark"` shows it placing the cursor · Since 1.10.1.
+- `"crab"` is the crab of Rust, the language that Lokyr is written in, holding a terminal, and `"crab-dark"` shows it placing the cursor · Since 1.10.1.
 - A new variant applies at once, as you save the file.
 - Kept in the Dock, Lokyr shows the variant there after it quits too, through a Dock tile plug-in in the app; the Finder and the Apps launcher show `"jormungandr"` whatever the key says: they show the app's own icon, which an app cannot change without changing the app itself, which would break its signature.
 - A name that is not one of Lokyr's variants keeps the default, and the log names the variants; the rest of the file applies.

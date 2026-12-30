@@ -8,6 +8,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-30
+
 ### Added
 
 - Five icons in clay for the Dock: Lokyr's serpent, `jormungandr-clay`, `jormungandr-clay-blue` and `jormungandr-clay-dark`, and the crab of Rust, `crab` and `crab-dark`.
@@ -27,6 +29,12 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - Deleting the first word of a command at the prompt, as with ⌥D at the line's start, no longer loses the suggestions, the names of the completions popup and the clicks that move the cursor until the next prompt.
 - → accepts a suggestion, and the completions popup inserts the name that you choose, after a key that sends the shell a text of yours and shows nothing, such as a ⌘→ bound to go to the line's end, or a Tab that completes nothing.
 - The icons that you choose with `[app] icon`, such as `laguz`, have in the Dock the size, the corners and the edge that macOS gives the icons of the other apps.
+
+### Security
+
+- Lokyr now tells where the name of an image's file comes from as the name arrives, rather than as it draws the image. A program on a server, in a container or in another terminal, which Lokyr doesn't let read an image of your Mac by its path, could have one read by ending right after it named it, while Lokyr was still behind on its output.
+- What a plugin asks of Lokyr in one call holds 64 MiB at most, and the texts of what it declares, such as its commands and its keys, 1 MiB: past them, Lokyr refuses the rest, so that a plugin can't make it take gigabytes of memory.
+- The windows of the man pages and the floating panes that a plugin opens through the app's commands count among the panes that a plugin may open, 16 in a call and 64 in a second, as the others do.
 
 ## [1.10.0] - 2026-12-29
 
@@ -741,7 +749,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/sephiroth74/lokyr/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/sephiroth74/lokyr/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/sephiroth74/lokyr/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...v1.9.0
