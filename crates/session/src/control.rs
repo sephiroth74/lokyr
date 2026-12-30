@@ -29,9 +29,10 @@
 //! line that the owner gave in its pane, after tmux's last line, before
 //! what the program writes next, as a shell's prompt.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use lokyr_tmux::{
     CAPTURE_COMMANDS, Client, Command, Event, Layout, Notification, PaneId, PaneState, Reply,
@@ -50,6 +51,13 @@ pub const MOST_HELD_OUTPUT: usize = 4 << 20;
 /// which a new layout asks none, as a tmux that answers not would let
 /// them fill memory.
 const MOST_SIZING: usize = 1024;
+
+/// The most bytes of the panes' input, as tmux's commands, that tmux has
+/// not answered yet, past which a paste or a drop waits: few, as a key
+/// typed in another pane goes after them, wherever they wait, in the
+/// queue, in `ssh` or in tmux; some hundreds of commands, so that a tmux
+/// far away still takes many at a time.
+pub(crate) const MOST_UNANSWERED: usize = 128 << 10;
 
 /// The most of tmux's notifications that wait for the owner, past which
 /// the next are dropped and the owner told [`ControlEvent::Lost`], as an
@@ -92,6 +100,10 @@ pub(crate) struct Control {
     /// whether it came, of the control mode under way: taken under the
     /// client's lock, so that they keep their order.
     answer: Mutex<Answer>,
+    /// The panes' input that tmux has not answered yet.
+    typed: Mutex<Typed>,
+    /// Told as tmux answers some of it, and as the control mode ends.
+    answered: Condvar,
     /// Whether the owner asked the control mode to end, which the I/O
     /// thread does.
     end_asked: AtomicBool,
@@ -129,6 +141,21 @@ struct Answer {
     /// as its client leaves, so that what follows would reach the program
     /// that reads the terminal next, as the shell.
     detached: bool,
+}
+
+/// The commands of the panes' input sent whose replies have not come, in
+/// order, each its tag and its bytes, and their bytes, all of them.
+#[derive(Debug, Default)]
+struct Typed {
+    commands: VecDeque<(u64, usize)>,
+    bytes: usize,
+}
+
+impl Typed {
+    /// Whether a command of `bytes` more fits within [`MOST_UNANSWERED`].
+    fn has_room(&self, bytes: usize) -> bool {
+        self.bytes + bytes <= MOST_UNANSWERED
+    }
 }
 
 /// What the control mode's end shows: the owner's line, and tmux's reason
@@ -260,6 +287,7 @@ impl Control {
             let mut client = lock(&self.client);
             *client = Some(Client::new());
             *lock(&self.answer) = Answer::default();
+            self.forget_typed();
             self.starts.fetch_add(1, Ordering::AcqRel);
         }
         self.end_asked.store(false, Ordering::Release);
@@ -314,6 +342,7 @@ impl Control {
                     | Notification::ExtendedOutput { pane, data, .. },
                 ) => self.deliver(pane, &data),
                 Event::Reply { tag, reply } => {
+                    self.take_answer(tag);
                     if lock(&self.routes).sizing.remove(&tag) {
                         self.take_sizes(&reply);
                     } else if let Some(reply) = self.take_capture_reply(tag, reply) {
@@ -778,13 +807,62 @@ impl Control {
         self.send_of(None, command, queue)
     }
 
-    /// Sends `command` as [`Control::send`] does, in the control mode of
-    /// the number `started` alone, which [`Control::under_way`] gave.
-    pub(crate) fn send_in(&self, started: u64, command: &Command, queue: &Queue) -> Option<u64> {
-        self.send_of(Some(started), command, queue)
+    /// Sends `command`, of a pane's input, as [`Control::send`] does, in the
+    /// control mode of the number `started` alone, which
+    /// [`Control::under_way`] gave: none either, where it `waits`, of
+    /// [`MOST_UNANSWERED`] bytes of input before it.
+    pub(crate) fn send_in(
+        &self,
+        started: u64,
+        command: &Command,
+        waits: bool,
+        queue: &Queue,
+    ) -> Option<u64> {
+        self.send_of(Some((started, waits)), command, queue)
     }
 
-    fn send_of(&self, started: Option<u64>, command: &Command, queue: &Queue) -> Option<u64> {
+    /// Waits for tmux to answer the panes' input until `command` more fits,
+    /// a tenth of a second at most: whether it did as it was called, with
+    /// no wait.
+    pub(crate) fn wait_for_answers(&self, command: &Command) -> bool {
+        let bytes = command.line().len() + 1;
+        let typed = lock(&self.typed);
+        if typed.has_room(bytes) {
+            return true;
+        }
+        drop(
+            self.answered
+                .wait_timeout_while(typed, Duration::from_millis(100), |typed| {
+                    !typed.has_room(bytes)
+                })
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        false
+    }
+
+    /// Takes tmux's answer to the command of `tag`, if it is of a pane's
+    /// input.
+    fn take_answer(&self, tag: u64) {
+        let mut typed = lock(&self.typed);
+        if let Some(&(first, bytes)) = typed.commands.front()
+            && first == tag
+        {
+            typed.commands.pop_front();
+            typed.bytes -= bytes;
+            self.answered.notify_all();
+        }
+    }
+
+    /// Forgets the panes' input that tmux has not answered, as the control
+    /// mode that it went in ended.
+    fn forget_typed(&self) {
+        *lock(&self.typed) = Typed::default();
+        self.answered.notify_all();
+    }
+
+    fn send_of(&self, input: Option<(u64, bool)>, command: &Command, queue: &Queue) -> Option<u64> {
+        let started = input.map(|(started, _)| started);
+        let bytes = command.line().len() + 1;
         let mut client = lock(&self.client);
         if started.is_some_and(|started| started != self.starts.load(Ordering::Acquire)) {
             return None;
@@ -794,10 +872,18 @@ impl Control {
             return None;
         }
         // A tmux that reads not its commands gets no more past the bound.
-        if !self.has_room(command.line().len() + 1, queue) {
+        if !self.has_room(bytes, queue) {
             return None;
         }
         let tag = self.tags.fetch_add(1, Ordering::Relaxed);
+        if let Some((_, waits)) = input {
+            let mut typed = lock(&self.typed);
+            if waits && !typed.has_room(bytes) {
+                return None;
+            }
+            typed.commands.push_back((tag, bytes));
+            typed.bytes += bytes;
+        }
         // Under the client's lock, so that the commands reach tmux in the
         // order of their tags, which their replies come in.
         self.push_command(client.send(command, tag), queue);
@@ -832,6 +918,7 @@ impl Control {
         self.end_asked.store(false, Ordering::Release);
         // What waited for a first block that never came goes nowhere.
         *lock(&self.answer) = Answer::default();
+        self.forget_typed();
         queue.hold(false);
         let routes = std::mem::take(&mut *lock(&self.routes));
         drop(routes);
@@ -934,19 +1021,25 @@ mod tests {
         let first = control.under_way().unwrap();
         assert!(
             control
-                .send_in(first, &Command::list_panes(), &queue)
+                .send_in(first, &Command::list_panes(), true, &queue)
                 .is_some()
         );
         control.feed(b"%exit\r\n", &queue);
         assert_eq!(control.under_way(), None);
-        assert_eq!(control.send_in(first, &Command::list_panes(), &queue), None);
+        assert_eq!(
+            control.send_in(first, &Command::list_panes(), true, &queue),
+            None
+        );
         control.start(&queue);
         let second = control.under_way().unwrap();
         assert_ne!(first, second);
-        assert_eq!(control.send_in(first, &Command::list_panes(), &queue), None);
+        assert_eq!(
+            control.send_in(first, &Command::list_panes(), true, &queue),
+            None
+        );
         assert!(
             control
-                .send_in(second, &Command::list_panes(), &queue)
+                .send_in(second, &Command::list_panes(), true, &queue)
                 .is_some()
         );
     }
@@ -1146,6 +1239,50 @@ mod tests {
         assert!(queue.next().is_some());
         assert_eq!(control.send(&Command::list_windows(), &queue), Some(0));
         assert!(control.capture(PaneId(1), 10, &queue));
+    }
+
+    #[test]
+    fn a_paste_waits_for_tmux_s_answers_and_a_key_goes_past_it() {
+        let (control, queue) = (Control::default(), Queue::default());
+        control.start(&queue);
+        control.feed(FIRST, &queue);
+        let started = control.under_way().unwrap();
+        let paste = Command::send_keys(PaneId(1), &[b'x'; Command::KEYS_A_LINE]).remove(0);
+        let key = Command::send_keys(PaneId(2), b"a").remove(0);
+        // The paste goes until what tmux has not answered is at its bound,
+        // the queue's writer taking all of it, as `ssh` would.
+        let mut sent = 0;
+        let mut commands = 0;
+        while control.send_in(started, &paste, true, &queue).is_some() {
+            sent += queue.next().unwrap().0.len();
+            commands += 1;
+        }
+        assert!(sent <= MOST_UNANSWERED && MOST_UNANSWERED < sent + paste.line().len() + 1);
+        assert!(!control.wait_for_answers(&paste));
+        // A key of another pane goes at once, and so do the owner's own
+        // commands.
+        assert!(control.send_in(started, &key, false, &queue).is_some());
+        assert_eq!(queue.next().unwrap().0, key.bytes());
+        assert!(control.send(&Command::list_panes(), &queue).is_some());
+        assert!(control.send_in(started, &paste, true, &queue).is_none());
+        // As tmux answers two, one goes at least, the key's in the place of
+        // the other.
+        let answer = b"%begin 1 2 1\r\n%end 1 2 1\r\n";
+        control.feed(&answer.repeat(2), &queue);
+        assert!(control.wait_for_answers(&paste));
+        let mut more = 0;
+        while control.send_in(started, &paste, true, &queue).is_some() {
+            more += 1;
+        }
+        assert!((1..=2).contains(&more), "{more}");
+        // Those of the key and of the owner's command among them.
+        control.feed(&answer.repeat(commands + more), &queue);
+        assert_eq!(lock(&control.typed).bytes, 0);
+        assert!(lock(&control.typed).commands.is_empty());
+        // None of an ended control mode counts in the next.
+        assert!(control.send_in(started, &paste, true, &queue).is_some());
+        control.feed(b"%exit\r\n", &queue);
+        assert_eq!(lock(&control.typed).bytes, 0);
     }
 
     #[test]

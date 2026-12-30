@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- In the tabs of `tmux -CC`, a large paste or drop in one pane no longer holds up what you type in another: a key goes after a few hundred of the paste's commands at most, where it waited for all of them, seconds for some megabytes.
+
 ## [1.10.0] - 2026-12-29
 
 ### Added

@@ -484,17 +484,24 @@ impl Write for TmuxInput {
         }
         let shared = self.shared()?;
         let pending = std::mem::take(&mut self.pending);
-        for command in lokyr_tmux::Command::send_keys(self.pane, &pending) {
+        let commands = lokyr_tmux::Command::send_keys(self.pane, &pending);
+        for (at, command) in commands.iter().enumerate() {
+            // A paste or a drop waits for tmux to answer some of what went
+            // before, so that a key of another pane, a command alone, which
+            // does not, is behind little of it.
+            let waits = at > 0;
             // A full queue's room waited for, as a terminal's own writes
             // wait for a program that reads not; the control mode's end
             // ends the wait.
             while shared
                 .control
-                .send_in(self.started, &command, &shared.queue)
+                .send_in(self.started, command, waits, &shared.queue)
                 .is_none()
             {
                 self.shared()?;
-                shared.queue.wait_for_room();
+                if !waits || shared.control.wait_for_answers(command) {
+                    shared.queue.wait_for_room();
+                }
             }
         }
         Ok(())
