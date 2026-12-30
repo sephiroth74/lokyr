@@ -3,8 +3,8 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use lokyr_pty::{Exit, Program, Size};
@@ -199,6 +199,19 @@ fn matched_here(terminal: &Terminal, matched: &TriggerMatch) -> bool {
     terminal.is_alternate_screen() == matched.alternate && terminal.origin().epoch == matched.epoch
 }
 
+/// A paste, or a text of a command's, that went to a program: how many
+/// slices of its output had been parsed by then, and when.
+#[derive(Debug)]
+struct Sent {
+    slices: u64,
+    at: Instant,
+}
+
+/// `mutex`'s value, whether or not a thread panicked with it.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The most highlights, and marks, of the triggers' matches that wait
 /// behind the alternate screen, past which the oldest go.
 const MOST_BEHIND: usize = 1024;
@@ -390,9 +403,9 @@ pub struct Pane {
     /// `line-changed` told it.
     line_seen: Option<terminal::TypedLine>,
     line_row: Option<i64>,
-    /// Whether a paste or a text of a command's went to the program, and
-    /// no frame showed what it made of it yet.
-    sent_unseen: AtomicBool,
+    /// The last paste or text of a command's that went to the program, until
+    /// a frame shows the output that came since.
+    sent_unseen: Mutex<Option<Sent>>,
     line_told: Option<TypedLine>,
     /// Whether the shell that shows that line suggests lines of its own.
     line_suggested: bool,
@@ -729,7 +742,7 @@ impl Pane {
             tells_entered: false,
             line_seen: None,
             line_row: None,
-            sent_unseen: AtomicBool::new(false),
+            sent_unseen: Mutex::new(None),
             line_told: None,
             line_suggested: false,
             line_completed: false,
@@ -1300,6 +1313,8 @@ impl Pane {
         {
             self.behind.come_back(&mut session.lock());
         }
+        // Counted before the copy, which holds what each of them did.
+        let slices = self.session.as_ref().map_or(0, Session::slices);
         let copied = self
             .session
             .as_ref()
@@ -1307,13 +1322,15 @@ impl Pane {
         if let Some(copied) = copied {
             self.selection_touched.store(false, Ordering::Relaxed);
             self.images_due = copied.images_due;
+            // The output may change no row, as a cursor that moves alone, or
+            // a bell.
+            lock(&self.sent_unseen).take_if(|sent| sent.slices < slices);
         }
         let updated = copied.is_some_and(|copied| copied.rows > 0);
         // Output may follow a change of the settings of a terminal
         // elsewhere, as a password's prompt follows its echo turned off.
         if updated {
             self.look_at_input_again();
-            self.sent_unseen.store(false, Ordering::Relaxed);
         }
         updated
     }
@@ -2653,8 +2670,8 @@ impl Pane {
     /// brings the view back to the screen, but to a read-only pane's.
     pub fn send_text(&self, text: &str) {
         if let Some(session) = self.writable() {
+            self.note_sent(Instant::now());
             session.send(text);
-            self.sent_unseen.store(true, Ordering::Relaxed);
         }
     }
 
@@ -2662,16 +2679,24 @@ impl Pane {
     /// characters but tab and the line breaks, but into a read-only pane.
     pub fn paste(&self, text: &str) {
         if let Some(session) = self.writable() {
+            self.note_sent(Instant::now());
             session.paste(text);
-            self.sent_unseen.store(true, Ordering::Relaxed);
         }
     }
 
-    /// Whether a paste, or a text of a command's, went to the program since
-    /// the last frame that its output changed: the line typed at the prompt
-    /// may be another than the one that shows.
-    pub fn sent_unseen(&self) -> bool {
-        self.sent_unseen.load(Ordering::Relaxed)
+    /// Notes that a paste, or a text of a command's, goes to the program at
+    /// `at`, which [`Pane::sent_unseen`] tells.
+    pub fn note_sent(&self, at: Instant) {
+        let slices = self.session.as_ref().map_or(0, Session::slices);
+        *lock(&self.sent_unseen) = Some(Sent { slices, at });
+    }
+
+    /// When the last paste, or text of a command's, went to the program, if
+    /// no frame showed the output that came after it yet: the line typed at
+    /// the prompt may be another than the one that shows. It may stay so, as
+    /// of a key that the program prints nothing for.
+    pub fn sent_unseen(&self) -> Option<Instant> {
+        lock(&self.sent_unseen).as_ref().map(|sent| sent.at)
     }
 
     /// The marks of the searches' matches that the view shows, along the
