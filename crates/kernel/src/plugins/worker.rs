@@ -6,7 +6,7 @@
 //! call begins once the one before it ended, so that the host keeps each
 //! call's writes, which it applies as the call returns.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -252,12 +252,10 @@ impl Worker {
     /// Asks for the events held while it activated, as its activation
     /// ended, as `focused` has the focus: those for it and those of the
     /// names of `subscribed`, before the calls that wait.
-    pub(super) fn activated(&mut self, subscribed: &[String], focused: Option<WindowId>) {
+    pub(super) fn activated(&mut self, subscribed: &BTreeSet<String>, focused: Option<WindowId>) {
         let batch: Vec<Event> = std::mem::take(&mut self.held)
             .into_iter()
-            .filter(|(to, event)| {
-                to.is_some() || subscribed.iter().any(|name| name == event.name())
-            })
+            .filter(|(to, event)| to.is_some() || subscribed.contains(event.name()))
             .map(|(_, event)| event)
             .collect();
         if !batch.is_empty() {

@@ -37,6 +37,39 @@ pub struct Command {
     pub when: Option<String>,
 }
 
+impl Command {
+    /// What the command counts for against
+    /// [`MOST_DECLARED_BYTES`](crate::host::MOST_DECLARED_BYTES).
+    pub fn declared_bytes(&self) -> usize {
+        let texts = [&self.name, &self.title].map(|text| declared(text));
+        let when = self.when.as_deref().map_or(0, declared);
+        let capabilities = self.capabilities.iter();
+        let params = self.params.iter().map(|param| {
+            declared(&param.name) + param.default.as_ref().map_or(0, Value::declared_bytes)
+        });
+        texts.into_iter().sum::<usize>()
+            + when
+            + capabilities
+                .map(|capability| declared(&capability.to_string()))
+                .sum::<usize>()
+            + params.sum::<usize>()
+    }
+}
+
+/// What a text of a declaration counts for against
+/// [`MOST_DECLARED_BYTES`](crate::host::MOST_DECLARED_BYTES): its bytes,
+/// and as many more as the host takes to hold a text of none.
+pub(crate) fn declared(text: &str) -> usize {
+    text.len() + 32
+}
+
+/// What a declaration's arguments count for, each its name and its value.
+pub(crate) fn declared_args(args: &Args) -> usize {
+    args.iter()
+        .map(|(name, value)| declared(name) + value.declared_bytes())
+        .sum()
+}
+
 /// A parameter of a command: its name, the kind of its value, and its
 /// default, which makes it optional.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,6 +97,15 @@ pub enum Value {
 }
 
 impl Value {
+    /// The bytes of its text, none of another value's, which its
+    /// argument's or its parameter's name counts already.
+    fn declared_bytes(&self) -> usize {
+        match self {
+            Self::String(text) => text.len(),
+            _ => 0,
+        }
+    }
+
     /// The kind of the value.
     pub fn kind(&self) -> Kind {
         match self {

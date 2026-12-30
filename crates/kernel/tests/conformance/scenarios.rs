@@ -21,18 +21,20 @@
 use std::collections::BTreeMap;
 
 use lokyr_plugin_sdk::automation;
-use lokyr_plugin_sdk::command::{Args, Capability, Category, Code, Command, Error, Value};
+use lokyr_plugin_sdk::command::{
+    Args, Capability, Category, Code, Command, Error, Kind, Param, Value,
+};
 use lokyr_plugin_sdk::event::WorkspaceEvent;
 use lokyr_plugin_sdk::host::{
     AskShell, Awake, BarPlace, Binding, Broadcast, BroadcastTo, Bytes, CapabilityDecision, Color,
-    CommandInfo, Decision, DecorationLook, Direction, Edge, FloatingPanes, GroupId, GroupInfo,
-    LEAST_DELAY, Layout, Line, LineText, MOST_DELAY, MOST_PANES_A_CALL, MOST_SEARCHES, MOST_STATE,
-    MOST_TEMPORARY_BYTES, MOST_TIMERS, MOST_WRITES, MenuBarItem, MenuItem, MenuPlace, Modifier,
-    MouseButton, MouseDoes, MouseInput, Packages, PaneId, PluginInfo, PluginState, QuickLength,
-    QuickPlace, ScreenPoint, Scroll, SearchMatch, SearchQuery, SelectionKind, SessionFolders,
-    SessionId, SessionInfo, ShellCommand, Side, StyleRun, TabId, TabInfo, TextStyle, TypedLine,
-    Underline, Viewport, WindowId, WindowInfo, check_extensions, check_file_name,
-    check_start_folder,
+    CommandInfo, DECLARED_BYTES_BOUND, Decision, DecorationLook, Direction, Edge, FloatingPanes,
+    GroupId, GroupInfo, LEAST_DELAY, Layout, Line, LineText, MOST_DECLARED_BYTES, MOST_DELAY,
+    MOST_PANES_A_CALL, MOST_SEARCHES, MOST_STATE, MOST_TEMPORARY_BYTES, MOST_TIMERS, MOST_WRITES,
+    MenuBarItem, MenuItem, MenuPlace, Modifier, MouseButton, MouseDoes, MouseInput, Packages,
+    PaneId, PluginInfo, PluginState, QuickLength, QuickPlace, ScreenPoint, Scroll, SearchMatch,
+    SearchQuery, SelectionKind, SessionFolders, SessionId, SessionInfo, ShellCommand, Side,
+    StyleRun, TabId, TabInfo, TextStyle, TypedLine, Underline, Viewport, WindowId, WindowInfo,
+    check_extensions, check_file_name, check_start_folder,
 };
 use lokyr_plugin_sdk::image::{
     CellRow, IMAGES_BOUND, Image, ImageBackground, ImageSpec, MOST_IMAGES,
@@ -268,6 +270,7 @@ pub fn all(world: &World) -> Vec<Scenario> {
         pane_changes(world, true),
         pane_changes(world, false),
         bounds(world),
+        declared_bytes(),
         panes_a_call(world),
         images(),
         cells_and_saves(world),
@@ -1088,6 +1091,73 @@ fn bounds(world: &World) -> Scenario {
             },
             ask(writes),
             ask(vec![(Request::EndSearch(NO_SEARCH), Response::Done)]),
+        ],
+    }
+}
+
+/// The bytes that a plugin's declarations hold together, over its calls: a
+/// key, a menu item and a subscription past them refused, a subscription's
+/// whole list too, until the keys taken away leave room.
+fn declared_bytes() -> Scenario {
+    let long = |bytes: usize| "x".repeat(bytes);
+    let half = MOST_DECLARED_BYTES / 2;
+    let bind = |keys: &str, bytes: usize| {
+        Request::Bind(Binding {
+            keys: keys.to_owned(),
+            command: "conformer.say".to_owned(),
+            args: Args::from([("text".to_owned(), Value::String(long(bytes)))]),
+            when: None,
+        })
+    };
+    let hears = |bytes: usize| {
+        let long = format!("conformer.{}", long(bytes));
+        Request::Subscribe(vec!["conformer.short".to_owned(), long])
+    };
+    let say = Command {
+        name: "conformer.say".to_owned(),
+        title: "Say".to_owned(),
+        params: vec![Param {
+            name: "text".to_owned(),
+            kind: Kind::String,
+            default: None,
+        }],
+        ..ask_command()
+    };
+    let past = || failed(Code::Failed, DECLARED_BYTES_BOUND);
+    Scenario {
+        name: "the bytes of a plugin's declarations, bounded over its calls".to_owned(),
+        capabilities: None,
+        subscriptions: Vec::new(),
+        steps: vec![
+            ask(vec![
+                (Request::RegisterCommand(say), Response::Done),
+                (bind("cmd+k", half), Response::Done),
+            ]),
+            ask(vec![
+                (bind("cmd+shift+k", half), past()),
+                (hears(half), past()),
+                (
+                    Request::AddMenuItem(MenuItem {
+                        place: MenuPlace::PaneContext,
+                        command: "conformer.say".to_owned(),
+                        args: Args::from([("text".to_owned(), Value::String(long(half)))]),
+                        title: None,
+                        submenu: None,
+                        ticked: false,
+                    }),
+                    past(),
+                ),
+                // The key made already changes nothing, nor counts again.
+                (bind("cmd+k", half), Response::Done),
+                (bind("cmd+shift+k", half - 4096), Response::Done),
+            ]),
+            ask(vec![
+                (hears(4096), past()),
+                (Request::Unbind("cmd+k".to_owned()), Response::Done),
+                (hears(4096), Response::Done),
+                (hears(4096), Response::Done),
+                (bind("cmd+k", half), past()),
+            ]),
         ],
     }
 }

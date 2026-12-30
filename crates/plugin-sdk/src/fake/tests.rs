@@ -2014,6 +2014,42 @@ fn a_declaration_made_already_changes_nothing_and_a_plugin_s_are_bounded() {
 }
 
 #[test]
+fn a_plugin_s_declarations_hold_a_bounded_text_over_its_calls() {
+    let mut host = FakeHost::new("acme/probe");
+    let long = "x".repeat(host::MOST_DECLARED_BYTES / 2);
+    let title = long.clone();
+    let mut binds = Probe::new(move |cx, _| {
+        cx.bind(Binding {
+            keys: "cmd+k".to_owned(),
+            command: "probe.go".to_owned(),
+            args: Args::from([(
+                "text".to_owned(),
+                crate::command::Value::String(long.clone()),
+            )]),
+            when: None,
+        })
+    });
+    host.activate(&mut binds).unwrap();
+    // The same key, which counts once.
+    for _ in 0..3 {
+        host.command(&mut binds, "probe.go", Args::new()).unwrap();
+    }
+    let mut hears = Probe::new(move |cx, _| cx.subscribe(&[&format!("probe.{title}")]));
+    let error = host
+        .command(&mut hears, "probe.go", Args::new())
+        .unwrap_err();
+    assert_eq!(error.message, host::DECLARED_BYTES_BOUND);
+    let mut frees = Probe::new(|cx, _| cx.unbind("cmd+k"));
+    host.command(&mut frees, "probe.go", Args::new()).unwrap();
+    host.command(&mut hears, "probe.go", Args::new()).unwrap();
+    assert!(
+        host.subscriptions()
+            .last()
+            .is_some_and(|name| name.len() > host::MOST_DECLARED_BYTES / 2)
+    );
+}
+
+#[test]
 fn a_menu_item_added_again_of_another_tick_changes_its_tick() {
     let mut host = FakeHost::new("acme/probe");
     let ticked = Rc::new(RefCell::new(false));

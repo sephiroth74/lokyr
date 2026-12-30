@@ -810,13 +810,18 @@ struct State {
     /// its name without a manifest.
     namespace: String,
     /// The names of the events that it subscribed to.
-    subscribed: Vec<String>,
+    subscribed: BTreeSet<String>,
     commands: Vec<Command>,
-    bindings: Vec<Binding>,
-    /// Its bindings of keys taken from every app, each of its command.
-    global_bindings: Vec<(keymap::Combo, Invocation)>,
+    /// Its bindings, each with what it counts for in `declared_bytes`.
+    bindings: Vec<(Binding, usize)>,
+    /// Its bindings of keys taken from every app, each of its command, and
+    /// with what it counts for in `declared_bytes`.
+    global_bindings: Vec<((keymap::Combo, Invocation), usize)>,
     /// Its items of the menus, in their order.
     menu_items: Vec<host::MenuItem>,
+    /// What its commands, its bindings, its menus' items and its
+    /// subscriptions hold, [`host::MOST_DECLARED_BYTES`] at most.
+    declared_bytes: usize,
     /// When it opened its last panes, within the last second of the host's
     /// time, [`host::MOST_PANES_A_SECOND`] at most.
     opened: std::collections::VecDeque<Instant>,
@@ -2086,11 +2091,12 @@ impl Plugins {
                 granted,
                 uses,
                 namespace,
-                subscribed: Vec::new(),
+                subscribed: BTreeSet::new(),
                 commands: Vec::new(),
                 bindings: Vec::new(),
                 global_bindings: Vec::new(),
                 menu_items: Vec::new(),
+                declared_bytes: 0,
                 opened: std::collections::VecDeque::new(),
                 catalogs,
                 texts: RefCell::new(None),
@@ -2775,13 +2781,17 @@ impl Plugins {
     /// The bindings of the active plugins, in their order, which the
     /// keymap takes after the app's and before the config's.
     pub fn bindings(&self) -> impl Iterator<Item = &Binding> {
-        self.active().flat_map(|state| &state.bindings)
+        self.active()
+            .flat_map(|state| &state.bindings)
+            .map(|(binding, _)| binding)
     }
 
     /// The bindings of keys taken from every app of the active plugins, in
     /// their order, which the app takes after the config's.
     pub fn global_bindings(&self) -> impl Iterator<Item = &(keymap::Combo, Invocation)> {
-        self.active().flat_map(|state| &state.global_bindings)
+        self.active()
+            .flat_map(|state| &state.global_bindings)
+            .map(|(binding, _)| binding)
     }
 
     /// The commands of the active plugins, which a registry made anew, as
@@ -4207,7 +4217,7 @@ impl Plugins {
                 .iter()
                 .filter(|(to, event)| match to {
                     Some(to) => to == name,
-                    None => subscribed.iter().any(|name| name == event.name()),
+                    None => subscribed.contains(event.name()),
                 })
                 .map(|(_, event)| event.clone())
                 .collect();
@@ -4272,8 +4282,7 @@ impl Plugins {
     /// waiting plugin's trigger names them, which the app then tells, as
     /// the pointer's, whose moves cost wakeups.
     pub fn subscribes(&self, name: &str) -> bool {
-        self.active()
-            .any(|state| state.subscribed.iter().any(|subscribed| subscribed == name))
+        self.active().any(|state| state.subscribed.contains(name))
             || self.entries.iter().any(|entry| {
                 entry.state.waits()
                     && entry
@@ -4292,7 +4301,7 @@ impl Plugins {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         for state in self.active() {
-            if state.subscribed.iter().any(|subscribed| subscribed == name) {
+            if state.subscribed.contains(name) {
                 (&state.name, state.starts).hash(&mut hasher);
             }
         }
@@ -5239,6 +5248,7 @@ fn stop(
     clear_leftovers(state, context, out);
     state.views.clear();
     state.subscribed.clear();
+    state.declared_bytes = 0;
     state.bar_place = host::BarPlace::default();
     state.status_bar_side = None;
     state.window_places.clear();
@@ -6462,7 +6472,7 @@ fn release_cursors(state: &mut State, workspace: &Workspace) {
 }
 
 /// Disables the plugin of `state`: its commands leave `registry`, and its
-/// bindings and its menus' items go.
+/// bindings and its menus' items go, its subscriptions alone staying.
 fn disable(state: &mut State, registry: &mut Registry, declarations_changed: &mut bool) {
     state.status = Status::Disabled;
     state.woken.clear();
@@ -6479,6 +6489,11 @@ fn disable(state: &mut State, registry: &mut Registry, declarations_changed: &mu
     state.bindings.clear();
     state.global_bindings.clear();
     state.menu_items.clear();
+    state.declared_bytes = state
+        .subscribed
+        .iter()
+        .map(|name| host::subscription_bytes(name))
+        .sum();
 }
 
 /// Whether the plugin of `runner` activates on its thread.
@@ -9171,6 +9186,16 @@ impl Host<'_, '_> {
         Ok(())
     }
 
+    /// What the plugin's declarations hold with a new one of `bytes`, which
+    /// is refused past [`host::MOST_DECLARED_BYTES`].
+    fn declared_with(&self, bytes: usize) -> Result<usize, Error> {
+        let held = self.state.declared_bytes.saturating_add(bytes);
+        if held > host::MOST_DECLARED_BYTES {
+            return Err(Error::new(Code::Failed, host::DECLARED_BYTES_BOUND));
+        }
+        Ok(held)
+    }
+
     /// Takes `request`, a declaration of the plugin's commands, its keys,
     /// its subscriptions, its timers or the double tap that it hears, at
     /// once: a command, a key or an item
@@ -9194,6 +9219,7 @@ impl Host<'_, '_> {
                 if self.state.uses.is_some() {
                     self.of_its_namespace(&command.name)?;
                 }
+                let held = self.declared_with(command.declared_bytes())?;
                 // A command of its manifest, which showed as it waited for
                 // its trigger, takes its place.
                 if self.context.registry.owner(&command.name) == Some(self.state.name.as_str())
@@ -9208,6 +9234,7 @@ impl Host<'_, '_> {
                 self.context
                     .registry
                     .register_for(command.clone(), &self.state.name)?;
+                self.state.declared_bytes = held;
                 self.state.commands.push(command);
                 *self.declarations_changed = true;
             }
@@ -9228,6 +9255,7 @@ impl Host<'_, '_> {
                     )));
                 }
                 self.check_binding(&binding)?;
+                let bytes = binding.declared_bytes();
                 let global = (
                     combo,
                     Invocation {
@@ -9235,8 +9263,10 @@ impl Host<'_, '_> {
                         args: binding.args,
                     },
                 );
-                if !self.state.global_bindings.contains(&global) {
-                    self.state.global_bindings.push(global);
+                let mut kept = self.state.global_bindings.iter();
+                if !kept.any(|(kept, _)| *kept == global) {
+                    self.state.declared_bytes = self.declared_with(bytes)?;
+                    self.state.global_bindings.push((global, bytes));
                     *self.declarations_changed = true;
                 }
             }
@@ -9260,6 +9290,7 @@ impl Host<'_, '_> {
                         .map_err(invalid)?;
                 }
                 self.check_binding(&binding)?;
+                let bytes = binding.declared_bytes();
                 let binding = Binding {
                     keys,
                     invocation: Invocation {
@@ -9268,23 +9299,33 @@ impl Host<'_, '_> {
                     },
                     when,
                 };
-                if !self.state.bindings.contains(&binding) {
-                    self.state.bindings.push(binding);
+                let mut kept = self.state.bindings.iter();
+                if !kept.any(|(kept, _)| *kept == binding) {
+                    self.state.declared_bytes = self.declared_with(bytes)?;
+                    self.state.bindings.push((binding, bytes));
                     *self.declarations_changed = true;
                 }
             }
             Asked::Unbind(keys) => {
                 let (global, keys) = keymap::keys_of(&keys)
                     .map_err(|message| Error::new(Code::InvalidBinding, message))?;
-                let (bindings, globals) =
-                    (&mut self.state.bindings, &mut self.state.global_bindings);
-                let made = bindings.len() + globals.len();
+                let state = &mut *self.state;
+                let mut gone = 0;
+                let mut goes = |goes: bool, bytes: usize| {
+                    gone += if goes { bytes } else { 0 };
+                    !goes
+                };
                 if global {
-                    globals.retain(|(combo, _)| combo.canonical() != keys[0]);
+                    state
+                        .global_bindings
+                        .retain(|((combo, _), bytes)| goes(combo.canonical() == keys[0], *bytes));
                 } else {
-                    bindings.retain(|binding| !keymap::same_keys(&binding.keys, &keys));
+                    state.bindings.retain(|(binding, bytes)| {
+                        goes(keymap::same_keys(&binding.keys, &keys), *bytes)
+                    });
                 }
-                if bindings.len() + globals.len() != made {
+                if gone > 0 {
+                    state.declared_bytes -= gone;
                     *self.declarations_changed = true;
                 }
             }
@@ -9315,6 +9356,7 @@ impl Host<'_, '_> {
                     }
                     Some(_) => {}
                     None => {
+                        self.state.declared_bytes = self.declared_with(item.declared_bytes())?;
                         self.state.menu_items.push(item);
                         *self.declarations_changed = true;
                     }
@@ -9332,11 +9374,11 @@ impl Host<'_, '_> {
                         ),
                     ));
                 }
-                for name in names {
-                    if !self.state.subscribed.contains(&name) {
-                        self.state.subscribed.push(name);
-                    }
-                }
+                let mut new: BTreeSet<String> = names.into_iter().collect();
+                new.retain(|name| !self.state.subscribed.contains(name));
+                let bytes = new.iter().map(|name| host::subscription_bytes(name)).sum();
+                self.state.declared_bytes = self.declared_with(bytes)?;
+                self.state.subscribed.append(&mut new);
             }
             Asked::StartTimer { delay, repeats } => {
                 if delay > host::MOST_DELAY {
