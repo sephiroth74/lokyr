@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Added
+
+- Five icons in clay for the Dock: Lokyr's serpent, `jormungandr-clay`, `jormungandr-clay-blue` and `jormungandr-clay-dark`, and the crab of Rust, `crab` and `crab-dark`.
+
 ### Fixed
 
 - In the Settings window, Lokyr's icon and its language are chosen from a menu of the ones it has, in place of a field where you had to know their names; the guide to the config names every icon too.
