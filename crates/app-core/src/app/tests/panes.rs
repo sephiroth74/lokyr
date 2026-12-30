@@ -1404,6 +1404,56 @@ fn a_program_s_inline_image_draws_over_its_cells_backgrounds_and_under_its_text_
 }
 
 #[test]
+fn the_images_of_two_panes_past_their_pictures_budget_all_draw_and_ask_for_no_frame() {
+    let image = |name: &str| {
+        shell(&format!(
+            "printf '\\033Pq\"1;1;20;40#1;2;100;0;0#1!20~-!20~-!20~-!20~-!20~-!20~-!20~\\033\\\\'; \
+             echo; echo ready-{name}; read line",
+        ))
+    };
+    let (mut fake, mut app, window, a, _) =
+        two_panes_of(Config::default(), image("a"), &image("b"), true);
+    // Of neither whole.
+    app.inline_images.set_budget(1);
+    let pictures = |app: &App| {
+        let items = &app.windows[&window].shown.as_ref().expect("a frame").items;
+        let of = |item: &Item| match item {
+            Item::Picture { picture, .. } => Some(*picture),
+            _ => None,
+        };
+        items.iter().filter_map(of).collect::<Vec<_>>()
+    };
+    fake.send(&mut app, window, WindowEvent::Frame);
+    let first = pictures(&app);
+    assert_eq!(first.len(), 2);
+    for _ in 0..3 {
+        fake.send(&mut app, window, WindowEvent::Frame);
+        assert_eq!(pictures(&app), first, "the same pictures");
+    }
+    assert!(!app.inline_images.has_made());
+    // Behind another tab, they go as a picture there needs the room.
+    let shown = app.windows[&window].window;
+    let grid = app.workspace.pane(a).unwrap().grid();
+    let other = app.spawn_pane(
+        &fake,
+        &image("c"),
+        &Environment::default(),
+        grid,
+        &lokyr_vt_core::terminal::Colors::default(),
+    );
+    let c = other.id();
+    let tab = app.workspace.open_tab(shown, other, 1).unwrap();
+    app.workspace.activate_tab(tab);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    run_until(&mut fake, &mut app, |_, app| {
+        screen_of(app, c).contains("ready-c")
+    });
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert_eq!(pictures(&app).len(), 1);
+    assert_eq!(app.inline_images.held(), 1);
+}
+
+#[test]
 fn a_program_s_sixel_image_draws_under_its_text_over_the_cells_that_its_pixels_cover() {
     // A red sixel image of 20 by 40 pixels, then the line that the panes
     // wait for.

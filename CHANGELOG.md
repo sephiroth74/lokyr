@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- Images that cover more than about one and a half 6K displays together, across all your windows, all show: before, one of them stayed blank, another at each frame, and Lokyr kept a processor core busy as long as they showed.
+
 ## [1.10.0] - 2026-12-29
 
 ### Added

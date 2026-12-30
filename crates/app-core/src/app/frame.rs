@@ -1795,6 +1795,13 @@ impl<B: Backend> App<B> {
         let mut floating_drawn: Vec<(PaneId, Vec<Item>, Vec<Item>)> = Vec::new();
         {
             let renderer = &mut drawing.renderer;
+            let has_images = !snapshot.images().is_empty()
+                || others
+                    .iter()
+                    .any(|(pane, _)| !pane.snapshot().images().is_empty());
+            if has_images || !self.inline_images.is_empty() {
+                self.inline_images.show_in(showing(&self.workspace));
+            }
             let cell_size = (cell.width, cell.height);
             let shown = std::iter::once((snapshot, (x, y), (grid.columns, grid.rows), rows)).chain(
                 others.iter().map(|(pane, corner)| {
@@ -3448,6 +3455,18 @@ pub(super) fn lines_along(
         (right(tile) + wide, bottom(tile) + wide),
     );
     across.into_iter().chain(down)
+}
+
+/// The panes that show, by their numbers: those of the active tab of each
+/// window that is neither hidden nor of a hidden session.
+fn showing(workspace: &workspace::Workspace) -> Vec<u64> {
+    workspace
+        .windows()
+        .filter(|window| !window.hidden() && workspace.in_active_session(window.id()))
+        .filter_map(|window| workspace.tab(window.active_tab()))
+        .flat_map(workspace::Tab::shown_panes)
+        .map(PaneId::get)
+        .collect()
 }
 
 /// Whether two sizes of a window, in points, of a display of `scale`, are
