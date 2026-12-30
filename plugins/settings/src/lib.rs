@@ -2683,14 +2683,19 @@ fn find<'s>(section: &'s SettingsSection, name: &str) -> Option<&'s SettingKey> 
 }
 
 /// The values of the menu of `key` of `section`, if a menu shows them: a
-/// choice's; of its control, the system's monospaced font families or
-/// every one, the styles of the section's family, as it names it or as it
-/// is in force, the themes of the key's appearance, or the theme's colors.
+/// choice's; of its control, its own examples, the system's monospaced font
+/// families or every one, the styles of the section's family, as it names
+/// it or as it is in force, the themes of the key's appearance, or the
+/// theme's colors.
 fn menu_values(cx: &mut Cx<'_>, section: &SettingsSection, key: &SettingKey) -> Option<Vec<Data>> {
     if let SettingKind::Choice { choices } = &key.kind {
         return Some(choices.clone());
     }
     let texts: Vec<String> = match key.control.as_deref()? {
+        "examples" => match &key.kind {
+            SettingKind::Text { examples, .. } => examples.clone(),
+            _ => return None,
+        },
         "monospaced-family" => cx.fonts().ok()?.families,
         "font-family" => cx.fonts().ok()?.all,
         "font-style" => {
@@ -4346,11 +4351,12 @@ fn control(
 }
 
 /// Whether `key` of a text shows its values in a menu, as its control
-/// tells: a font's family or style, a theme, or a theme's color.
+/// tells: its examples, a font's family or style, a theme, or a theme's
+/// color.
 fn menu_control(key: &SettingKey) -> bool {
     matches!(
         key.control.as_deref(),
-        Some("monospaced-family" | "font-family" | "font-style" | "theme" | "token")
+        Some("examples" | "monospaced-family" | "font-family" | "font-style" | "theme" | "token")
     )
 }
 

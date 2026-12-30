@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- In the Settings window, Lokyr's icon and its language are chosen from a menu of the ones it has, in place of a field where you had to know their names; the guide to the config names every icon too.
+
 ## [1.10.0] - 2026-12-29
 
 ### Added

@@ -179,7 +179,7 @@ dark = "Nightfall"                   # the dark appearance's theme
 minimum-contrast = 3.0               # 1 to 21: the least contrast of the terminal's text
 
 [app]
-icon = "laguz"                       # jormungandr | jormungandr-sticker | laguz
+icon = "laguz"                       # jormungandr | jormungandr-sticker | jormungandr-sticker-2 | laguz
 language = "it"                      # system | en | it
 appearance = "dark"                  # system | light | dark
 quit-after-last-window-closed = true # true | false: Lokyr quits as its last window closes
@@ -1737,7 +1737,7 @@ The variant of Lokyr's icon that shows in the Dock and the app switcher while Lo
 
 | Values | Default |
 |---|---|
-| `"jormungandr"`, `"jormungandr-sticker"`, `"laguz"` | `"jormungandr"` |
+| `"jormungandr"`, `"jormungandr-sticker"`, `"jormungandr-sticker-2"`, `"laguz"` | `"jormungandr"` |
 
 - A new variant applies at once, as you save the file.
 - Kept in the Dock, Lokyr shows the variant there after it quits too, through a Dock tile plug-in in the app; the Finder and the Apps launcher show `"jormungandr"` whatever the key says: they show the app's own icon, which an app cannot change without changing the app itself, which would break its signature.

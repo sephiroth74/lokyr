@@ -539,6 +539,30 @@ fn the_system_s_language_shows_unless_the_config_names_one() {
 }
 
 #[test]
+fn the_settings_menus_of_the_icon_and_the_language_hold_every_one() {
+    let sections = lokyr_kernel::config::schema::sections(&Config::default());
+    let app = sections
+        .iter()
+        .find(|section| section.name == "app" && section.plugin.is_none())
+        .expect("the section [app]");
+    let examples = |name: &str| {
+        let key = app.keys.iter().find(|key| key.name == name).expect(name);
+        assert_eq!(key.control.as_deref(), Some("examples"), "{name}");
+        match &key.kind {
+            lokyr_kernel::plugins::host::SettingKind::Text { examples, .. } => examples.clone(),
+            other => panic!("{name}: {other:?}"),
+        }
+    };
+    // The icon's variants, as the bundle holds them.
+    let icons = Icons::find().expect("the source tree's icons");
+    assert_eq!(examples("icon"), icons.variants());
+    // The system's language, then the catalogs'.
+    let mut languages = vec!["system"];
+    languages.extend(l10n::languages(&CATALOGS));
+    assert_eq!(examples("language"), languages);
+}
+
+#[test]
 fn the_app_s_catalogs_match_their_source() {
     // Each language's of the app's catalogs, and of the bundle's of macOS's
     // own texts, which the build finds of their folders, against English's.
