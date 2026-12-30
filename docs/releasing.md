@@ -77,6 +77,14 @@ If the merge finds no draft of `vX.Y.Z`, `publish` fails. Make the draft from `m
 
 A step that fails stops the rest, and the run's summary lists what is left to do by hand. You can also run the failed jobs again: a release already published at the merge, and a cask already pushed, pass unchanged.
 
+## When GitHub has no runner
+
+GitHub has few macOS runners at times. It cancels a job that waits for one for some 15 minutes, and the run fails with "The job was not acquired by Runner of type hosted".
+
+The workflow `.github/workflows/run-again.yml` runs such a job again by itself, once. It leaves the run as it is when another job failed, when the run was cancelled, or when its branch has moved on. A `build` or a `draft` that runs again waits for your approval again.
+
+If the second attempt finds no runner either, run it again by hand: `gh run rerun <run> --failed`.
+
 ## Rehearse a release
 
 A release's pull request into `test/main`, a branch made from `main`, rehearses the whole workflow without reaching anyone:
