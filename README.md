@@ -35,7 +35,7 @@
 </p>
 
 > [!NOTE]
-> **Lokyr 1.10.0 is out**: commands suggested as you type and a popup of what completes them, sixel images, animations and images inside tmux, drag and drop with the program in a pane, Quick Look, and a background image. [Install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
+> **Lokyr 1.10.1 is out**, with fixes and five new icons, after 1.10.0's commands suggested as you type and a popup of what completes them, sixel images, animations and images inside tmux, drag and drop with the program in a pane, Quick Look, and a background image. [Install it](#install), and Lokyr updates itself. See the [status](#status) for what comes next.
 
 <p align="center">
   <img src="docs/images/lokyr-floating-pane.png" alt="A Lokyr window of two panes, Rust source by bat beside a system monitor, and a floating pane over them running lazygit" width="760">

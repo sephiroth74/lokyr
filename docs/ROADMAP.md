@@ -270,6 +270,8 @@ Planned for 1.8, then put off, of no version yet: a `localhost` link that a serv
 - **The settings window**: a slider for the values that go up to 1, such as the window's opacity, and the background image's file chosen in the open panel.
 - **The plugin API 0.1.12**, of both: the line typed at the prompt and its changes; the commands run before that go on after it; what completes its word, from the files, the `PATH` and the pane's own zsh, and a completion typed; a line suggested at the prompt, and the shell's own suggestions put to rest; a plugin's own binding taken away; the contexts of a prompt, of its shell, of a suggestion and of a panel's selected item, for a binding's `when`; the keys of four clicks and of a force click; a file chosen in the open panel, and a file shown in the Finder, of no capability and of `open`; a theme renamed; a slider, a list with no item selected, and the icons `file` and `symbol-constant`.
 
+**1.10.1**: fixes, of a triage of the known issues; a tab that shows that a shell script runs in it; images that fill several large displays all shown; a large paste in tmux's tabs behind the keys; a trigger's highlights kept while a full-screen program shows; VoiceOver's words of a wrapped line; the icon and the language chosen from a menu, with five icons in clay; and a plugin's calls and declarations held within a bound.
+
 ### F6 — Plugin API 1.0 and hardening
 
 - Stabilize the plugin API as 1.0, in both front ends.
