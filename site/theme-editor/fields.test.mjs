@@ -206,6 +206,20 @@ test("what a token can hold is told under its field, and taken by the keys", () 
   assert.equal(popup().hidden, true);
   assert.equal(press("Tab"), false);
 
+  // An opacity after a color is whole too, but not within a function that
+  // is still open.
+  type("color-tooltip-bg", "red", false);
+  press("ArrowDown");
+  press("Enter");
+  assert.deepEqual([input.value, chosen(), popup().hidden], ["red / 50%", "50%", false]);
+  press("Enter");
+  assert.deepEqual([edited.value("tooltip.bg"), popup().hidden], ["red / 50%", true]);
+  type("color-tooltip-bg", "mix(red / ", false);
+  press("ArrowDown");
+  press("Enter");
+  assert.deepEqual([input.value.startsWith("mix(red / "), popup().hidden], [true, false]);
+  type("color-tooltip-bg", "mix(foreground, accent, 80%)");
+
   // An Escape closes the list, and another gives the theme's value back.
   type("color-tooltip-bg", "acc", false);
   assert.equal(popup().hidden, false);

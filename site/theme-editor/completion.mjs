@@ -202,8 +202,11 @@ export class Completion {
     const place = select ?? [text.length, text.length];
     input.value = text;
     input.setSelectionRange(...place);
-    // Whole, but where a function is still open.
-    const isDone = !select && !complete(text, ...place, []).at;
+    // Whole, but where a function is still open: an opacity after the color
+    // leaves nothing to add.
+    const { at } = complete(text, ...place, []);
+    const isInside = text.slice(0, place[0]).split("(").length > text.slice(0, place[0]).split(")").length;
+    const isDone = !select && !(at && isInside);
     take(isDone);
     if (isDone) {
       this.#close();
