@@ -2201,6 +2201,23 @@ impl Pane {
         session.foreground_program()
     }
 
+    /// Whether `program`, by its name, as [`Pane::foreground_program`] just
+    /// told it, is at work there: any but a shell at its prompt, one that
+    /// runs a script too, as `./build.sh`, whose name is its shell's; none
+    /// of no name. A look at its arguments of a shell alone, a few
+    /// microseconds.
+    pub fn is_at_work(&self, program: &str) -> bool {
+        if program.is_empty() {
+            return false;
+        }
+        !is_shell(program)
+            || self
+                .session
+                .as_ref()
+                .filter(|_| self.ended.is_none())
+                .is_some_and(Session::foreground_runs_script)
+    }
+
     /// The process group in the terminal's foreground, once the program
     /// runs, and until it ends.
     pub fn foreground_group(&self) -> Option<u32> {

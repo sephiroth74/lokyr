@@ -1002,9 +1002,9 @@ pub struct App<B: Backend> {
     /// keyboard meanwhile.
     command_looks: BTreeMap<PaneId, (Instant, usize)>,
     title_look: Option<Duration>,
-    /// The foreground's group of each pane, and its program, at the last
-    /// look at its agent, which looks again once another runs there.
-    agent_groups: BTreeMap<PaneId, (Option<u32>, String)>,
+    /// What was in the foreground of each pane at the last look at its
+    /// agent, which looks again once another runs there.
+    agent_looks: BTreeMap<PaneId, agents::Look>,
     /// The foreground's group of each pane, and its program, at the last
     /// look at its ssh session, likewise.
     ssh_groups: BTreeMap<PaneId, (Option<u32>, String)>,
@@ -1421,7 +1421,7 @@ impl<B: Backend> App<B> {
             title_timer: None,
             command_looks: BTreeMap::new(),
             title_look: Some(TITLE_LOOK),
-            agent_groups: BTreeMap::new(),
+            agent_looks: BTreeMap::new(),
             ssh_groups: BTreeMap::new(),
             ssh_changed: false,
             ssh_found: Vec::new(),
@@ -5381,11 +5381,11 @@ impl<B: Backend> App<B> {
         for &pane in panes {
             let shown = self.workspace.pane(pane).filter(|shown| !shown.is_kept());
             let program = shown.and_then(Pane::foreground_program).unwrap_or_default();
+            let running = shown.is_some_and(|shown| shown.is_at_work(&program));
             if let Some(alternate) = shown.map(Pane::is_alternate_screen) {
-                self.workspace
-                    .set_pane_running(pane, runs_other_than_shell(&program), alternate);
+                self.workspace.set_pane_running(pane, running, alternate);
             }
-            self.look_at_agent(pane, &program);
+            self.look_at_agent(pane, &program, running);
         }
         let due = self.workspace.collect(panes, Instant::now());
         // The tabs of the panes whose output came take their places anew,
@@ -6075,11 +6075,11 @@ impl<B: Backend> App<B> {
             None => place_label(&state.place.0, &state.place.1),
         };
         let id = pane.id();
-        let running = runs_other_than_shell(&state.place.1);
+        let running = pane.is_at_work(&state.place.1);
         let alternate = pane.is_alternate_screen();
         let program = state.place.1.clone();
         self.workspace.set_pane_running(id, running, alternate);
-        self.look_at_agent(id, &program);
+        self.look_at_agent(id, &program, running);
         self.look_at_ssh(id, &program);
         if let Some(tab) = self.workspace.tab_of(id) {
             self.workspace.set_tab_place(tab, Some(place));
@@ -6101,12 +6101,12 @@ impl<B: Backend> App<B> {
             return;
         };
         let program = shown.foreground_program().unwrap_or_default();
+        let running = shown.is_at_work(&program);
         let alternate = shown.is_alternate_screen();
         let remote = shown.told_host(&lokyr_pty::host_name(), &program);
         let directory = shown.working_directory();
-        self.workspace
-            .set_pane_running(pane, runs_other_than_shell(&program), alternate);
-        self.look_at_agent(pane, &program);
+        self.workspace.set_pane_running(pane, running, alternate);
+        self.look_at_agent(pane, &program, running);
         self.look_at_ssh(pane, &program);
         let Some(tab) = self.workspace.tab_of(pane) else {
             return;
@@ -7497,10 +7497,4 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         }
         _ => Vec::new(),
     }
-}
-
-/// Whether `program`, by its name, as the terminal's foreground tells it,
-/// is one other than a shell at its prompt: none of no name.
-fn runs_other_than_shell(program: &str) -> bool {
-    !program.is_empty() && !workspace::is_shell(program)
 }

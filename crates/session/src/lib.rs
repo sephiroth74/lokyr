@@ -782,6 +782,12 @@ impl Session {
         self.pty().and_then(Pty::foreground_program)
     }
 
+    /// Whether the program in the terminal's foreground is a shell that
+    /// runs a script, as [`Pty::foreground_runs_script`] tells.
+    pub fn foreground_runs_script(&self) -> bool {
+        self.pty().is_some_and(Pty::foreground_runs_script)
+    }
+
     /// Whether the terminal hides what is typed, as a password's prompt
     /// does, as [`Pty::hides_input`] tells.
     pub fn hides_input(&self) -> bool {

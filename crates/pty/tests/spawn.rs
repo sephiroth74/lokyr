@@ -775,6 +775,73 @@ fn the_terminal_s_own_shell_is_in_its_foreground_as_it_reads_alone() {
 }
 
 #[test]
+fn a_shell_that_runs_a_script_is_told_from_one_at_its_prompt() {
+    // A shell at its prompt, which runs a script of nothing but its own
+    // commands, a shell typed within it, then a script that ends as a shell
+    // at its prompt, of the same process.
+    let folder = temp_dir("runs-script");
+    let script = folder.join("build.sh");
+    std::fs::write(&script, "echo built-$((1 + 1)); read line\n").unwrap();
+    let nested = folder.join("nested.sh");
+    std::fs::write(
+        &nested,
+        "echo nesting-$((1 + 1)); read line; PS1='deep> ' exec bash --norc --noprofile -i\n",
+    )
+    .unwrap();
+    let bash = Program::command("/bin/bash", ["--norc", "--noprofile", "-i"]);
+    let mut options = Options::new(bash, "xterm-256color");
+    options.env.push(("PS1".into(), "own> ".into()));
+    let pty = spawn(&options).unwrap();
+    let mut output = Output::new(pty.reader().unwrap());
+    let mut writer = pty.writer().unwrap();
+    let mut line = |output: &mut Output, line: &str| {
+        output.text.clear();
+        writeln!(writer, "{line}").unwrap();
+    };
+    output.until("own> ");
+    assert!(!pty.foreground_runs_script());
+    line(&mut output, &format!("bash {}", script.display()));
+    output.until("built-2");
+    assert_eq!(pty.foreground_program().as_deref(), Some("bash"));
+    assert!(pty.foreground_runs_script());
+    // The names that it goes by have the script's.
+    assert!(pty.foreground_names().contains(&"build.sh".to_owned()));
+    line(&mut output, "");
+    output.until("own> ");
+    assert!(!pty.foreground_runs_script());
+    // The line's echo does not hold the prompt's text whole.
+    line(&mut output, "PS1=ty'ped> ' bash --norc --noprofile");
+    output.until("typed> ");
+    assert!(!pty.foreground_runs_script());
+    line(&mut output, &format!("bash {}", nested.display()));
+    output.until("nesting-2");
+    assert!(pty.foreground_runs_script());
+    line(&mut output, "");
+    output.until("deep> ");
+    assert!(!pty.foreground_runs_script());
+    // Commands given to a shell count too, in a group of their own.
+    line(&mut output, "bash -c 'echo given-$((1 + 1)); read line'");
+    output.until("given-2");
+    assert!(pty.foreground_runs_script());
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+#[ignore = "starts the user's login shell, with their configuration"]
+fn a_login_shell_that_starts_runs_no_script() {
+    // From `login` to the shell's prompt, past the shells that start it.
+    let pty = spawn(&Options::new(Program::LoginShell, "xterm-256color")).unwrap();
+    let _idle = pty.reader().unwrap();
+    let mut foreground = pty.foreground().unwrap();
+    let start = std::time::Instant::now();
+    while !foreground.is_own_shell() {
+        assert!(!pty.foreground_runs_script(), "{:?}", pty.programs());
+        assert!(start.elapsed() < Duration::from_secs(10), "no shell");
+    }
+    assert!(!pty.foreground_runs_script());
+}
+
+#[test]
 #[ignore = "starts the user's login shell, with their configuration"]
 fn the_shell_that_login_starts_is_the_terminal_s_own_as_it_reads_alone() {
     // `login`'s shell, which runs a shell of job control in its place, at
