@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- VoiceOver finds the words that start at the beginning of a wrapped row, as a long command or a paragraph has them, when you move word by word; and it no longer takes a cursor that a full-screen program hides for the place where you are.
+
 ## [1.10.0] - 2026-12-29
 
 ### Added

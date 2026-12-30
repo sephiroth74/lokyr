@@ -227,15 +227,18 @@ impl<B: Backend> App<B> {
 }
 
 /// Where a pane's cursor shows in its window's tree: the pane, its cell's
-/// column and row, and the scroll of its view, which moves it.
-pub(crate) type TreeCursor = (PaneId, u16, u16, usize);
+/// column and row, none of a cursor that its program hides, and the scroll
+/// of its view, which moves it.
+pub(crate) type TreeCursor = (PaneId, Option<(u16, u16)>, usize);
 
 /// Where `pane`'s cursor shows in its window's tree, as its last snapshot
 /// has it.
 pub(super) fn tree_cursor(pane: &Pane) -> TreeCursor {
     let snapshot = pane.snapshot();
-    let at = snapshot.cursor().position;
-    (pane.id(), at.x, at.y, snapshot.offset())
+    let cursor = snapshot.cursor();
+    let at = cursor.position;
+    let shown = cursor.visible.then_some((at.x, at.y));
+    (pane.id(), shown, snapshot.offset())
 }
 
 /// The number of `pane` in its window's tree.
