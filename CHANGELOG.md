@@ -15,6 +15,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - In the tabs of `tmux -CC`, a large paste or drop in one pane no longer holds up what you type in another: a key goes after a few hundred of the paste's commands at most, where it waited for all of them, seconds for some megabytes.
 - The settings window shows what each key does without Markdown's marks, such as the backquotes around a name or a link's address.
 - A trigger's highlights and marks on lines printed right before a full-screen program started, as in `make; less build.log`, now show once that program quits, where they were lost.
+- VoiceOver finds the words that start at the beginning of a wrapped row, as a long command or a paragraph has them, when you move word by word; and it no longer takes a cursor that a full-screen program hides for the place where you are.
 
 ## [1.10.0] - 2026-12-29
 

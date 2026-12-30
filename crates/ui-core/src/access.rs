@@ -1,7 +1,7 @@
 //! The tree of accessibility of a window, as AccessKit takes it
 //! (<https://docs.rs/accesskit>): the window, and in it each pane as a
-//! terminal, of the text of its rows that show and of its cursor as its
-//! selection, in pixels from the content's top left corner, as AccessKit's
+//! terminal, of the text of its rows that show and of its cursor, while it
+//! shows, as its selection, in pixels from the content's top left corner, as AccessKit's
 //! adapters take them.
 //!
 //! A row is a run of text, of a character a cell, a wide character's two
@@ -150,19 +150,24 @@ impl WindowTree {
 }
 
 /// The nodes of `pane`: its own, a terminal of its rows' runs, of its
-/// cursor as its selection, which a client may give the focus; and its
-/// runs'.
+/// cursor, unless its program hides it, as its selection, which a client
+/// may give the focus; and its runs'.
 fn pane_nodes(pane: &PaneAccess<'_>) -> Vec<(NodeId, Node)> {
     let snapshot = pane.snapshot;
     let (width, height) = pane.cell;
     let (left, top) = pane.grid;
-    let cursor = snapshot.cursor().position;
+    let cursor = snapshot.cursor();
+    let cursor = cursor.visible.then_some(cursor.position);
     let mut nodes = Vec::new();
     let mut children = Vec::new();
     let mut selection = None;
+    // Whether the text of the run before, which goes on in the next, ends
+    // with a blank.
+    let mut after_blank = false;
     for y in 0..snapshot.rows() {
-        let reach = (y == cursor.y).then_some(cursor.x);
-        let row = row(snapshot.line(y), reach);
+        let reach = cursor.filter(|at| at.y == y).map(|at| at.x);
+        let line = snapshot.line(y);
+        let row = row(line, reach);
         let count = row.len().div_ceil(RUN);
         for (run, characters) in row.chunks(RUN).enumerate() {
             let id = run_id(pane.number, y, run as u64);
@@ -203,7 +208,11 @@ fn pane_nodes(pane: &PaneAccess<'_>) -> Vec<(NodeId, Node)> {
                     .map(|character| f32::from(character.columns) * width)
                     .collect::<Vec<_>>(),
             );
-            node.set_word_starts(word_starts(characters));
+            node.set_word_starts(word_starts(characters, after_blank));
+            // The text after a line break starts a word of its own accord.
+            after_blank = characters
+                .last()
+                .is_some_and(|last| last.is_blank() && last.text != "\n");
             if run > 0 {
                 node.set_previous_on_line(run_id(pane.number, y, run as u64 - 1));
             }
@@ -224,6 +233,16 @@ fn pane_nodes(pane: &PaneAccess<'_>) -> Vec<(NodeId, Node)> {
             }
             children.push(id);
             nodes.push((id, node));
+        }
+        // The blank cell that a wide character of the next row leaves at a
+        // row's end is none of the text.
+        if let [.., before, _] = row.as_slice()
+            && line
+                .cells()
+                .last()
+                .is_some_and(|cell| cell.width() == Width::SpacerHead)
+        {
+            after_blank = before.is_blank();
         }
     }
     let mut node = Node::new(Role::Terminal);
@@ -254,6 +273,13 @@ struct Character {
     text: String,
     column: u16,
     columns: u8,
+}
+
+impl Character {
+    /// Whether it is a blank, or a line break, which parts words.
+    fn is_blank(&self) -> bool {
+        self.text.chars().all(char::is_whitespace)
+    }
 }
 
 /// The characters of `line`, its trailing blanks left out but those up to
@@ -315,16 +341,20 @@ fn row(line: &Line, reach: Option<u16>) -> Vec<Character> {
     characters
 }
 
-/// The starts of `characters`' words, past the first: each character that
-/// is not a blank after one that is.
-fn word_starts(characters: &[Character]) -> Vec<u8> {
-    let blank = |character: &Character| character.text.chars().all(char::is_whitespace);
-    characters
-        .windows(2)
-        .enumerate()
-        .filter(|(_, pair)| blank(&pair[0]) && !blank(&pair[1]))
-        .filter_map(|(at, _)| u8::try_from(at + 1).ok())
-        .collect()
+/// The starts of the words of `characters`, a run: each character that is
+/// not a blank after one that is, the first of them if the run comes
+/// `after_blank`, a blank of the same text.
+fn word_starts(characters: &[Character], mut after_blank: bool) -> Vec<u8> {
+    let mut starts = Vec::new();
+    for (at, character) in characters.iter().enumerate() {
+        let blank = character.is_blank();
+        if after_blank && !blank {
+            // A run holds 255 characters at most.
+            starts.extend(u8::try_from(at));
+        }
+        after_blank = blank;
+    }
+    starts
 }
 
 #[cfg(test)]
@@ -447,6 +477,66 @@ mod tests {
             .collect();
         assert_eq!(runs[0], "ab  ");
         assert_eq!(runs[1], "cdef\n");
+    }
+
+    /// The words' starts of each run of the first pane of `update`.
+    fn starts(update: &TreeUpdate) -> Vec<Vec<u8>> {
+        node(update, pane_id(0))
+            .children()
+            .iter()
+            .map(|&id| node(update, id).word_starts().to_vec())
+            .collect()
+    }
+
+    #[test]
+    fn a_word_starts_at_a_wrapped_row_and_at_a_run_where_a_blank_comes_before() {
+        // Two words of a wrapped row, one at the next row's start; then one
+        // that the wrap cuts, which starts no other.
+        let screen = snapshot(4, 3, "ab  cdef");
+        assert_eq!(
+            starts(&window("", &[pane(&screen)], None)),
+            [vec![], vec![0], vec![]]
+        );
+        let screen = snapshot(4, 3, "a bcdef g");
+        assert_eq!(
+            starts(&window("", &[pane(&screen)], None)),
+            [vec![2], vec![], vec![0]]
+        );
+        // A wide character that wraps goes on the word, over the cell that
+        // it leaves blank, or starts one after a blank.
+        let screen = snapshot(4, 2, "abc日");
+        assert_eq!(
+            starts(&window("", &[pane(&screen)], None)),
+            [Vec::<u8>::new(), Vec::new()]
+        );
+        let screen = snapshot(4, 2, "ab 日");
+        assert_eq!(
+            starts(&window("", &[pane(&screen)], None)),
+            [vec![], vec![0]]
+        );
+        // A long row's second run, of a word at its start; the next line
+        // starts of no word told, as a line's first character starts one.
+        let text = format!("{} two\r\nx", "x".repeat(RUN - 1));
+        let screen = snapshot(300, 2, &text);
+        assert_eq!(
+            starts(&window("", &[pane(&screen)], None)),
+            [vec![], vec![0], vec![]]
+        );
+    }
+
+    #[test]
+    fn a_cursor_that_its_program_hides_is_no_selection_and_reaches_no_blank() {
+        let screen = snapshot(10, 2, "ab\x1b[?25l\x1b[1;7H");
+        let update = window("", &[pane(&screen)], None);
+        let terminal = node(&update, pane_id(0));
+        assert_eq!(terminal.text_selection(), None);
+        let first = node(&update, terminal.children()[0]);
+        assert_eq!(first.value(), Some("ab\n"));
+        // Shown again: the selection back at it.
+        let screen = snapshot(10, 2, "ab\x1b[?25l\x1b[1;7H\x1b[?25h");
+        let update = window("", &[pane(&screen)], None);
+        let terminal = node(&update, pane_id(0));
+        assert_eq!(terminal.text_selection().unwrap().focus.character_index, 6);
     }
 
     #[test]

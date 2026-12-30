@@ -156,3 +156,18 @@ fn a_move_of_the_cursor_alone_gives_the_tree_again() {
     fake.fire_timers(&mut app, Instant::now() + Duration::from_secs(1));
     assert_eq!(caret(&fake, window), Some(9));
 }
+
+#[test]
+fn a_cursor_that_its_program_hides_leaves_the_tree_without_a_selection() {
+    // Hidden with nothing else written, then shown again.
+    let (mut fake, mut app, window) = started_running(shell(
+        "stty -echo; echo ready; read line; printf '\\033[?25l'; read more; \
+         printf '\\033[?25h'; read last",
+    ));
+    assert!(fake.ask_accessibility(&mut app, window));
+    assert!(caret(&fake, window).is_some());
+    app.pane(window).text("x\r");
+    run_until(&mut fake, &mut app, |fake, _| caret(fake, window).is_none());
+    app.pane(window).text("y\r");
+    run_until(&mut fake, &mut app, |fake, _| caret(fake, window).is_some());
+}
