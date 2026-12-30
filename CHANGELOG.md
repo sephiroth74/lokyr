@@ -19,6 +19,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - A trigger's highlights and marks on lines printed right before a full-screen program started, as in `make; less build.log`, now show once that program quits, where they were lost.
 - VoiceOver finds the words that start at the beginning of a wrapped row, as a long command or a paragraph has them, when you move word by word; and it no longer takes a cursor that a full-screen program hides for the place where you are.
 - In the Settings window, Lokyr's icon and its language are chosen from a menu of the ones it has, in place of a field where you had to know their names; the guide to the config names every icon too.
+- When you change the language, the tooltips of the tab bar's buttons, and what VoiceOver reads on them, change at once, as the menus do: before, they stayed in the old language until the bar changed.
 - Deleting the first word of a command at the prompt, as with ⌥D at the line's start, no longer loses the suggestions, the names of the completions popup and the clicks that move the cursor until the next prompt.
 - → accepts a suggestion, and the completions popup inserts the name that you choose, after a key that sends the shell a text of yours and shows nothing, such as a ⌘→ bound to go to the line's end, or a Tab that completes nothing.
 

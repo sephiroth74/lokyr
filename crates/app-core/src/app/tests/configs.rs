@@ -424,6 +424,52 @@ fn the_tab_bar_turned_off_and_on_again_takes_its_place_afresh() {
     let _ = std::fs::remove_dir_all(&directory);
 }
 
+#[test]
+fn the_tab_bar_speaks_another_language_as_the_config_names_it() {
+    let directory =
+        std::env::temp_dir().join(format!("lokyr-app-tabs-language-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("config.toml");
+    std::fs::write(&path, "[app]\nlanguage = \"en\"\n").unwrap();
+    let mut fake = Fake::default();
+    let drawing = Drawing::new(lokyr_text_core::FontConfig::default()).unwrap();
+    let mut app = App::new(
+        Some(drawing),
+        Config::read(&path).unwrap(),
+        Some(path.clone()),
+    )
+    .with_program(quiet());
+    fake.start(&mut app);
+    let window = fake.windows().next().unwrap();
+    app.windows.get_mut(&window).unwrap().surface = Some(crate::fakes::Surface::default());
+    fake.send(&mut app, window, WindowEvent::Focused(true));
+    app.run(&mut fake, "tabs.new", Args::new());
+    // Whether the window's tab bar has a node of the tooltip `text`.
+    let tells = |app: &App, text: &str| {
+        app.windows[&window].chrome.iter().any(|view| {
+            let tree = &view.surface.tree;
+            let mut left: Vec<_> = tree.root().into_iter().collect();
+            let mut told = false;
+            while let Some(node) = left.pop() {
+                told |= tree.tooltip(node) == Some(text);
+                left.extend_from_slice(tree.children(node));
+            }
+            told && view.view.slot() == Some(lokyr_kernel::plugins::ui::Slot::TabBar)
+        })
+    };
+    run_until(&mut fake, &mut app, |_, app| tells(app, "New Tab"));
+    // Nothing else of the bar changes, which its plugin would render it for.
+    std::fs::write(&path, "[app]\nlanguage = \"it\"\n").unwrap();
+    reload(&mut fake, &mut app);
+    assert_eq!(app.texts.language(), "it");
+    assert!(fake.window(window).unwrap().frame_requested);
+    fake.send(&mut app, window, WindowEvent::Frame);
+    assert!(tells(&app, "Nuovo tab"));
+    assert!(!tells(&app, "New Tab"));
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
 /// A plugin that does nothing of its own.
 struct Idle;
 

@@ -3972,7 +3972,7 @@ impl Plugins {
     }
 
     /// Every view that a plugin rendered, by its plugin, as a change of the
-    /// theme renders them again.
+    /// theme or of the language renders them again.
     pub fn views(&self) -> Vec<(String, ViewId)> {
         self.entries
             .iter()

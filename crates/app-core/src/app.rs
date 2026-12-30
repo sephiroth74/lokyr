@@ -2658,6 +2658,9 @@ impl<B: Backend> App<B> {
             self.texts = texts(&self.config.app.language, &self.preferred);
             self.commands = commands(&self.texts, &self.plugins);
             self.set_menu(platform);
+            // The plugins' views too, whose texts are those of their last
+            // render, as the tab bar's tooltips.
+            self.render_views(platform);
         } else if keys_changed || shortcut_changed {
             // The windows' keys too, which the titlebar shows as the config
             // says.
@@ -6298,6 +6301,20 @@ impl<B: Backend> App<B> {
         platform.waker().wake();
     }
 
+    /// Asks the plugins for every view of theirs again, as what all of them
+    /// draw of changed: the theme's variant, or the language.
+    fn render_views(&mut self, platform: &mut dyn Platform) {
+        for (plugin, view) in self.plugins.views() {
+            let result = self.with_plugins(platform, |plugins, context| {
+                plugins.render(&plugin, &view, context)
+            });
+            if let Err(error) = result {
+                eprintln!("lokyr: {error}");
+            }
+            self.rendered_slots = true;
+        }
+    }
+
     /// The app's appearance is `appearance`: the panes take its theme's
     /// variant, every pane of every tab, and the windows draw again.
     fn appearance_changed(&mut self, platform: &mut dyn Platform, appearance: Appearance) {
@@ -6312,15 +6329,7 @@ impl<B: Backend> App<B> {
             }
         }
         // The plugins' views render again, of the theme's other variant.
-        for (plugin, view) in self.plugins.views() {
-            let result = self.with_plugins(platform, |plugins, context| {
-                plugins.render(&plugin, &view, context)
-            });
-            if let Err(error) = result {
-                eprintln!("lokyr: {error}");
-            }
-            self.rendered_slots = true;
-        }
+        self.render_views(platform);
         // The chrome's tokens anew, of the theme as it is now: a theme of
         // the same terminal colors whose tokens changed, as its accent,
         // keeps the windows' looks.
