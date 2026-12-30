@@ -15,6 +15,18 @@ export function make(tag, attributes = {}, ...children) {
   return element;
 }
 
+/** A sign of 16 points, of the lines of `path`. */
+export function sign(path) {
+  const [icon, lines] = ["svg", "path"].map((tag) =>
+    document.createElementNS("http://www.w3.org/2000/svg", tag),
+  );
+  icon.setAttribute("viewBox", "0 0 16 16");
+  icon.setAttribute("aria-hidden", "true");
+  lines.setAttribute("d", path);
+  icon.append(lines);
+  return icon;
+}
+
 /** `text` in its parts, those between backticks as code. */
 export function worded(text) {
   return text

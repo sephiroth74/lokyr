@@ -37,6 +37,7 @@
 <p class="e-how">To use a theme in Lokyr, download it, then choose <span>View › Import Themes…</span> or drop the file on Lokyr's icon in the Dock. See <a href="../docs/themes/authoring.html#installing-and-choosing-a-theme">installing a theme</a>, and the rest of the guide for what each color does.</p>
 </section>
 <section class="preview" id="editor-preview" aria-label="Preview">
+<p class="p-how">Click a part of the preview to go to its color.</p>
 <figure>
 <figcaption>Window</figcaption>
 <div class="p-window" role="img" aria-label="A window of Lokyr: its tabs, a pane of colored text beside a scroll bar, under the find bar, two more panes below it and the status bar.">
@@ -46,23 +47,23 @@
   <div class="p-panes">
     <div class="p-pane focused">
       <div class="p-terminal">
-        <div class="p-block succeeded selected">
+        <div class="p-block selected"><i class="p-bar succeeded"></i>
           <div class="p-row"><i class="c4">~/lokyr</i> <i class="c5">$</i> ls --color</div>
           <div class="p-row"><b class="c4">src</b>  <b class="c4">docs</b>  <i class="c2">build.sh</i>  README.md  <i class="c4 link"><b class="p-hint">a</b>okyr.dev</i></div>
         </div>
-        <div class="p-block succeeded">
+        <div class="p-block"><i class="p-bar succeeded"></i>
           <div class="p-row"><i class="c4">~/lokyr</i> <i class="c5">$</i> colors</div>
           <div class="p-row"><i class="c0">black</i> <i class="c1">red</i> <i class="c2">green</i> <i class="c3">yellow</i> <i class="c4">blue</i> <i class="c5">magenta</i> <i class="c6">cyan</i> <i class="c7">white</i></div>
           <div class="p-row"><i class="c8">black</i> <i class="c9">red</i> <i class="c10">green</i> <i class="c11">yellow</i> <i class="c12">blue</i> <i class="c13">magenta</i> <i class="c14">cyan</i> <i class="c15">white</i></div>
           <div class="p-row"><i class="b0"> 0 </i><i class="b1"> 1 </i><i class="b2"> 2 </i><i class="b3"> 3 </i><i class="b4"> 4 </i><i class="b5"> 5 </i><i class="b6"> 6 </i><i class="b7"> 7 </i><i class="b8"> 8 </i><i class="b9"> 9 </i><i class="b10">10 </i><i class="b11">11 </i><i class="b12">12 </i><i class="b13">13 </i><i class="b14">14 </i><i class="b15">15 </i></div>
           <div class="p-row"><b>bold</b> <i class="faint">faint</i> <i class="italic">italic</i> <i class="underline">underline</i> <i class="curly">curly</i> <i class="strike">strike</i> <i class="inverse">inverse</i></div>
-          <div class="p-row marked"><i class="selection">selected text</i>  <i class="match">match</i>  <i class="match current">current</i>  <i class="trigger">trigger</i>  <i class="note">note</i></div>
+          <div class="p-row"><i class="p-bar marked"></i><i class="selection">selected text</i>  <i class="match">match</i>  <i class="match current">current</i>  <i class="trigger">trigger</i>  <i class="note">note</i></div>
         </div>
-        <div class="p-block failed">
+        <div class="p-block failed"><i class="p-bar failed"></i>
           <div class="p-row"><i class="c4">~/lokyr</i> <i class="c5">$</i> make</div>
           <div class="p-row"><b class="c1">error:</b> build failed  <b class="c3">warning:</b> unused import</div>
         </div>
-        <div class="p-block running">
+        <div class="p-block"><i class="p-bar running"></i>
           <div class="p-row"><i class="c4">~/lokyr</i> <i class="c5">$</i> cargo build</div>
           <div class="p-row guide">   <b class="c2">Compiling</b> lokyr v1.2.<i class="cursor">0</i></div>
         </div>
@@ -84,7 +85,7 @@
       </div>
     </div>
     <div class="p-second">
-      <div class="p-pane"><span class="p-half lit">$</span><span class="p-half">$</span></div>
+      <div class="p-pane"><span class="p-half lit">$</span><span class="p-half divided">$</span></div>
       <div class="p-pane broadcast"><span class="p-half">$</span></div>
     </div>
   </div>
@@ -96,14 +97,14 @@
 <div class="p-over" role="img" aria-label="A plugin's panel over a pane: texts, fields, checkboxes, switches, a list, progress bars, a callout, tags, key caps, a tooltip and buttons.">
   <div class="p-panel">
     <div class="p-texts">
-      <p>Backups</p>
+      <p class="p-title">Backups</p>
       <p class="secondary">Keeps a copy of your sessions every night.</p>
       <p class="p-line"><span class="success">Last backup succeeded</span><span class="warning">The disk is almost full</span><span class="disabled">Never restored</span></p>
     </div>
     <div class="p-separator"></div>
     <div class="p-line fill">
       <span class="p-field empty">Folder</span>
-      <span class="p-ring"><span class="p-field focused"><i>nightly</i></span></span>
+      <span class="p-ring"><span class="p-field focused"><i class="p-picked">nightly</i></span></span>
     </div>
     <div class="p-line">
       <span class="p-button on">Compress</span>
@@ -117,11 +118,11 @@
     </div>
     <div class="p-box">
       <div class="p-segments"><span class="chosen">Files</span><span>Schedule</span><span>Log</span></div>
-      <div class="p-list"><span>sessions.tar</span><span class="selected">config.toml</span><span class="inactive">themes/</span></div>
+      <div class="p-lines"><span>sessions.tar</span><span class="p-list selected">config.toml</span><span class="p-list inactive">themes/</span></div>
     </div>
-    <div class="p-progress"><span>Uploading…</span><i class="normal"></i></div>
-    <div class="p-progress"><span>Paused</span><i class="paused"></i></div>
-    <div class="p-progress"><span>Failed</span><i class="error"></i></div>
+    <div class="p-progress"><span>Uploading…</span><i class="p-fill normal"></i></div>
+    <div class="p-progress"><span>Paused</span><i class="p-fill paused"></i></div>
+    <div class="p-progress"><span>Failed</span><i class="p-fill error"></i></div>
     <div class="p-line fill">
       <span class="p-callout"><svg viewBox="0 0 16 16"><path d="M8 2.2 14.3 13.3H1.7zM8 6.5v3.3M8 11.3v.4"/></svg>The last backup is a week old.</span>
       <span class="p-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>B</kbd></span>
@@ -153,8 +154,11 @@
 <div class="f-palette" id="editor-palette" role="group" aria-label="The 16 colors">
 <div class="f-pair head" aria-hidden="true"><span></span><span>Normal</span><span>Bright</span></div>
 </div>
+<header>
 <h2>Interface</h2>
-<p>A value is a color, such as <code>#4c9bff</code>, or an expression of other colors, such as <code>accent / 40%</code>. A field left empty follows its rule, which it shows dimmed.</p>
+<button type="button" class="f-all" id="editor-formulas" aria-haspopup="dialog">Formulas</button>
+</header>
+<p>A value is a color, such as <code>#4c9bff</code>, or a formula of other colors, such as <code>accent / 40%</code>. Type in a field, or press ↓ there, to see what it can hold. A field left empty follows its rule, which it shows dimmed.</p>
 <div id="editor-groups"></div>
 </section>
 </div>
