@@ -1368,6 +1368,7 @@ name = "lokyr-settings"
 version = "1.10.0"
 dependencies = [
  "lokyr-plugin-sdk",
+ "serde_json",
 ]
 
 [[package]]

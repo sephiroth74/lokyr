@@ -14,6 +14,7 @@ lokyr-plugin-sdk = { workspace = true, features = ["unstable"] }
 
 [dev-dependencies]
 lokyr-plugin-sdk = { workspace = true, features = ["fake"] }
+serde_json.workspace = true
 
 [lints]
 workspace = true

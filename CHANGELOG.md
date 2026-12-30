@@ -8,6 +8,10 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+### Fixed
+
+- The settings window shows what each key does without Markdown's marks, such as the backquotes around a name or a link's address.
+
 ## [1.10.0] - 2026-12-29
 
 ### Added

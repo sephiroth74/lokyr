@@ -35,6 +35,8 @@ use lokyr_plugin_sdk::view::{
     Role, Style, TextSize, Token, Tone, UiEventKind,
 };
 
+use marks::without_marks;
+
 lokyr_plugin_sdk::export_plugin!(SettingsPage);
 
 static CATALOGS: [(&str, &str); 2] = [
@@ -709,7 +711,8 @@ fn keys_page() -> ViewId {
 }
 
 /// The settings, as the page shows them: the themes of `[theme]` left to
-/// the themes' page, their key of the contrast kept.
+/// the themes' page, their key of the contrast kept, and the descriptions
+/// without the marks of the guide's Markdown.
 fn page_settings(cx: &mut Cx<'_>) -> Result<Settings, Error> {
     let mut settings = cx.settings()?;
     for section in &mut settings.sections {
@@ -717,6 +720,15 @@ fn page_settings(cx: &mut Cx<'_>) -> Result<Settings, Error> {
             section
                 .keys
                 .retain(|key| !["light", "dark"].contains(&key.name.as_str()));
+        }
+        section.description = without_marks(&section.description);
+        for key in &mut section.keys {
+            key.description = without_marks(&key.description);
+            if let SettingKind::Map { fields } = &mut key.kind {
+                for field in fields {
+                    field.description = without_marks(&field.description);
+                }
+            }
         }
     }
     Ok(settings)
@@ -5493,6 +5505,7 @@ fn small() -> Style {
 }
 
 mod editor;
+mod marks;
 
 #[cfg(test)]
 mod tests;
