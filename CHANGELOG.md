@@ -16,6 +16,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 - The settings window shows what each key does without Markdown's marks, such as the backquotes around a name or a link's address.
 - A trigger's highlights and marks on lines printed right before a full-screen program started, as in `make; less build.log`, now show once that program quits, where they were lost.
 - VoiceOver finds the words that start at the beginning of a wrapped row, as a long command or a paragraph has them, when you move word by word; and it no longer takes a cursor that a full-screen program hides for the place where you are.
+- In the Settings window, Lokyr's icon and its language are chosen from a menu of the ones it has, in place of a field where you had to know their names; the guide to the config names every icon too.
 
 ## [1.10.0] - 2026-12-29
 

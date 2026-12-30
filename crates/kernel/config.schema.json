@@ -1195,14 +1195,15 @@
       "properties": {
         "icon": {
           "type": "string",
-          "examples": ["jormungandr", "jormungandr-sticker", "laguz"],
+          "examples": ["jormungandr", "jormungandr-sticker", "jormungandr-sticker-2", "laguz"],
           "maxLength": 256,
           "default": "jormungandr",
           "description": "The variant of Lokyr's icon that shows in the Dock and the app switcher while Lokyr runs, and in the Dock after it quits, by its name.",
           "x-platforms": ["macos"],
-          "x-guide": "The variant of Lokyr's icon that shows in the Dock and the app switcher while Lokyr runs, and in the Dock after it quits, by its name.\n\n| Values | Default |\n|---|---|\n| `\"jormungandr\"`, `\"jormungandr-sticker\"`, `\"laguz\"` | `\"jormungandr\"` |\n\n- A new variant applies at once, as you save the file.\n- Kept in the Dock, Lokyr shows the variant there after it quits too, through a Dock tile plug-in in the app; the Finder and the Apps launcher show `\"jormungandr\"` whatever the key says: they show the app's own icon, which an app cannot change without changing the app itself, which would break its signature.\n- A name that is not one of Lokyr's variants keeps the default, and the log names the variants; the rest of the file applies.",
+          "x-guide": "The variant of Lokyr's icon that shows in the Dock and the app switcher while Lokyr runs, and in the Dock after it quits, by its name.\n\n| Values | Default |\n|---|---|\n| `\"jormungandr\"`, `\"jormungandr-sticker\"`, `\"jormungandr-sticker-2\"`, `\"laguz\"` | `\"jormungandr\"` |\n\n- A new variant applies at once, as you save the file.\n- Kept in the Dock, Lokyr shows the variant there after it quits too, through a Dock tile plug-in in the app; the Finder and the Apps launcher show `\"jormungandr\"` whatever the key says: they show the app's own icon, which an app cannot change without changing the app itself, which would break its signature.\n- A name that is not one of Lokyr's variants keeps the default, and the log names the variants; the rest of the file applies.",
           "x-example": "\"laguz\"",
-          "x-example-comment": "jormungandr | jormungandr-sticker | laguz"
+          "x-example-comment": "jormungandr | jormungandr-sticker | jormungandr-sticker-2 | laguz",
+          "x-control": "examples"
         },
         "language": {
           "type": "string",
@@ -1213,7 +1214,8 @@
           "x-platforms": ["macos"],
           "x-guide": "The language of what Lokyr shows: its menus, the titles of its commands, and the line of a window whose program ended.\n\n| Values | Default |\n|---|---|\n| `\"system\"`, `\"en\"`, `\"it\"` | `\"system\"` |\n\n- `\"system\"` takes the first of your preferred languages, in the system's settings, that Lokyr has, and English when it has none of them.\n- A language with its region, as `\"it-IT\"`, takes its language.\n- A new value applies at once, as you save the file, to the menus too; a line already shown stays as it was.\n- A language that Lokyr does not have takes the system's, and the log names those that it has; the rest of the file applies.\n- The prompts that macOS shows when a program asks for the camera, the contacts and the like follow the system's language, whatever the key says.\n- The log, for the reports of problems, stays in English.",
           "x-example": "\"it\"",
-          "x-example-comment": "system | en | it"
+          "x-example-comment": "system | en | it",
+          "x-control": "examples"
         },
         "appearance": {
           "default": "system",

@@ -817,6 +817,42 @@ fn labels(items: &[(String, bool)]) -> Vec<&str> {
 }
 
 #[test]
+fn a_key_of_its_examples_is_picked_from_their_menu_and_keeps_another_value() {
+    let (mut host, mut plugin) = host();
+    let named = |value: Option<&str>| {
+        let mut key = controlled("icon", value, "examples");
+        key.default = Some(Data::Text("serpent".to_owned()));
+        if let SettingKind::Text { examples, .. } = &mut key.kind {
+            *examples = vec!["serpent".to_owned(), "crab".to_owned()];
+        }
+        let mut shown = settings();
+        shown.sections[0].keys[0] = key;
+        shown
+    };
+    host.set_settings(named(Some("serpent")));
+    host.deliver(&mut plugin).unwrap();
+    let _ = written(&mut host);
+    let icons = menu_of(&mut host, &mut plugin, "icon");
+    assert_eq!(
+        icons,
+        [("serpent".to_owned(), true), ("crab".to_owned(), false)]
+    );
+    pick(&mut host, &mut plugin, "icon", 1);
+    assert_eq!(
+        written(&mut host),
+        [app_key("font", "icon", Some(Data::Text("crab".to_owned())))]
+    );
+    // A value of the config's that none of them is shows as it is.
+    host.set_settings(named(Some("falcon")));
+    host.deliver(&mut plugin).unwrap();
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        labelled(&tree, "choose:icon"),
+        Some(("falcon".to_owned(), false))
+    );
+}
+
+#[test]
 fn a_family_and_a_style_are_picked_from_the_system_s_fonts() {
     let (mut host, mut plugin) = host();
     let _ = written(&mut host);
