@@ -5023,3 +5023,59 @@ fn an_entry_s_list_is_a_table_and_the_new_entry_s_rows_are_added_with_it() {
     let tree = rendered(&mut host, &mut plugin);
     assert_eq!(row_text(&tree, &row(&new, 0)), None);
 }
+
+#[test]
+fn the_page_and_its_search_take_the_descriptions_without_their_marks() {
+    let mut settings = settings();
+    let mut term = key("term", None, None, SettingKind::Boolean);
+    term.description = "The `TERM` that programs see, of [`[font]`](#font)".to_owned();
+    let field = SettingField {
+        name: "command".to_owned(),
+        description: "What `sh` runs".to_owned(),
+        kind: SettingKind::Boolean,
+        required: false,
+        default: None,
+    };
+    let entries = Data::Map(BTreeMap::from([(
+        "one".to_owned(),
+        Data::Map(BTreeMap::new()),
+    )]));
+    settings.sections.push(SettingsSection {
+        name: "terminal".to_owned(),
+        plugin: None,
+        replaced_by: None,
+        enabled: None,
+        description: "What `programs` see".to_owned(),
+        keys: vec![
+            term,
+            key(
+                "hosts",
+                Some(entries),
+                None,
+                SettingKind::Map {
+                    fields: vec![field],
+                },
+            ),
+        ],
+    });
+    let mut host = FakeHost::new(NAME).with_manifest(crate::MANIFEST);
+    host.pane(PaneId(1));
+    host.set_settings(settings);
+    let mut plugin = SettingsPage::default();
+    host.activate(&mut plugin).unwrap();
+    host.show_page(PAGE);
+    host.deliver(&mut plugin).unwrap();
+    choose(&mut host, &mut plugin, "terminal");
+    let tree = rendered(&mut host, &mut plugin);
+    assert_eq!(
+        text_of(&tree, "description").as_deref(),
+        Some("What programs see")
+    );
+    assert_eq!(
+        text_of(&tree, "description:term").as_deref(),
+        Some("The TERM that programs see, of [font]")
+    );
+    let shown = snapshot(&tree);
+    assert!(shown.contains("What sh runs"), "{shown}");
+    assert!(!shown.contains('`'), "{shown}");
+}
