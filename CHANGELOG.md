@@ -12,6 +12,7 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - A tab that runs a shell script, such as `./build.sh`, shows that it runs, as with any other program: before, it looked idle, so that the `awake` plugin, in Sleep After Jobs, let the Mac sleep through a long build. The progress and the title that a script sets go with it as it ends, and an AI agent that a script starts gets its marks on the tab.
 - Images that cover more than about one and a half 6K displays together, across all your windows, all show: before, one of them stayed blank, another at each frame, and Lokyr kept a processor core busy as long as they showed.
+- In the tabs of `tmux -CC`, a large paste or drop in one pane no longer holds up what you type in another: a key goes after a few hundred of the paste's commands at most, where it waited for all of them, seconds for some megabytes.
 
 ## [1.10.0] - 2026-12-29
 
