@@ -60,10 +60,25 @@ const BUDGET: Duration = Duration::from_millis(3);
 /// output comes: less than a program that connects to another machine lives.
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 
-/// How many times as long as a look took the next one waits at least, so
-/// that the looks of a terminal of many programs take a hundredth of the
-/// reader's time.
+/// How many times as long as a look took the next one waits, so that the
+/// looks of a terminal of many programs take a hundredth of the reader's
+/// time, up to [`LOOKS_APART`].
 const LOOKS_SHARE: u32 = 100;
+
+/// How far apart two looks are at most, while output comes: a look that the
+/// system held for long, as on a busy machine, puts the next one off no more
+/// than this, as a program that connects to another machine starts, writes
+/// and ends within less than a hundred times that. The last look after
+/// output waits as long.
+const LOOKS_APART: Duration = Duration::from_millis(100);
+
+/// How many looks follow a batch of output: one at once, one
+/// [`LOOK_EVERY`] later, and one [`LOOKS_APART`] later. A command that
+/// connects to another machine starts right after the shell's own output,
+/// its line's end, and prints nothing while it connects: the looks after the
+/// first find it then, before it writes, so that what it writes is known for
+/// its own however soon it ends.
+const LOOKS_OWED: u8 = 3;
 
 /// Tells whether a program of the terminal may pass on what runs elsewhere,
 /// now, as [`Foreground::may_relay`] does.
@@ -98,6 +113,7 @@ pub struct Batch<'a> {
     buffer: Vec<u8>,
     len: usize,
     size: Option<Size>,
+    goes_on: bool,
 }
 
 /// What the reader and the parser share.
@@ -120,8 +136,12 @@ struct State {
     full: VecDeque<Full>,
     /// The buffers that the reader can read into.
     empty: Vec<Vec<u8>>,
-    /// What was noted of the batch that the parser has, if it has one.
+    /// What was noted of the batch that the parser has, if it has one, and
+    /// of those before it that hold the start of what it goes on with.
     parsing: Option<Note>,
+    /// What was noted of the batches that hold the start of what the next
+    /// one goes on with, as [`Batch::goes_on`] told.
+    carried: Option<Note>,
     /// How many batches the reader has read.
     read: u64,
     /// Whether what the reader reads next may be the output of a program
@@ -164,6 +184,18 @@ struct Note {
     relayed: bool,
 }
 
+impl Note {
+    /// What is noted of this batch and of `later`, which goes on with what
+    /// started in it.
+    fn with(self, later: Note) -> Note {
+        Note {
+            number: later.number,
+            looked: self.looked && later.looked,
+            relayed: self.relayed || later.relayed,
+        }
+    }
+}
+
 impl State {
     /// Queues the batch of `buffer`'s first `len` bytes, which the reader
     /// read.
@@ -186,7 +218,8 @@ impl State {
     /// elsewhere: it may have written what was read since the look before.
     fn looked(&mut self, read: u64, relays: bool) {
         let queued = self.full.iter_mut().map(|batch| &mut batch.note);
-        for note in queued.chain(self.parsing.as_mut()) {
+        let parsed = self.parsing.iter_mut().chain(self.carried.as_mut());
+        for note in queued.chain(parsed) {
             note.relayed |= relays && !note.looked;
             note.looked |= note.number <= read;
         }
@@ -207,12 +240,14 @@ pub struct Origin {
 
 impl Origin {
     /// Whether the batch that the parser has, as [`ReadAhead::next`] gave
-    /// it, may hold the output of a program that passes on what runs
-    /// elsewhere, however long ago it was written and whether or not the
-    /// program still runs: of the looks at the terminal's programs since
-    /// before its read, of one now where none came after it. A program that
-    /// starts, writes and ends between two looks, the reader's of some
-    /// microseconds after the output that wakes it, is not found. Of no
+    /// it, or one before it that holds the start of what it goes on with,
+    /// may hold the output of a program that passes on what runs elsewhere,
+    /// however long ago it was written and whether or not the program still
+    /// runs: of the looks at the terminal's programs since
+    /// before its read, of one now where none came after it. The reader
+    /// looks as output comes, and for a tenth of a second after it: a
+    /// program that starts later than that, in a silence of the terminal's,
+    /// and ends within microseconds of what it writes is not found. Of no
     /// batch, and of output that is no PTY's, it may.
     pub fn may_be_elsewhere(&self) -> bool {
         let Some(relays) = &self.relays else {
@@ -264,7 +299,8 @@ impl PtyReader {
     /// next output. `relays` tells whether a program of the terminal may
     /// pass on what runs elsewhere, as [`Foreground::may_relay`] does, for
     /// [`ReadAhead::origin`]: the reader asks it after each batch that it
-    /// hands over, every 20 milliseconds at most, and never at rest.
+    /// hands over, every 20 milliseconds at most, twice more within a tenth
+    /// of a second or so once the output stops, and never at rest.
     ///
     /// [`Foreground::may_relay`]: super::Foreground::may_relay
     pub fn read_ahead(
@@ -316,12 +352,14 @@ impl ReadAhead {
                     size,
                     note,
                 } = batch;
-                state.parsing = Some(note);
+                let carried = state.carried.take();
+                state.parsing = Some(carried.map_or(note, |carried| carried.with(note)));
                 return Next::Output(Batch {
                     shared,
                     buffer,
                     len,
                     size,
+                    goes_on: false,
                 });
             }
             if state.ended {
@@ -504,6 +542,14 @@ impl Batch<'_> {
     pub fn size(&self) -> Option<Size> {
         self.size
     }
+
+    /// Gives its buffer back to the reader where its bytes end within an
+    /// escape sequence or a control string, which the next batch goes on
+    /// with: [`Origin::may_be_elsewhere`] tells of both then, as neither
+    /// alone tells who wrote it.
+    pub fn goes_on(mut self) {
+        self.goes_on = true;
+    }
 }
 
 impl Deref for Batch<'_> {
@@ -520,7 +566,7 @@ impl Drop for Batch<'_> {
         let hurry = {
             let mut state = lock(&self.shared.state);
             state.empty.push(buffer);
-            state.parsing = None;
+            state.carried = state.parsing.take().filter(|_| self.goes_on);
             state.full.is_empty() && state.bridging
         };
         self.shared.room.notify_one();
@@ -555,13 +601,13 @@ fn read(mut reader: PtyReader, shared: &Shared, mut looks: Looks) {
         }
         if len > 0 {
             shared.ready.notify_one();
-            looks.owed = true;
+            looks.owed = LOOKS_OWED;
         }
         if end {
             return;
         }
         // Behind the batch handed over, so that it waits for no look.
-        if looks.owed && looks.next() <= Instant::now() {
+        if looks.due().is_some_and(|due| due <= Instant::now()) {
             looks.look(shared);
         }
         // The output goes on, with no wait for it.
@@ -569,12 +615,12 @@ fn read(mut reader: PtyReader, shared: &Shared, mut looks: Looks) {
             continue;
         }
         loop {
-            // The programs that wrote the last batches are looked at once,
+            // The programs are looked at a few times after the last batch,
             // and then no more until output comes.
             let deadline = if looks.found_none {
                 Some(Instant::now())
             } else {
-                looks.owed.then(|| looks.next())
+                looks.due()
             };
             match wait(&reader.master, &reader.closed, libc::POLLIN, deadline) {
                 Ok(Ready::Closed) | Err(_) => return,
@@ -595,8 +641,8 @@ struct Looks {
     /// When the last one ended, and how long it took.
     last: Option<Instant>,
     took: Duration,
-    /// Whether output came since the last one.
-    owed: bool,
+    /// How many more follow the last output.
+    owed: u8,
     /// Whether the last one found no program that passes on what runs
     /// elsewhere, after one that did, whose output may still wait in the
     /// terminal's queue, which was not found empty since.
@@ -611,7 +657,7 @@ impl Looks {
             relays,
             last: None,
             took: Duration::ZERO,
-            owed: false,
+            owed: 0,
             found_none: false,
             sightings: 0,
         }
@@ -619,8 +665,23 @@ impl Looks {
 
     /// When the next look comes, of output that comes meanwhile.
     fn next(&self) -> Instant {
-        let every = LOOK_EVERY.max(self.took.saturating_mul(LOOKS_SHARE));
-        self.last.map_or_else(Instant::now, |last| last + every)
+        let every = self.took.saturating_mul(LOOKS_SHARE);
+        self.after(every.clamp(LOOK_EVERY, LOOKS_APART))
+    }
+
+    /// When the next look that the last output is owed comes, if it is owed
+    /// one.
+    fn due(&self) -> Option<Instant> {
+        match self.owed {
+            0 => None,
+            1 => Some(self.after(LOOKS_APART)),
+            _ => Some(self.next()),
+        }
+    }
+
+    /// `wait` after the last look, or now before the first.
+    fn after(&self, wait: Duration) -> Instant {
+        self.last.map_or_else(Instant::now, |last| last + wait)
     }
 
     /// Looks at the terminal's programs, and notes what it finds with the
@@ -635,7 +696,7 @@ impl Looks {
         let ended = Instant::now();
         self.took = ended.duration_since(started);
         self.last = Some(ended);
-        self.owed = false;
+        self.owed = self.owed.saturating_sub(1);
         let mut state = lock(&shared.state);
         state.looked(read, relays);
         self.found_none = state.relaying && state.sightings == sightings;

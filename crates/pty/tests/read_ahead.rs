@@ -413,8 +413,111 @@ fn the_reader_looks_at_the_programs_once_output_comes_and_not_at_rest() {
         .read_ahead(SIZE, relay.look())
         .unwrap();
     within(move || until(&mut output, b"ready\r\n"));
+    // Three after the line, and one more for each part that it came in
+    // before its last.
+    let counted = Arc::clone(&looks);
+    within(move || {
+        while counted.load(Ordering::SeqCst) < 3 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    });
     std::thread::sleep(Duration::from_millis(400));
-    // One for each part that the line came in, at most.
     let looks = looks.load(Ordering::SeqCst);
-    assert!((1..=3).contains(&looks), "{looks} looks");
+    assert!((3..=5).contains(&looks), "{looks} looks");
+}
+
+#[test]
+fn a_relay_that_starts_after_the_output_is_found_before_it_writes() {
+    within(|| {
+        let script = "stty -echo; printf first; read line; printf named; sleep 30";
+        let pty = spawn(&Options::new(sh(script), "xterm-256color")).unwrap();
+        let relay = Relay::default();
+        let looks = Arc::clone(&relay.looks);
+        let (look, runs) = (relay.look(), Arc::clone(&relay.runs));
+        // It starts as the first look, right after the output, found none.
+        let mut output = pty
+            .reader()
+            .unwrap()
+            .read_ahead(SIZE, move || {
+                let found = look();
+                if !found && looks.load(Ordering::SeqCst) == 1 {
+                    runs.store(true, Ordering::SeqCst);
+                }
+                found
+            })
+            .unwrap();
+        let mut typed = pty.writer().unwrap();
+        while relay.looks.load(Ordering::SeqCst) < 3 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // It writes and ends at once: no look finds it from there.
+        relay.set(false);
+        typed.write_all(b"\n").unwrap();
+        assert!(elsewhere_at(&mut output, b"named"));
+    });
+}
+
+#[test]
+fn what_starts_in_a_relay_s_batch_is_the_relay_s_in_the_batch_that_ends_it() {
+    within(|| {
+        for goes_on in [true, false] {
+            let script = "stty -echo; printf first; read line; printf last; sleep 30";
+            let pty = spawn(&Options::new(sh(script), "xterm-256color")).unwrap();
+            // The first look alone finds it.
+            let looks = Arc::new(AtomicUsize::new(0));
+            let looked = Arc::clone(&looks);
+            let mut output = pty
+                .reader()
+                .unwrap()
+                .read_ahead(SIZE, move || looked.fetch_add(1, Ordering::SeqCst) == 0)
+                .unwrap();
+            let mut typed = pty.writer().unwrap();
+            let origin = output.origin();
+            let Next::Output(batch) = output.next(None) else {
+                panic!("no output");
+            };
+            assert_eq!(&*batch, b"first");
+            // The second look starts once the first's find is noted.
+            let looks_of = |count| {
+                while looks.load(Ordering::SeqCst) < count {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            };
+            looks_of(2);
+            assert!(origin.may_be_elsewhere());
+            if goes_on {
+                batch.goes_on();
+            } else {
+                drop(batch);
+            }
+            // The third once the second, which found none, is.
+            looks_of(3);
+            typed.write_all(b"\n").unwrap();
+            assert_eq!(elsewhere_at(&mut output, b"last"), goes_on);
+        }
+    });
+}
+
+#[test]
+fn a_look_that_took_long_does_not_put_the_next_ones_off() {
+    // A hundred times as long as the first look takes is more than the test
+    // waits.
+    within(|| {
+        let pty = spawn(&Options::new(sh("echo ready; sleep 30"), "xterm-256color")).unwrap();
+        let relay = Relay::default();
+        let (look, looks) = (relay.look(), Arc::clone(&relay.looks));
+        let _output = pty
+            .reader()
+            .unwrap()
+            .read_ahead(SIZE, move || {
+                if looks.load(Ordering::SeqCst) == 0 {
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                look()
+            })
+            .unwrap();
+        while relay.looks.load(Ordering::SeqCst) < 3 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    });
 }
