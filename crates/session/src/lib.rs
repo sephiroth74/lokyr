@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Exit, Foreground, Next, Pty, Pusher, ReadAhead, Size, Waker};
+use lokyr_pty::{Exit, Foreground, Next, Origin, Pty, Pusher, ReadAhead, Size, Waker};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::parser::{Parser, Stop};
@@ -514,9 +514,10 @@ impl Session {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let pty = lokyr_pty::spawn(&options.pty)?;
+        let programs = pty.foreground().map_err(Error::Threads)?;
         let output = pty
             .reader()
-            .and_then(|reader| reader.read_ahead(SLICE))
+            .and_then(|reader| reader.read_ahead(SLICE, move || programs.may_relay()))
             .map_err(Error::Threads)?;
         let writer = pty.writer().map_err(Error::Threads)?;
         let foreground = pty.foreground().map_err(Error::Threads)?;
@@ -1437,6 +1438,7 @@ fn read_output(
         // the pane showed again.
         matching: Matching::new(shared),
         foreground,
+        origin: output.origin(),
         files: ImageFiles::default(),
         sync_timeout,
         update: 0,
@@ -1495,14 +1497,15 @@ fn read_output(
 }
 
 /// What the I/O thread keeps between its slices: the parser, the triggers'
-/// matching, the terminal's foreground, none of a source, the reads of the
-/// images' files, and the synchronized update under way, by its number, and
-/// its deadline.
+/// matching, the terminal's foreground, none of a source, whether the slice
+/// may come from another machine, the reads of the images' files, and the
+/// synchronized update under way, by its number, and its deadline.
 struct Reading<'a> {
     shared: &'a Arc<Shared>,
     parser: Parser,
     matching: Matching,
     foreground: Option<Foreground>,
+    origin: Origin,
     files: ImageFiles,
     sync_timeout: Duration,
     update: u64,
@@ -1564,7 +1567,11 @@ impl Reading<'_> {
     /// let go, so that a frame waits for no disk, and gives it to the
     /// terminal, whose output after it waits.
     fn give_image(&mut self, file: ImageFile) {
-        let data = self.files.read(file, self.foreground.as_ref());
+        let data = if self.origin.may_be_elsewhere() {
+            None
+        } else {
+            self.files.read(file)
+        };
         let shared = self.shared;
         let mut terminal = shared.terminal.lock_in_turn();
         terminal.give_image_file(data);
@@ -1655,8 +1662,7 @@ impl Reading<'_> {
             shared.queue.push_replies(replies);
         }
         shared.drops.asked(requests, target, &shared.queue);
-        let foreground = self.foreground.as_ref();
-        let here = || foreground.is_some_and(|foreground| !foreground.may_relay());
+        let here = || !self.origin.may_be_elsewhere();
         let told = shared.drags.asked(drags, &source, here, shared) || told;
         if control {
             shared.control.start(&shared.queue);

@@ -4,8 +4,8 @@
 //! What names them is whatever writes to the terminal, which may not be a
 //! program of this machine: a host at the other end of `ssh` could learn
 //! which files are here of what reads and what does not, or have one
-//! removed. So a terminal whose programs may pass on another machine's
-//! output reads none; a file that is not a temporary one of the protocol's
+//! removed. So the session reads none that output which may be another
+//! machine's names; a file that is not a temporary one of the protocol's
 //! is a PNG alone, and never removed; and all that fails fails alike, as
 //! the terminal replies.
 
@@ -16,18 +16,14 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use lokyr_pty::{Foreground, HeldFile};
+use lokyr_pty::HeldFile;
 use lokyr_vt_core::terminal::{ImageFile, ImageFormat, ImageMedium};
 
 /// The most that the output waits for a read, as of a file on a volume
 /// that does not answer, or that asks the user first.
 const READ_WITHIN: Duration = Duration::from_secs(5);
-
-/// How long a look at the terminal's programs counts for the images that
-/// come after it, of the same program: a video's come at each frame.
-const LOOKED_FOR: Duration = Duration::from_secs(1);
 
 /// What the path of a temporary file holds that a program makes for its
 /// terminal to read, and to remove.
@@ -46,25 +42,16 @@ const SHARED: &str = "/dev/shm";
 /// What the I/O thread keeps to read the images' files.
 #[derive(Default)]
 pub(crate) struct ImageFiles {
-    /// The last look at the terminal's programs: its foreground's group,
-    /// when, and whether one may pass on what runs elsewhere.
-    looked: Option<(Option<u32>, Instant, bool)>,
     /// A read that outlasted its wait, while it still goes on.
     late: Option<JoinHandle<()>>,
 }
 
 impl ImageFiles {
-    /// The bytes of `file`, as the program in the terminal of `foreground`
-    /// named it, read on a thread of its own, waited for
-    /// [`READ_WITHIN`] at most: none of a terminal whose programs may run
-    /// elsewhere, nor while an earlier read still goes on.
-    pub(crate) fn read(
-        &mut self,
-        file: ImageFile,
-        foreground: Option<&Foreground>,
-    ) -> Option<Vec<u8>> {
-        if self.may_relay(foreground?) || self.late.as_ref().is_some_and(|late| !late.is_finished())
-        {
+    /// The bytes of `file`, as a program of this machine named it, read on
+    /// a thread of its own, waited for [`READ_WITHIN`] at most: none while
+    /// an earlier read still goes on.
+    pub(crate) fn read(&mut self, file: ImageFile) -> Option<Vec<u8>> {
+        if self.late.as_ref().is_some_and(|late| !late.is_finished()) {
             return None;
         }
         self.late = None;
@@ -92,22 +79,6 @@ impl ImageFiles {
                 None
             }
         }
-    }
-
-    /// Whether a program of `foreground`'s terminal may pass on what runs
-    /// elsewhere, of a look a second at most while the same program is in
-    /// front.
-    fn may_relay(&mut self, foreground: &Foreground) -> bool {
-        let group = foreground.group();
-        if let Some((of, at, relays)) = self.looked
-            && of == group
-            && at.elapsed() < LOOKED_FOR
-        {
-            return relays;
-        }
-        let relays = foreground.may_relay();
-        self.looked = Some((group, Instant::now(), relays));
-        relays
     }
 }
 
@@ -427,17 +398,6 @@ mod tests {
         assert!(there(&other));
         assert!(lokyr_pty::unlink_shared_memory(&other));
         assert_eq!(of(&other, ImageFormat::Rgb, Some(3)), None);
-    }
-
-    #[test]
-    fn a_pane_of_no_terminal_of_this_machine_s_reads_no_file() {
-        let (folder, _) = folders("image-nowhere");
-        let image = folder.join("image.png");
-        fs::write(&image, png()).unwrap();
-        let file = named(&image, ImageMedium::File, ImageFormat::Png);
-        assert_eq!(read(&file, &[]), Some(png()));
-        assert_eq!(ImageFiles::default().read(file, None), None);
-        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

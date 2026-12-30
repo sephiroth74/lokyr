@@ -12,6 +12,12 @@
 //! the parser has something to parse, so that a batch holds many refills;
 //! output that comes a little at a time, as a shell's echo, goes to the
 //! parser at once.
+//!
+//! The parser is behind the program by what waits, so that a program may
+//! have ended as its output is parsed. This thread looks at the terminal's
+//! programs as it reads, and notes with each batch whether one that passes
+//! on what runs elsewhere, as `ssh`, may have written of it, which
+//! [`Origin`] tells.
 
 use std::collections::VecDeque;
 use std::io;
@@ -50,12 +56,28 @@ const REFILL: Duration = Duration::from_millis(1);
 /// frame.
 const BUDGET: Duration = Duration::from_millis(3);
 
+/// How often the reader looks at the terminal's programs at most, while
+/// output comes: less than a program that connects to another machine lives.
+const LOOK_EVERY: Duration = Duration::from_millis(20);
+
+/// How many times as long as a look took the next one waits at least, so
+/// that the looks of a terminal of many programs take a hundredth of the
+/// reader's time.
+const LOOKS_SHARE: u32 = 100;
+
+/// Tells whether a program of the terminal may pass on what runs elsewhere,
+/// now, as [`Foreground::may_relay`] does.
+///
+/// [`Foreground::may_relay`]: super::Foreground::may_relay
+type Relays = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The program's output, read ahead of its parse on a thread of its own,
 /// as [`PtyReader::read_ahead`] starts it. Dropping it stops the reads at
 /// the next output, or as the PTY drops.
 #[derive(Debug)]
 pub struct ReadAhead {
     shared: Arc<Shared>,
+    origin: Origin,
 }
 
 /// What [`ReadAhead::next`] gave.
@@ -94,13 +116,21 @@ struct Shared {
 
 #[derive(Debug, Default)]
 struct State {
-    /// The batches read, in order, each with its length, and the size that
-    /// the terminal takes before it, as a [`Pusher`] gives one.
-    full: VecDeque<(Vec<u8>, usize, Option<Size>)>,
+    /// The batches read, in order.
+    full: VecDeque<Full>,
     /// The buffers that the reader can read into.
     empty: Vec<Vec<u8>>,
-    /// Whether the parser has a batch.
-    parsing: bool,
+    /// What was noted of the batch that the parser has, if it has one.
+    parsing: Option<Note>,
+    /// How many batches the reader has read.
+    read: u64,
+    /// Whether what the reader reads next may be the output of a program
+    /// that passes on what runs elsewhere: from a look that found one, to
+    /// the first time that the terminal's queue was empty after a look that
+    /// found none.
+    relaying: bool,
+    /// How many looks found one.
+    sightings: u64,
     /// Whether the reader waits for a refill, which `hurry` cuts short.
     bridging: bool,
     /// Whether the reads have ended.
@@ -110,6 +140,103 @@ struct State {
     /// Whether a [`Waker`] woke the parser's wait, which its next wait
     /// tells, once.
     woken: bool,
+}
+
+/// A batch read, with its length, the size that the terminal takes before
+/// it, as a [`Pusher`] gives one, and what the reader noted of it.
+#[derive(Debug)]
+struct Full {
+    buffer: Vec<u8>,
+    len: usize,
+    size: Option<Size>,
+    note: Note,
+}
+
+/// What is noted of a batch of a program's output.
+#[derive(Clone, Copy, Debug, Default)]
+struct Note {
+    /// Its number, from 1, in the order of the reads.
+    number: u64,
+    /// Whether a look at the terminal's programs came after its read.
+    looked: bool,
+    /// Whether a program that passes on what runs elsewhere may have
+    /// written of it.
+    relayed: bool,
+}
+
+impl State {
+    /// Queues the batch of `buffer`'s first `len` bytes, which the reader
+    /// read.
+    fn read(&mut self, buffer: Vec<u8>, len: usize) {
+        self.read += 1;
+        self.full.push_back(Full {
+            buffer,
+            len,
+            size: None,
+            note: Note {
+                number: self.read,
+                looked: false,
+                relayed: self.relaying,
+            },
+        });
+    }
+
+    /// Notes a look at the terminal's programs, which started once the
+    /// batch `read` had been read and found whether one passes on what runs
+    /// elsewhere: it may have written what was read since the look before.
+    fn looked(&mut self, read: u64, relays: bool) {
+        let queued = self.full.iter_mut().map(|batch| &mut batch.note);
+        for note in queued.chain(self.parsing.as_mut()) {
+            note.relayed |= relays && !note.looked;
+            note.looked |= note.number <= read;
+        }
+        if relays {
+            self.relaying = true;
+            self.sightings += 1;
+        }
+    }
+}
+
+/// Tells whether what the parser parses may come from elsewhere than this
+/// machine, as [`ReadAhead::origin`] gives it.
+#[derive(Clone)]
+pub struct Origin {
+    shared: Arc<Shared>,
+    relays: Option<Relays>,
+}
+
+impl Origin {
+    /// Whether the batch that the parser has, as [`ReadAhead::next`] gave
+    /// it, may hold the output of a program that passes on what runs
+    /// elsewhere, however long ago it was written and whether or not the
+    /// program still runs: of the looks at the terminal's programs since
+    /// before its read, of one now where none came after it. A program that
+    /// starts, writes and ends between two looks, the reader's of some
+    /// microseconds after the output that wakes it, is not found. Of no
+    /// batch, and of output that is no PTY's, it may.
+    pub fn may_be_elsewhere(&self) -> bool {
+        let Some(relays) = &self.relays else {
+            return true;
+        };
+        let read = {
+            let state = lock(&self.shared.state);
+            match state.parsing {
+                None => return true,
+                Some(note) if note.looked || note.relayed => return note.relayed,
+                Some(_) => state.read,
+            }
+        };
+        let relays = relays();
+        let mut state = lock(&self.shared.state);
+        state.looked(read, relays);
+        state.parsing.is_none_or(|note| note.relayed)
+    }
+}
+
+impl std::fmt::Debug for Origin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Origin").finish_non_exhaustive()
+    }
 }
 
 /// Wakes the parser's wait for output, as [`ReadAhead::waker`] gives it,
@@ -134,8 +261,18 @@ impl PtyReader {
     /// buffers of `size` bytes, ahead of the parse, which takes each in
     /// turn through [`ReadAhead::next`]: the reads stop once the output
     /// ends or the PTY drops, or, after the [`ReadAhead`] drops, at the
-    /// next output.
-    pub fn read_ahead(self, size: usize) -> io::Result<ReadAhead> {
+    /// next output. `relays` tells whether a program of the terminal may
+    /// pass on what runs elsewhere, as [`Foreground::may_relay`] does, for
+    /// [`ReadAhead::origin`]: the reader asks it after each batch that it
+    /// hands over, every 20 milliseconds at most, and never at rest.
+    ///
+    /// [`Foreground::may_relay`]: super::Foreground::may_relay
+    pub fn read_ahead(
+        self,
+        size: usize,
+        relays: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> io::Result<ReadAhead> {
+        let relays: Relays = Arc::new(relays);
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 empty: (0..BUFFERS).map(|_| vec![0; size.max(1)]).collect(),
@@ -147,11 +284,16 @@ impl PtyReader {
         });
         {
             let shared = Arc::clone(&shared);
+            let looks = Looks::new(Arc::clone(&relays));
             thread::Builder::new()
                 .name("pty-read".into())
-                .spawn(move || read(self, &shared))?;
+                .spawn(move || read(self, &shared, looks))?;
         }
-        Ok(ReadAhead { shared })
+        let origin = Origin {
+            shared: Arc::clone(&shared),
+            relays: Some(relays),
+        };
+        Ok(ReadAhead { shared, origin })
     }
 }
 
@@ -167,8 +309,14 @@ impl ReadAhead {
             if std::mem::take(&mut state.woken) {
                 return Next::TimedOut;
             }
-            if let Some((buffer, len, size)) = state.full.pop_front() {
-                state.parsing = true;
+            if let Some(batch) = state.full.pop_front() {
+                let Full {
+                    buffer,
+                    len,
+                    size,
+                    note,
+                } = batch;
+                state.parsing = Some(note);
                 return Next::Output(Batch {
                     shared,
                     buffer,
@@ -201,6 +349,12 @@ impl ReadAhead {
         }
     }
 
+    /// What tells whether the batch that this parser has may come from
+    /// elsewhere than this machine.
+    pub fn origin(&self) -> Origin {
+        self.origin.clone()
+    }
+
     /// Output that the [`Pusher`] gives, rather than a PTY's reads, as a
     /// terminal whose program runs elsewhere has it: into a few buffers of
     /// `size` bytes, which the parser takes in turn through
@@ -219,7 +373,11 @@ impl ReadAhead {
         let pusher = Pusher {
             shared: Arc::clone(&shared),
         };
-        Ok((ReadAhead { shared }, pusher))
+        let origin = Origin {
+            shared: Arc::clone(&shared),
+            relays: None,
+        };
+        Ok((ReadAhead { shared, origin }, pusher))
     }
 }
 
@@ -245,7 +403,7 @@ impl Pusher {
                 if state.gone || state.ended {
                     return false;
                 }
-                if let Some((buffer, len, _)) = state.full.back_mut()
+                if let Some(Full { buffer, len, .. }) = state.full.back_mut()
                     && *len < buffer.len()
                 {
                     let n = (buffer.len() - *len).min(bytes.len());
@@ -257,7 +415,12 @@ impl Pusher {
                 if let Some(mut buffer) = state.empty.pop() {
                     let n = buffer.len().min(bytes.len());
                     buffer[..n].copy_from_slice(&bytes[..n]);
-                    state.full.push_back((buffer, n, None));
+                    state.full.push_back(Full {
+                        buffer,
+                        len: n,
+                        size: None,
+                        note: Note::default(),
+                    });
                     bytes = &bytes[n..];
                     break;
                 }
@@ -282,12 +445,22 @@ impl Pusher {
             if state.gone || state.ended {
                 return false;
             }
-            if let Some((_, 0, told @ Some(_))) = state.full.back_mut() {
+            if let Some(Full {
+                len: 0,
+                size: told @ Some(_),
+                ..
+            }) = state.full.back_mut()
+            {
                 *told = Some(size);
                 return true;
             }
             if let Some(buffer) = state.empty.pop() {
-                state.full.push_back((buffer, 0, Some(size)));
+                state.full.push_back(Full {
+                    buffer,
+                    len: 0,
+                    size: Some(size),
+                    note: Note::default(),
+                });
                 break;
             }
             state = recover(shared.room.wait(state));
@@ -347,7 +520,7 @@ impl Drop for Batch<'_> {
         let hurry = {
             let mut state = lock(&self.shared.state);
             state.empty.push(buffer);
-            state.parsing = false;
+            state.parsing = None;
             state.full.is_empty() && state.bridging
         };
         self.shared.room.notify_one();
@@ -359,42 +532,130 @@ impl Drop for Batch<'_> {
 
 /// The reader's thread: reads batch after batch, until the output ends,
 /// the PTY drops, or the parser goes.
-fn read(mut reader: PtyReader, shared: &Shared) {
+fn read(mut reader: PtyReader, shared: &Shared, mut looks: Looks) {
     let _ended = Ended(shared);
     loop {
-        let Some(mut buffer) = claim(shared) else {
+        let Some(mut buffer) = claim(shared, &mut looks) else {
             return;
         };
-        let (len, end) = fill(&mut reader, &mut buffer, shared);
+        let Filled { len, end, emptied } = fill(&mut reader, &mut buffer, shared);
         let full = len == buffer.len();
         {
             let mut state = lock(&shared.state);
             if len > 0 {
-                state.full.push_back((buffer, len, None));
+                state.read(buffer, len);
             } else {
                 state.empty.push(buffer);
+            }
+            // What the program that passed on another machine's output left
+            // in the queue is read, this batch being the last to hold it.
+            if emptied {
+                looks.emptied(&mut state);
             }
         }
         if len > 0 {
             shared.ready.notify_one();
+            looks.owed = true;
         }
         if end {
             return;
+        }
+        // Behind the batch handed over, so that it waits for no look.
+        if looks.owed && looks.next() <= Instant::now() {
+            looks.look(shared);
         }
         // The output goes on, with no wait for it.
         if full {
             continue;
         }
-        match wait(&reader.master, &reader.closed, libc::POLLIN, None) {
-            Ok(Ready::Closed) | Err(_) => return,
-            // Output, or the end, which the next read tells.
-            Ok(_) => {}
+        loop {
+            // The programs that wrote the last batches are looked at once,
+            // and then no more until output comes.
+            let deadline = if looks.found_none {
+                Some(Instant::now())
+            } else {
+                looks.owed.then(|| looks.next())
+            };
+            match wait(&reader.master, &reader.closed, libc::POLLIN, deadline) {
+                Ok(Ready::Closed) | Err(_) => return,
+                Ok(Ready::TimedOut) if looks.found_none => {
+                    looks.emptied(&mut lock(&shared.state));
+                }
+                Ok(Ready::TimedOut) => looks.look(shared),
+                // Output, or the end, which the next read tells.
+                Ok(_) => break,
+            }
+        }
+    }
+}
+
+/// The reader's looks at the terminal's programs.
+struct Looks {
+    relays: Relays,
+    /// When the last one ended, and how long it took.
+    last: Option<Instant>,
+    took: Duration,
+    /// Whether output came since the last one.
+    owed: bool,
+    /// Whether the last one found no program that passes on what runs
+    /// elsewhere, after one that did, whose output may still wait in the
+    /// terminal's queue, which was not found empty since.
+    found_none: bool,
+    /// How many looks had found one as it ended, the parser's included.
+    sightings: u64,
+}
+
+impl Looks {
+    fn new(relays: Relays) -> Self {
+        Self {
+            relays,
+            last: None,
+            took: Duration::ZERO,
+            owed: false,
+            found_none: false,
+            sightings: 0,
+        }
+    }
+
+    /// When the next look comes, of output that comes meanwhile.
+    fn next(&self) -> Instant {
+        let every = LOOK_EVERY.max(self.took.saturating_mul(LOOKS_SHARE));
+        self.last.map_or_else(Instant::now, |last| last + every)
+    }
+
+    /// Looks at the terminal's programs, and notes what it finds with the
+    /// batches read since the last look.
+    fn look(&mut self, shared: &Shared) {
+        let (read, sightings) = {
+            let state = lock(&shared.state);
+            (state.read, state.sightings)
+        };
+        let started = Instant::now();
+        let relays = (self.relays)();
+        let ended = Instant::now();
+        self.took = ended.duration_since(started);
+        self.last = Some(ended);
+        self.owed = false;
+        let mut state = lock(&shared.state);
+        state.looked(read, relays);
+        self.found_none = state.relaying && state.sightings == sightings;
+        self.sightings = state.sightings;
+    }
+
+    /// Notes that the terminal's queue was found empty: what is read next is
+    /// of the programs that run since the last look, if it found none that
+    /// passes on what runs elsewhere, nor the parser's one since.
+    fn emptied(&mut self, state: &mut State) {
+        if std::mem::take(&mut self.found_none) && state.sightings == self.sightings {
+            state.relaying = false;
         }
     }
 }
 
 /// An empty buffer, once one has come back; none once the parser has gone.
-fn claim(shared: &Shared) -> Option<Vec<u8>> {
+/// Meanwhile the reader reads nothing that would tell it of a program that
+/// starts and ends, so that it looks at the programs all along.
+fn claim(shared: &Shared, looks: &mut Looks) -> Option<Vec<u8>> {
     let mut state = lock(&shared.state);
     loop {
         if state.gone {
@@ -403,15 +664,33 @@ fn claim(shared: &Shared) -> Option<Vec<u8>> {
         if let Some(buffer) = state.empty.pop() {
             return Some(buffer);
         }
-        state = recover(shared.room.wait(state));
+        let left = looks.next().saturating_duration_since(Instant::now());
+        state = if left.is_zero() {
+            drop(state);
+            looks.look(shared);
+            lock(&shared.state)
+        } else {
+            recover(shared.room.wait_timeout(state, left)).0
+        };
     }
 }
 
+/// What [`fill`] read.
+struct Filled {
+    /// How many bytes.
+    len: usize,
+    /// Whether the output has ended or the PTY has dropped.
+    end: bool,
+    /// Whether a read found the terminal's queue empty.
+    emptied: bool,
+}
+
 /// Reads into `buffer` as long as output comes, bridging the refills of a
-/// stream that fills the terminal's queue: how many bytes it read, and
-/// whether the output has ended or the PTY has dropped.
-fn fill(reader: &mut PtyReader, buffer: &mut [u8], shared: &Shared) -> (usize, bool) {
+/// stream that fills the terminal's queue.
+fn fill(reader: &mut PtyReader, buffer: &mut [u8], shared: &Shared) -> Filled {
     let mut len = 0;
+    let mut end = false;
+    let mut emptied = false;
     let mut spins = 0;
     let mut bridged: Option<Instant> = None;
     while len < buffer.len() {
@@ -420,8 +699,12 @@ fn fill(reader: &mut PtyReader, buffer: &mut [u8], shared: &Shared) -> (usize, b
                 len += n;
                 spins = 0;
             }
-            Ok(ReadOutcome::End) | Err(_) => return (len, true),
+            Ok(ReadOutcome::End) | Err(_) => {
+                end = true;
+                break;
+            }
             Ok(ReadOutcome::TimedOut) => {
+                emptied = true;
                 if len < FULL {
                     break;
                 }
@@ -439,7 +722,7 @@ fn fill(reader: &mut PtyReader, buffer: &mut [u8], shared: &Shared) -> (usize, b
                 // query in the batch would wait in vain.
                 {
                     let mut state = lock(&shared.state);
-                    if state.full.is_empty() && !state.parsing {
+                    if state.full.is_empty() && state.parsing.is_none() {
                         break;
                     }
                     state.bridging = true;
@@ -448,13 +731,16 @@ fn fill(reader: &mut PtyReader, buffer: &mut [u8], shared: &Shared) -> (usize, b
                 lock(&shared.state).bridging = false;
                 match refill {
                     Refill::Output => {}
-                    Refill::Closed => return (len, true),
+                    Refill::Closed => {
+                        end = true;
+                        break;
+                    }
                     Refill::Quiet => break,
                 }
             }
         }
     }
-    (len, false)
+    Filled { len, end, emptied }
 }
 
 /// What a wait for a refill found.
