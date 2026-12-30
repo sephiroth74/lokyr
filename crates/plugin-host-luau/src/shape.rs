@@ -50,6 +50,14 @@ pub(crate) const MOST_VALUES: usize = 1 << 20;
 /// tables hold it: sixteen times a state's.
 pub(crate) const MOST_BYTES: usize = 16 << 20;
 
+/// The most bytes that a call's requests give the host together, as its
+/// writes wait in the host's memory until it returns: four of the longest
+/// values.
+pub(crate) const MOST_GIVEN: usize = 4 * MOST_BYTES;
+
+/// The bytes that a value counts for among a call's, but its text's.
+const VALUE_BYTES: usize = size_of::<Data>();
+
 /// How many values a conversion takes between its looks at its call's
 /// deadline.
 const LOOK_EVERY: usize = 64;
@@ -167,6 +175,8 @@ pub(crate) fn from_lua<T: de::DeserializeOwned>(value: Value) -> Result<T, Shape
 /// copied; and the time of its call, whose deadline stops it, as Luau's
 /// interrupt stops the plugin's code alone.
 pub(crate) struct Budget {
+    /// The values that it may convert, all in all.
+    most: usize,
     /// The values left to convert.
     left: Cell<usize>,
     /// The values read, and not converted yet.
@@ -188,6 +198,7 @@ impl Budget {
     /// A budget of `values`, of no deadline.
     pub(crate) fn of(values: usize) -> Self {
         Self {
+            most: values,
             left: Cell::new(values),
             held: Cell::new(0),
             bytes: Cell::new(MOST_BYTES),
@@ -229,6 +240,13 @@ impl Budget {
         }
         self.bytes.set(left - bytes);
         Ok(())
+    }
+
+    /// The bytes that the values converted so far take of the host's
+    /// memory, about.
+    pub(crate) fn taken(&self) -> usize {
+        let values = self.most - self.left.get();
+        (MOST_BYTES - self.bytes.get()).saturating_add(values.saturating_mul(VALUE_BYTES))
     }
 
     /// Whether the deadline of its call passed.

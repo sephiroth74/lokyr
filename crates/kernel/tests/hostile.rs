@@ -401,6 +401,40 @@ fn a_flood_of_calls_is_bounded_and_runs_to_its_deadline() {
 }
 
 #[test]
+fn a_flood_of_long_texts_is_bounded_by_its_bytes() {
+    let mut app = App::new();
+    // A text that the VM holds once, given far within a call's count of
+    // writes: past 64 MiB in all each is refused.
+    let source = commanded(
+        r#"
+        local long = string.rep("x", 8 * 1024 * 1024)
+        local refused = 0
+        for _ = 1, 100 do
+            if not cx.set_clipboard_text(long) then
+                refused += 1
+            end
+        end
+        error("refused " .. refused)
+        "#,
+    );
+    // Of a command's deadline that a debug build's copies fit in on a slow
+    // machine.
+    let deadlines = Deadlines {
+        command: Duration::from_secs(30),
+        ..Deadlines::default()
+    };
+    let (mut plugins, heard, errors) =
+        plugins_of(&mut app, &source, "clipboard-write = true\n", deadlines);
+    assert!(errors.is_empty(), "{errors:?}");
+    let error = plugins
+        .run("hostile.go", Args::new(), &mut app.context())
+        .unwrap_err();
+    failed(&plugins, &error, "refused 93");
+    assert_eq!(app.clipboard.0.as_deref(), Some("before"));
+    goes_on(&mut plugins, &mut app, &heard);
+}
+
+#[test]
 fn a_loop_on_its_own_thread_never_holds_the_main_thread() {
     let mut app = App::new();
     let heard = Rc::new(RefCell::new(0));

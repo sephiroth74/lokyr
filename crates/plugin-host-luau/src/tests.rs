@@ -353,6 +353,57 @@ return {
 }
 
 #[test]
+fn a_call_s_requests_are_bounded_by_their_bytes_together() {
+    // Texts of 8 MiB, and tables of values alone, each within a value's
+    // bounds: past 64 MiB in all the call's next ones are refused, as a
+    // failed request answers, and a small one still goes.
+    let entry = r#"
+local s = string.rep("x", 8 * 1024 * 1024)
+local numbers = table.create(400000, 1)
+return {
+    activate = function(cx)
+        cx.register_command({ name = "acme.texts", title = "Texts", category = "view" })
+        cx.register_command({ name = "acme.values", title = "Values", category = "view" })
+    end,
+    on_command = function(cx, name)
+        local given, refused, why = 0, 0, nil
+        for _ = 1, 10 do
+            local ok, message
+            if name == "acme.texts" then
+                ok, message = cx.set_clipboard_text(s)
+            else
+                ok, message = cx.set_state({ numbers = numbers })
+            end
+            if ok then given += 1 else refused += 1; why = message end
+        end
+        assert(cx.set_clipboard_text(`{given} given, {refused} refused: {why}`))
+    end,
+}
+"#;
+    let mut plugin = plugin(entry).with_deadlines(Deadlines {
+        activate: std::time::Duration::from_secs(10),
+        command: std::time::Duration::from_secs(30),
+        ..Deadlines::default()
+    });
+    let mut host = FakeHost::new("acme/test");
+    host.activate(&mut plugin).unwrap();
+    // Each call counts its own requests alone.
+    for _ in 0..2 {
+        host.command(&mut plugin, "acme.texts", Args::new())
+            .unwrap();
+        assert_eq!(
+            host.clipboard(),
+            Some("7 given, 3 refused: a call gives the host 64 MiB at most in all its requests")
+        );
+    }
+    host.command(&mut plugin, "acme.values", Args::new())
+        .unwrap();
+    let told = host.clipboard().unwrap().to_owned();
+    assert!(!told.starts_with("10 given"), "{told}");
+    assert!(told.contains("64 MiB at most"), "{told}");
+}
+
+#[test]
 fn a_number_that_is_not_finite_is_refused_in_a_view_and_a_request() {
     let entry = r#"
 return {

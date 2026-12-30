@@ -188,15 +188,16 @@ impl<'de> VariantAccess<'de> for Picking {
     }
 }
 
-/// The request of `kind` of a plugin's `args`, its call's: why not, of an
-/// argument of another shape or of more arguments than it takes, a `nil`
-/// of an optional one leaving it out, or of `deadline`, its call's, which
-/// passed as the arguments converted.
+/// The request of `kind` of a plugin's `args`, its call's, and the bytes
+/// that they take of the host's memory, about: why not, of an argument of
+/// another shape or of more arguments than it takes, a `nil` of an optional
+/// one leaving it out, or of `deadline`, its call's, which passed as the
+/// arguments converted.
 pub(crate) fn request(
     kind: &Kind,
     args: &[Value],
     deadline: Option<&Deadline>,
-) -> Result<Request, ShapeError> {
+) -> Result<(Request, usize), ShapeError> {
     let given = args
         .iter()
         .rposition(|arg| !arg.is_nil())
@@ -220,18 +221,19 @@ pub(crate) fn request(
             kept: &kept,
             budget: &budget,
         });
-        let Err(error) = &asked else {
-            return asked;
+        let error = match asked {
+            Ok(request) => return Ok((request, budget.taken())),
+            Err(error) => error,
         };
         let Params::Fields(fields) = kind.params else {
-            return asked;
+            return Err(error);
         };
         let lacked = fields
             .iter()
             .position(|field| error.0 == format!("missing field `{field}`"));
         match lacked {
             Some(at) if at < args.len() && !kept[at] => kept[at] = true,
-            _ => return asked,
+            _ => return Err(error),
         }
     }
 }

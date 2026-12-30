@@ -3866,8 +3866,6 @@ impl<B: Backend> App<B> {
         self.run_deep(platform, name, args, plugins::new_chain());
     }
 
-    /// Counts a run of `chain`, which commands asked: whether it may run,
-    /// within the chain's depth and its runs.
     /// Whether the app's own command `command` may run, as to the panes
     /// that it opens: a command of the user's own, or one that opens none,
     /// runs; one that opens panes, as a plugin's run asks it, counts
@@ -3875,11 +3873,15 @@ impl<B: Backend> App<B> {
     /// and the plugins' runs' [`plugins::host::MOST_PANES_A_SECOND`], as
     /// a plugin's own panes do.
     fn may_open_panes(&mut self, command: &str) -> bool {
-        const OPENS_PANES: [&str; 7] = [
+        const OPENS_PANES: [&str; 10] = [
             NEW_WINDOW,
             NEW_SESSION,
             NEW_FLOATING,
+            // It makes a pane in a tab of none.
+            TOGGLE_FLOATING,
             POPUP,
+            MAN_PAGE,
+            MAN_SEARCH,
             INSTALL_HOST,
             REMOVE_HOST,
             OPEN_LAYOUT,
@@ -3913,6 +3915,8 @@ impl<B: Backend> App<B> {
         true
     }
 
+    /// Counts a run of `chain`, which commands asked: whether it may run,
+    /// within the chain's depth and its runs.
     fn may_run(&mut self, chain: plugins::Chain, command: &str) -> bool {
         if chain.depth >= COMMANDS_DEEP {
             eprintln!(
