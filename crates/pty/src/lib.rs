@@ -23,7 +23,7 @@ pub use volumes::{Volumes, may_wait};
 
 #[cfg(unix)]
 pub use unix::{
-    Batch, Foreground, HeldFile, INTERRUPT, Keys, Next, Pty, PtyReader, PtyWriter, Pusher,
+    Batch, Foreground, HeldFile, INTERRUPT, Keys, Next, Origin, Pty, PtyReader, PtyWriter, Pusher,
     ReadAhead, Waker, ask_terminal, host_name, is_shell, machine_id, open_regular,
     open_regular_file, output_size, process_group, spawn, stop_group, terminal_hides_input,
 };

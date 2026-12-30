@@ -127,6 +127,28 @@ fn a_program_s_image_is_read_from_the_file_that_it_names_before_what_follows() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// A shell of the name `name` in `folder`, its path, which writes what a
+/// host at the other end of a program of that name could: a copy, as macOS
+/// names a process of its file, signed anew, as the system's own signature
+/// has it killed out of its place; or a link, as Linux names it of what
+/// started it.
+fn shell_named(folder: &std::path::Path, name: &str) -> String {
+    let shell = folder.join(name);
+    if cfg!(target_os = "macos") {
+        std::fs::copy("/bin/dash", &shell).unwrap();
+        let mut codesign = std::process::Command::new("/usr/bin/codesign");
+        let signed = codesign
+            .args(["-f", "-s", "-"])
+            .arg(&shell)
+            .output()
+            .unwrap();
+        assert!(signed.status.success(), "{signed:?}");
+    } else {
+        std::os::unix::fs::symlink("/bin/dash", &shell).unwrap();
+    }
+    shell.to_str().unwrap().to_owned()
+}
+
 #[test]
 fn a_file_s_image_is_refused_while_a_program_may_reach_another_machine() {
     let folder = std::env::temp_dir().join(format!("lokyr-relayed-{}", std::process::id()));
@@ -134,22 +156,9 @@ fn a_file_s_image_is_refused_while_a_program_may_reach_another_machine() {
     std::fs::create_dir_all(&folder).unwrap();
     let (image, missing) = (folder.join("image.png"), folder.join("missing.png"));
     std::fs::write(&image, png(16, 16)).unwrap();
-    // A shell of ssh's name, which writes what a host at its other end
-    // could: a copy, as macOS names a process of its file, signed anew, as
-    // the system's own signature has it killed out of its place; or a link,
-    // as Linux names it of what started it.
-    let ssh = folder.join("ssh");
-    if cfg!(target_os = "macos") {
-        std::fs::copy("/bin/dash", &ssh).unwrap();
-        let mut codesign = std::process::Command::new("/usr/bin/codesign");
-        let signed = codesign.args(["-f", "-s", "-"]).arg(&ssh).output().unwrap();
-        assert!(signed.status.success(), "{signed:?}");
-    } else {
-        std::os::unix::fs::symlink("/bin/dash", &ssh).unwrap();
-    }
     let script = shows_a_file("t=f,f=100");
-    let ssh = ssh.to_str().unwrap();
-    let replies = [(ssh, &image), ("/bin/dash", &missing)].map(|(shell, path)| {
+    let ssh = shell_named(&folder, "ssh");
+    let replies = [(&*ssh, &image), ("/bin/dash", &missing)].map(|(shell, path)| {
         let path = path.to_str().unwrap();
         let session = Session::spawn(&options(shell, &["-c", &script, "sh", path]), || {}).unwrap();
         wait_for(&session, "the reply", |terminal| shows(terminal, "readE"));
@@ -162,6 +171,55 @@ fn a_file_s_image_is_refused_while_a_program_may_reach_another_machine() {
     // As a file that is not there.
     assert!(replies[0][0].contains("EBADF:"), "{replies:?}");
     assert_eq!(replies[0], replies[1]);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_file_s_image_is_refused_however_late_what_named_it_is_parsed() {
+    let folder = std::env::temp_dir().join(format!("lokyr-late-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    // What the program writes: a command of an image that is not there, of
+    // whose reply it learns that the terminal looked at the programs, then,
+    // once told, one of a temporary file, right as it ends.
+    let named = r#"stty -icanon -echo min 1 time 0
+name() { printf %s "$1" | base64 | tr -d '\n'; }
+printf '\033_Ga=T,i=1,t=f,f=100;%s\033\\' "$(name "$1/missing")"
+reply=$(dd bs=200 count=1 2>/dev/null)
+second=$(name "$1/tty-graphics-protocol-$2")
+printf 'waits'
+while [ ! -e "$1/go-$2" ]; do sleep 0.02; done
+printf '\033_Ga=T,i=2,t=t,f=24,s=8,v=16;%s\033\\' "$second""#;
+    // The shell that is left alone in the terminal takes the reply.
+    let shell = r#""$1" -c "$2" sh "$3" "$4"
+: > "$3/ended-$4"
+reply=$(dd bs=200 count=1 2>/dev/null | tr '\033' E)
+printf '\r\n%s\r\n' "$reply"
+sleep 30"#;
+    for (name, taken) in [("ssh", false), ("local", true)] {
+        let pixels = folder.join(format!("tty-graphics-protocol-{name}"));
+        std::fs::write(&pixels, [9; 8 * 16 * 3]).unwrap();
+        let program = shell_named(&folder, name);
+        let arguments = ["-c", shell, "sh", &program, named];
+        let folder_name = folder.to_str().unwrap();
+        let arguments = [&arguments[..], &[folder_name, name]].concat();
+        let session = Session::spawn(&options("/bin/dash", &arguments), || {}).unwrap();
+        wait_for(&session, name, |terminal| shows(terminal, "waits"));
+        // Nothing is parsed until the program has gone.
+        let terminal = session.lock();
+        std::fs::write(folder.join(format!("go-{name}")), "").unwrap();
+        let start = Instant::now();
+        while !folder.join(format!("ended-{name}")).exists() {
+            assert!(start.elapsed() < Duration::from_secs(20), "{name}");
+            thread::sleep(Duration::from_millis(5));
+        }
+        drop(terminal);
+        let reply = if taken { "E_Gi=2;OK" } else { "E_Gi=2;EBADF:" };
+        wait_for(&session, reply, |terminal| shows(terminal, reply));
+        assert_eq!(pixels.exists(), !taken, "{name}");
+        let kept = session.lock().kept_images().0;
+        assert_eq!(kept, if taken { vec![2] } else { Vec::new() }, "{name}");
+    }
     std::fs::remove_dir_all(folder).unwrap();
 }
 
