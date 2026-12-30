@@ -572,6 +572,33 @@ fn lines_under_the_typed_one_are_told_and_a_cursor_in_them_has_none() {
 }
 
 #[test]
+fn the_line_starts_where_its_first_characters_are_deleted_and_inserted() {
+    let two_rows = "\x1b]133;A\x07~/dir\r\n$ \x1b]133;B\x07sudo ls -l".to_owned();
+    for start in [prompt("", "sudo ls -l"), two_rows] {
+        // At the line's start, as a line editor moves there.
+        let mut terminal = fed(40, &format!("{start}\x1b[10D"));
+        let (_, y) = terminal.cursor_cell();
+        let mut parser = Parser::new();
+        let mut tells = |bytes: &str| {
+            parser.advance(&mut terminal, bytes.as_bytes());
+            let input = terminal.last_command().and_then(|command| command.input);
+            assert_eq!(input, Some((2, y)), "{bytes:?}");
+            typed(&terminal)
+        };
+        assert_eq!(tells(""), line("", "sudo ls -l", false));
+        // The first word, and what is left, one at a time.
+        assert_eq!(tells("\x1b[5P"), line("", "ls -l", false));
+        assert_eq!(tells("\x1b[P\x1b[P"), line("", " -l", false));
+        // Room for a character, then the character, twice.
+        assert_eq!(tells("\x1b[@l"), line("l", " -l", false));
+        assert_eq!(tells("\x1b[D\x1b[2@al"), line("al", "l -l", false));
+        // To the row's end.
+        assert_eq!(tells("\x1b[2D\x1b[99P"), line("", "", false));
+        assert_eq!(tells("id"), line("id", "", false));
+    }
+}
+
+#[test]
 fn no_line_is_typed_while_a_command_runs_nor_on_the_alternate_screen() {
     let mut terminal = fed(40, "ls");
     assert_eq!(typed(&terminal), None, "no prompt");

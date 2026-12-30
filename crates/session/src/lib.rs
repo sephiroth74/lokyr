@@ -1502,7 +1502,11 @@ fn read_output(
             .fetch_add(slice.len() as u64, Ordering::Relaxed);
         reading.parse_all(&slice);
         // Its buffer goes back to the reader.
-        drop(slice);
+        if reading.parser.in_ground() {
+            drop(slice);
+        } else {
+            slice.goes_on();
+        }
     }
     // The control mode under way ends with the output, of the line that
     // came of no end, which no one reads.

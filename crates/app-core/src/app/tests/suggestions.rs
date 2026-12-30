@@ -450,11 +450,13 @@ fn a_suggestion_is_taken_after_what_is_typed_and_does_not_show_yet() {
     };
     fake.set_clipboard_text("k");
     tap(&mut fake, &mut app, window, (KeyCode::KeyV, "v", cmd));
-    assert!(app.pane(window).sent_unseen());
+    assert!(app.pane(window).sent_unseen().is_some());
+    app.pane(window).note_sent(later);
     tap(&mut fake, &mut app, window, right);
     next(&mut fake, &mut app, "got:k^[[C.");
-    assert!(!app.pane(window).sent_unseen());
+    assert_eq!(app.pane(window).sent_unseen(), None);
     tap(&mut fake, &mut app, window, (KeyCode::KeyV, "v", cmd));
+    app.pane(window).note_sent(later);
     tap(&mut fake, &mut app, window, key(KeyCode::KeyE, "e"));
     at(&mut app, later);
     tap(&mut fake, &mut app, window, right);
@@ -475,6 +477,50 @@ fn a_suggestion_is_taken_after_what_is_typed_and_does_not_show_yet() {
     at(&mut app, Instant::now() - Duration::from_secs(2));
     tap(&mut fake, &mut app, window, right);
     next(&mut fake, &mut app, "got:xke test --all.");
+}
+
+#[test]
+fn a_text_that_a_key_sends_and_that_draws_nothing_leaves_the_suggestion_to_take() {
+    let told = told();
+    // A shell that rings for a key and draws nothing of it, then one that
+    // does nothing at all, and the prompt again.
+    let program = shell(&format!(
+        "stty -icanon -echo; {PROMPT} p 'ma'; read -r line; printf '\\007'; \
+         read -r line; read -r line; m C; \
+         printf '\\ngot:%s.\\n' \"$line\" | cat -v; p 'ma'; read -r line"
+    ));
+    let keys = "[keys]\n\"ctrl+g\" = { command = \"pane.send-text\", args = { text = \"\\n\" } }\n";
+    let (mut fake, mut app, window) = suggesting(keys, program, &told);
+    until_typed(&mut fake, &mut app, window, "ma");
+    let control = Modifiers {
+        control: true,
+        ..Modifiers::NONE
+    };
+    let sends = (KeyCode::KeyG, "g", control);
+    // The bell alone, which no row shows.
+    tap(&mut fake, &mut app, window, sends);
+    run_until(&mut fake, &mut app, |_, app| {
+        app.pane(window).sent_unseen().is_none()
+    });
+    assert_eq!(line_of(&app, window), Some("ma"));
+    // No output, however long ago it went.
+    tap(&mut fake, &mut app, window, sends);
+    let ago = Instant::now() - Duration::from_secs(2);
+    app.pane(window).note_sent(ago);
+    settled(&mut fake, &mut app, window);
+    assert_eq!(app.pane(window).sent_unseen(), Some(ago));
+    assert_eq!(suggested(&app, window), Some(LINE));
+    let right = (KeyCode::ArrowRight, RIGHT, Modifiers::NONE);
+    tap(&mut fake, &mut app, window, right);
+    tap(
+        &mut fake,
+        &mut app,
+        window,
+        (KeyCode::Enter, "\r", Modifiers::NONE),
+    );
+    run_until(&mut fake, &mut app, |_, app| {
+        shows(app, window, "got:ke test --all.")
+    });
 }
 
 #[test]

@@ -1256,6 +1256,7 @@ mod tests {
         while control.send_in(started, &paste, true, &queue).is_some() {
             sent += queue.next().unwrap().0.len();
             commands += 1;
+            assert!(sent <= 2 * MOST_UNANSWERED, "no bound");
         }
         assert!(sent <= MOST_UNANSWERED && MOST_UNANSWERED < sent + paste.line().len() + 1);
         assert!(!control.wait_for_answers(&paste));

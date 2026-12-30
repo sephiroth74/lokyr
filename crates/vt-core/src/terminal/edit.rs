@@ -105,24 +105,34 @@ impl Terminal {
     }
 
     /// Inserts `n` erased cells at column `x` of row `y`, within the left
-    /// and right margins.
+    /// and right margins. Where a shell's line editor inserts them at the
+    /// input's first cell, the input starts at them.
     fn insert_cells(&mut self, x: u16, y: u16, n: u16) {
         let (blank, end) = (self.blank(), self.margins.right + 1);
+        let of_input = self.input_starts_in(x..x + 1, y);
         let rows = &mut self.screen_mut().rows;
         rows.insert_blanks(y, x, n, end);
         let (page, row) = rows.screen_row_mut(y);
         page.erase(row, x..x.saturating_add(n).min(end), blank, false);
+        if of_input {
+            self.start_input_at(x, y);
+        }
     }
 
     /// Deletes `n` cells at column `x` of row `y`, within the left and
-    /// right margins.
+    /// right margins. Where they hold the first of the input that a shell's
+    /// line editor edits, the input starts at what follows them.
     fn delete_cells(&mut self, x: u16, y: u16, n: u16) {
         let (blank, end) = (self.blank(), self.margins.right + 1);
         let n = n.min(end - x);
+        let of_input = self.input_starts_in(x..x + n, y);
         let rows = &mut self.screen_mut().rows;
         rows.delete_cells(y, x, n, end);
         let (page, row) = rows.screen_row_mut(y);
         page.erase(row, end - n..end, blank, false);
+        if of_input {
+            self.start_input_at(x, y);
+        }
     }
 
     /// IL: inserts `n` erased rows at the cursor's row, which move down

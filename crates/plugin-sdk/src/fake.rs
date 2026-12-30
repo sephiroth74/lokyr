@@ -875,6 +875,8 @@ pub struct FakeHost {
     bindings: Vec<Binding>,
     menu_items: Vec<crate::host::MenuItem>,
     subscribed: Vec<String>,
+    /// What its declarations hold, of [`host::MOST_DECLARED_BYTES`].
+    declared_bytes: usize,
     done: Vec<Request>,
     /// The plugin's reads since the last take, in their order.
     reads: Vec<Request>,
@@ -1046,6 +1048,7 @@ impl FakeHost {
             bindings: Vec::new(),
             menu_items: Vec::new(),
             subscribed: Vec::new(),
+            declared_bytes: 0,
             done: Vec::new(),
             reads: Vec::new(),
             decorations: Vec::new(),
@@ -4541,6 +4544,26 @@ impl FakeHost {
         Ok(())
     }
 
+    /// Keeps `binding`, unless the plugin made it already.
+    fn bind(&mut self, binding: Binding) -> Result<(), Error> {
+        if !self.bindings.contains(&binding) {
+            self.count_declared(binding.declared_bytes())?;
+            self.bindings.push(binding);
+        }
+        Ok(())
+    }
+
+    /// Counts the `bytes` of a new declaration with the others', or refuses
+    /// it past [`host::MOST_DECLARED_BYTES`], as the app's host does.
+    fn count_declared(&mut self, bytes: usize) -> Result<(), Error> {
+        let held = self.declared_bytes.saturating_add(bytes);
+        if held > host::MOST_DECLARED_BYTES {
+            return Err(Error::new(Code::Failed, host::DECLARED_BYTES_BOUND));
+        }
+        self.declared_bytes = held;
+        Ok(())
+    }
+
     /// Checks a call of the command `name` with `args` that the plugin
     /// makes, as the app's registry does: of a command that is registered,
     /// of the arguments that its parameters take; of a command that the
@@ -6845,7 +6868,8 @@ impl Calling<'_> {
 
     /// Checks `request`, a declaration, as the app's host does, and takes
     /// it at once: [`host::MOST_DECLARED`] commands, keys and menu items at
-    /// most, and a key or an item declared already changing nothing.
+    /// most, of [`host::MOST_DECLARED_BYTES`] with its subscriptions, and a
+    /// key or an item declared already changing nothing.
     fn declare(&mut self, request: Request) -> Result<Response, Error> {
         if matches!(
             request,
@@ -6898,6 +6922,7 @@ impl Calling<'_> {
                     ));
                 }
                 command.check()?;
+                self.host.count_declared(command.declared_bytes())?;
                 self.host.commands.push(command);
             }
             Request::Bind(binding) if binding.keys.starts_with(crate::keys::GLOBAL) => {
@@ -6917,9 +6942,7 @@ impl Calling<'_> {
                     )));
                 }
                 self.host.check_binding(&binding)?;
-                if !self.host.bindings.contains(&binding) {
-                    self.host.bindings.push(binding);
-                }
+                self.host.bind(binding)?;
             }
             Request::Bind(binding) => {
                 let invalid = |message: String| Error::new(Code::InvalidBinding, message);
@@ -6941,16 +6964,20 @@ impl Calling<'_> {
                         .map_err(invalid)?;
                 }
                 self.host.check_binding(&binding)?;
-                if !self.host.bindings.contains(&binding) {
-                    self.host.bindings.push(binding);
-                }
+                self.host.bind(binding)?;
             }
             Request::Unbind(keys) => {
                 let keys = crate::keys::keys_of(&keys)
                     .map_err(|message| Error::new(Code::InvalidBinding, message))?;
-                self.host
-                    .bindings
-                    .retain(|binding| crate::keys::keys_of(&binding.keys).as_ref() != Ok(&keys));
+                let host = &mut *self.host;
+                let declared = &mut host.declared_bytes;
+                host.bindings.retain(|binding| {
+                    let kept = crate::keys::keys_of(&binding.keys).as_ref() != Ok(&keys);
+                    if !kept {
+                        *declared -= binding.declared_bytes();
+                    }
+                    kept
+                });
             }
             Request::AddMenuItem(item) => {
                 item.check()?;
@@ -6972,7 +6999,10 @@ impl Calling<'_> {
                     .find(|kept| kept.same_as(&item))
                 {
                     Some(kept) => kept.ticked = item.ticked,
-                    None => self.host.menu_items.push(item),
+                    None => {
+                        self.host.count_declared(item.declared_bytes())?;
+                        self.host.menu_items.push(item);
+                    }
                 }
             }
             Request::Subscribe(names) => {
@@ -6987,11 +7017,15 @@ impl Calling<'_> {
                         ),
                     ));
                 }
+                let mut new: Vec<String> = Vec::new();
                 for name in names {
-                    if !self.host.subscribed.contains(&name) {
-                        self.host.subscribed.push(name);
+                    if !self.host.subscribed.contains(&name) && !new.contains(&name) {
+                        new.push(name);
                     }
                 }
+                let bytes = new.iter().map(|name| host::subscription_bytes(name)).sum();
+                self.host.count_declared(bytes)?;
+                self.host.subscribed.append(&mut new);
             }
             Request::StartTimer { delay, repeats } => {
                 if delay > host::MOST_DELAY {

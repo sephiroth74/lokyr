@@ -1071,6 +1071,21 @@ fn a_pane_tells_the_jobs_behind_the_shell() {
     );
 }
 
+#[test]
+fn a_pane_tells_the_script_that_a_shell_runs() {
+    let script = std::env::temp_dir().join(format!("lokyr-script-{}.sh", std::process::id()));
+    std::fs::write(&script, "read answer\n").unwrap();
+    // A shell that runs it as a job, whose file names it, then reads a line
+    // of its own.
+    let shell = format!("set -m; sh {}; read line", script.display());
+    let waits = pane(&shell);
+    let name = script.file_name().unwrap().to_str().unwrap();
+    running_until(&waits, Some(name));
+    waits.text("\n");
+    running_until(&waits, None);
+    std::fs::remove_file(script).unwrap();
+}
+
 /// The line `before`, the cursor at its end, of the shell of `host`.
 fn line_of(before: &str, host: Option<&str>) -> lokyr_plugin_sdk::host::TypedLine {
     lokyr_plugin_sdk::host::TypedLine {

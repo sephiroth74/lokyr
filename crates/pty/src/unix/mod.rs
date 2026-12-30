@@ -371,15 +371,16 @@ impl Pty {
 
     /// Whether the program in the terminal's foreground, of
     /// [`Pty::foreground_program`], is a shell that runs a script, or
-    /// commands given with its arguments, as `./build.sh`, `bash -c` or
-    /// `bash -s` of a here-document do, rather than one at its prompt, as
-    /// the terminal's own or one that the user started in it; false of any
-    /// other program. The commands of a shell in the group of the
-    /// terminal's first process are how the terminal starts, as `login`
-    /// starts the user's shell, and count for none; a script there does.
-    /// A look at the process's arguments, a few microseconds, at each call:
-    /// the same process may be the other a moment later, as a script that
-    /// ends of `exec bash` leaves a prompt.
+    /// commands given with its arguments or its input, as `./build.sh`,
+    /// `bash -c`, `curl … | sh` or `bash` of a here-document do, rather
+    /// than one at its prompt, as the terminal's own or one that the user
+    /// started in it; false of any other program. The commands of a shell
+    /// in the group of the terminal's first process are how the terminal
+    /// starts, as `login` starts the user's shell, and count for none; a
+    /// script there does. A look at the process's arguments and its input,
+    /// a few microseconds, at each call: the same process may be the other
+    /// a moment later, as a script that ends of `exec bash` leaves a
+    /// prompt.
     pub fn foreground_runs_script(&self) -> bool {
         let Some(process) = self.foreground_process() else {
             return false;
@@ -387,27 +388,32 @@ impl Pty {
         let Some(shell) = program_name(process).filter(|name| at_prompt(name)) else {
             return false;
         };
-        match script::of_shell(&shell, &arguments_of(process, MOST_SHELL_ARGUMENTS)) {
-            Some(Script::File(_)) => true,
-            Some(Script::Commands) => self.foreground_process_group() != Some(self.pid),
-            None => false,
-        }
+        let commands = match script::of_shell(&shell, &arguments_of(process, MOST_SHELL_ARGUMENTS))
+        {
+            Some(Script::File(_)) => return true,
+            Some(Script::Commands) => true,
+            None => !reads_terminal(process),
+        };
+        commands && self.foreground_process_group() != Some(self.pid)
     }
 
     /// The process of the program in the terminal's foreground: its process
-    /// group's first process; or, where that is the terminal's first
+    /// group's first process; of one that ended, as `curl` of
+    /// `curl … | sh` does before its script, the first left of the group;
+    /// or, where that is the terminal's first
     /// process of a login shell's, as `login` that runs a command of a
     /// shell of no job control, as a popup's, whose processes stay in its
     /// group, the first process down from it, through `login` and the
     /// shells, that is none of them, the program that the command runs, not
     /// one that it started; the last shell where none is. A look at the
-    /// terminal's processes in that case alone, some hundreds of
+    /// terminal's processes in those two cases alone, some hundreds of
     /// microseconds, whose program the next looks take again while it is
     /// still in the group, of a look at its process alone: while it is a
     /// program, and for [`FOUND_FOR`] while it is `login` or a shell.
     fn foreground_process(&self) -> Option<u32> {
         let group = self.foreground_process_group()?;
-        if group != self.pid || !self.login {
+        let of_login = group == self.pid && self.login;
+        if !of_login && is_there(group) {
             return Some(group);
         }
         let now = Instant::now();
@@ -420,7 +426,12 @@ impl Pty {
                 return Some(kept.process);
             }
         }
-        let process = program_of_group(&terminal_processes(&self.tty), group);
+        let processes = terminal_processes(&self.tty);
+        let process = if of_login {
+            program_of_group(&processes, group)
+        } else {
+            first_of_group(&processes, group)?
+        };
         *found = Some(Found {
             group,
             process,
@@ -798,6 +809,22 @@ fn program_of_group(processes: &[Process], group: u32) -> u32 {
     at
 }
 
+/// The first of `processes` in the group `group`, whose first process
+/// ended: of those that none of the group started, the oldest, as the ids
+/// go; none of an empty group.
+fn first_of_group(processes: &[Process], group: u32) -> Option<u32> {
+    let within = |id: u32| {
+        processes
+            .iter()
+            .any(|process| process.id == id && process.group == group)
+    };
+    processes
+        .iter()
+        .filter(|process| process.group == group && !within(process.parent))
+        .map(|process| process.id)
+        .min()
+}
+
 /// The shell of a terminal's `processes`, under its first process, `first`:
 /// the first of the processes that lead their own groups, as a shell of
 /// job control does, but `first`, whose parent leads none, as a job's
@@ -1022,11 +1049,78 @@ fn in_group(pid: u32, group: u32) -> bool {
     bsd_info(pid).is_some_and(|info| info.pbi_pgid == group)
 }
 
-/// Whether the process `pid` is still in the process group `group`: never
-/// taken as so where no login shell's processes are looked at.
+/// Whether the process `pid` is still in the process group `group`.
 #[cfg(not(target_os = "macos"))]
-fn in_group(_pid: u32, _group: u32) -> bool {
-    false
+fn in_group(pid: u32, group: u32) -> bool {
+    process_group(pid) == Some(group)
+}
+
+/// Whether the process `pid` is there, another user's too: not one that
+/// ended, once its parent looked at it.
+fn is_there(pid: u32) -> bool {
+    let Some(pid) = libc::pid_t::try_from(pid).ok().filter(|&pid| pid > 0) else {
+        return false;
+    };
+    // SAFETY: `kill` of no signal sends nothing, and tells alone whether the
+    // process is there.
+    let told = unsafe { libc::kill(pid, 0) };
+    told == 0 || IoError::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Whether the process `pid` reads a terminal, or another device, as its
+/// input, rather than a file, a pipe or a socket; so of one that cannot be
+/// looked at, as another user's.
+#[cfg(target_os = "macos")]
+fn reads_terminal(pid: u32) -> bool {
+    /// `PROC_PIDFDVNODEINFO` of `<sys/proc_info.h>`, and what it writes,
+    /// `struct vnode_fdinfo`, which libc lacks: the fields of its `struct
+    /// proc_fileinfo`, then its `struct vnode_info`.
+    const PROC_PIDFDVNODEINFO: libc::c_int = 1;
+    #[repr(C)]
+    struct VnodeFdInfo {
+        open_flags: u32,
+        status: u32,
+        offset: libc::off_t,
+        kind: i32,
+        guard_flags: u32,
+        vnode: libc::vnode_info,
+    }
+    let Ok(pid) = libc::c_int::try_from(pid) else {
+        return true;
+    };
+    // SAFETY: the struct is plain data, which zeros make valid.
+    let mut info: VnodeFdInfo = unsafe { std::mem::zeroed() };
+    let size = size_of::<VnodeFdInfo>();
+    // SAFETY: `proc_pidfdinfo` writes at most `size` bytes into `info`, a
+    // struct of that size, and returns how many it wrote.
+    let written = unsafe {
+        libc::proc_pidfdinfo(
+            pid,
+            0,
+            PROC_PIDFDVNODEINFO,
+            (&raw mut info).cast(),
+            size as libc::c_int,
+        )
+    };
+    if usize::try_from(written).is_ok_and(|written| written >= size) {
+        return info.vnode.vi_stat.vst_mode & libc::S_IFMT == libc::S_IFCHR;
+    }
+    // A pipe or a socket is no file of a file system.
+    matches!(
+        IoError::last_os_error().raw_os_error(),
+        Some(libc::EPERM | libc::ESRCH)
+    )
+}
+
+/// Whether the process `pid` reads a terminal, or another device, as its
+/// input, rather than a file, a pipe or a socket; so of one that cannot be
+/// looked at, as another user's.
+#[cfg(not(target_os = "macos"))]
+fn reads_terminal(pid: u32) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+
+    std::fs::metadata(format!("/proc/{pid}/fd/0"))
+        .map_or(true, |input| input.file_type().is_char_device())
 }
 
 /// The BSD information of the process `pid`, as its group: none for

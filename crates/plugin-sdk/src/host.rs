@@ -1015,6 +1015,18 @@ pub struct Binding {
     pub when: Option<String>,
 }
 
+impl Binding {
+    /// What the binding counts for against [`MOST_DECLARED_BYTES`].
+    pub fn declared_bytes(&self) -> usize {
+        use crate::command::{declared, declared_args};
+        // Each key of a sequence is one of the host's.
+        let keys = self.keys.split('>').map(declared).sum::<usize>();
+        keys + declared(&self.command)
+            + declared_args(&self.args)
+            + self.when.as_deref().map_or(0, declared)
+    }
+}
+
 /// The text of a logical line of a pane's view, its rows that soft-wrap
 /// joined, with the cell of each of its characters.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1063,6 +1075,23 @@ pub const MOST_PANES_A_SECOND: usize = 64;
 /// which another is refused: the default keymap's plugin declares some
 /// 130.
 pub const MOST_DECLARED: usize = 4096;
+
+/// The most bytes that a plugin's declarations hold together, the texts of
+/// its commands, its keys, its menu items and the events that it subscribes
+/// to, past which another is refused: the host keeps them as long as the
+/// plugin runs, whatever the call that made them.
+pub const MOST_DECLARED_BYTES: usize = 1024 * 1024;
+
+/// The message of the error of a declaration past [`MOST_DECLARED_BYTES`],
+/// which every host gives alike.
+pub const DECLARED_BYTES_BOUND: &str =
+    "a plugin's commands, keys, menu items and subscriptions hold 1 MiB at most together";
+
+/// What a subscription to the events of `name` counts for against
+/// [`MOST_DECLARED_BYTES`].
+pub fn subscription_bytes(name: &str) -> usize {
+    crate::command::declared(name)
+}
 
 /// The most bytes of a plugin's state, as JSON.
 pub const MOST_STATE: usize = 1024 * 1024;
@@ -1988,6 +2017,16 @@ pub struct MenuItem {
 }
 
 impl MenuItem {
+    /// What the item counts for against [`MOST_DECLARED_BYTES`].
+    pub fn declared_bytes(&self) -> usize {
+        use crate::command::{declared, declared_args};
+        let texts = [&self.title, &self.submenu]
+            .into_iter()
+            .flatten()
+            .map(|text| declared(text));
+        declared(&self.command) + declared_args(&self.args) + texts.sum::<usize>()
+    }
+
     /// Checks the item as the host declares it: its title and its
     /// submenu's are labels, as [`crate::text::check_label`] tells.
     pub fn check(&self) -> Result<(), crate::command::Error> {

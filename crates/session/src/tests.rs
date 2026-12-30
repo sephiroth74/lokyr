@@ -174,28 +174,34 @@ fn a_file_s_image_is_refused_while_a_program_may_reach_another_machine() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
-#[test]
-fn a_file_s_image_is_refused_however_late_what_named_it_is_parsed() {
-    let folder = std::env::temp_dir().join(format!("lokyr-late-{}", std::process::id()));
+/// Runs, for each of `ssh` and a program of this machine, one that names a
+/// temporary file's image: it has a command of an image that is not there
+/// answered first, as it learns so that the terminal looked at the
+/// programs, runs `named`, which prints `waits`, of `$second`, the file's
+/// name, and `$1/go-$2`, which is there once `waits` shows, and ends. The
+/// shell that is left alone in the terminal runs `after`, then takes the
+/// reply. The image is refused of `ssh` alone; nothing is parsed from
+/// `waits` until the program has gone, if `late` says so.
+fn a_relay_s_file_is_refused(test: &str, named: &str, after: &str, late: bool) {
+    let folder = std::env::temp_dir().join(format!("lokyr-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    // What the program writes: a command of an image that is not there, of
-    // whose reply it learns that the terminal looked at the programs, then,
-    // once told, one of a temporary file, right as it ends.
-    let named = r#"stty -icanon -echo min 1 time 0
-name() { printf %s "$1" | base64 | tr -d '\n'; }
+    let named = &format!(
+        r#"stty -icanon -echo min 1 time 0
+name() {{ printf %s "$1" | base64 | tr -d '\n'; }}
 printf '\033_Ga=T,i=1,t=f,f=100;%s\033\\' "$(name "$1/missing")"
 reply=$(dd bs=200 count=1 2>/dev/null)
 second=$(name "$1/tty-graphics-protocol-$2")
-printf 'waits'
-while [ ! -e "$1/go-$2" ]; do sleep 0.02; done
-printf '\033_Ga=T,i=2,t=t,f=24,s=8,v=16;%s\033\\' "$second""#;
-    // The shell that is left alone in the terminal takes the reply.
-    let shell = r#""$1" -c "$2" sh "$3" "$4"
+{named}"#
+    );
+    let shell = &format!(
+        r#""$1" -c "$2" sh "$3" "$4"
 : > "$3/ended-$4"
+{after}
 reply=$(dd bs=200 count=1 2>/dev/null | tr '\033' E)
 printf '\r\n%s\r\n' "$reply"
-sleep 30"#;
+sleep 30"#
+    );
     for (name, taken) in [("ssh", false), ("local", true)] {
         let pixels = folder.join(format!("tty-graphics-protocol-{name}"));
         std::fs::write(&pixels, [9; 8 * 16 * 3]).unwrap();
@@ -205,8 +211,7 @@ sleep 30"#;
         let arguments = [&arguments[..], &[folder_name, name]].concat();
         let session = Session::spawn(&options("/bin/dash", &arguments), || {}).unwrap();
         wait_for(&session, name, |terminal| shows(terminal, "waits"));
-        // Nothing is parsed until the program has gone.
-        let terminal = session.lock();
+        let terminal = late.then(|| session.lock());
         std::fs::write(folder.join(format!("go-{name}")), "").unwrap();
         let start = Instant::now();
         while !folder.join(format!("ended-{name}")).exists() {
@@ -221,6 +226,24 @@ sleep 30"#;
         assert_eq!(kept, if taken { vec![2] } else { Vec::new() }, "{name}");
     }
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_file_s_image_is_refused_however_late_what_named_it_is_parsed() {
+    let named = r#"printf 'waits'
+while [ ! -e "$1/go-$2" ]; do sleep 0.02; done
+printf '\033_Ga=T,i=2,t=t,f=24,s=8,v=16;%s\033\\' "$second""#;
+    a_relay_s_file_is_refused("late", named, ":", true);
+}
+
+#[test]
+fn a_file_s_image_that_a_relay_named_is_refused_whoever_ends_its_command() {
+    // The shell ends it, once the terminal had the time to find the program
+    // gone.
+    let named = r#"printf 'waits\033_Ga=T,i=2,t=t,f=24,s=8,v=16;%s' "$second"
+while [ ! -e "$1/go-$2" ]; do sleep 0.02; done"#;
+    let after = r"sleep 0.3; printf '\033\\'";
+    a_relay_s_file_is_refused("split", named, after, false);
 }
 
 #[test]

@@ -135,6 +135,7 @@ Your actions in tmux's tabs change nothing on Lokyr's side by themselves: Lokyr 
 
 - **The history from before the attach holds text, colors and links alone**: tmux keeps no marks of the shell integration, so the commands from before have no blocks, gutter marks or jumps between prompts, and no images.
 - **What a paused pane printed beyond its screen stays in tmux's history alone**: as a pane goes on after a pause, Lokyr shows its screens as tmux has them, not the lines that scrolled away meanwhile.
+- **A large paste into a tmux on a server takes longer the farther the server is**: Lokyr sends some 40 KB of it, then waits for tmux's answers before it sends more, so that what you type in another pane isn't held up behind it. One megabyte takes about 2 seconds on a connection of 30 ms, and 3 to 4 seconds at 100 ms · not released yet.
 - **A connection that drops leaves the band**: as ssh's connection to a server goes away, tmux can't write its last line, and the band stays until you press X.
 - **A tab or a pane of tmux's stays in tmux's window**, and your own tabs and panes don't go into it.
 - **A session shows its first 256 windows and 512 panes**: the windows past them, in tmux's order, don't show as tabs, and a window that grows past them closes its tab. They run on in tmux.
