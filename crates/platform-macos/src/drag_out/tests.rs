@@ -16,9 +16,19 @@ fn data(bytes: &'static [u8]) -> DragOutData {
     Arc::new(move || Some(bytes.to_vec()))
 }
 
+/// A pasteboard of a name that nothing else has. The system's own unique
+/// names are of the time: two tests that ask for one at once may share a
+/// name, so a pasteboard, which mixes their types or crashes.
+fn own_pasteboard() -> Retained<NSPasteboard> {
+    static MADE: AtomicUsize = AtomicUsize::new(0);
+    let made = MADE.fetch_add(1, Ordering::Relaxed);
+    let name = format!("lokyr-tests-{}-{made}", std::process::id());
+    NSPasteboard::pasteboardWithName(&NSString::from_str(&name))
+}
+
 /// Writes `drag` to a pasteboard of its own, and gives it to `read`.
 fn written<T>(drag: &DragOut, read: impl FnOnce(&NSPasteboard) -> T) -> T {
-    let pasteboard = NSPasteboard::pasteboardWithUniqueName();
+    let pasteboard = own_pasteboard();
     let (items, _provider) = items(drag);
     let writers: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = items
         .into_iter()
@@ -122,7 +132,7 @@ fn the_data_is_let_go_as_the_pasteboard_is_done_with_it() {
     let provider = items(&drag).1.unwrap();
     drop(drag);
     assert_eq!(Arc::strong_count(&late), 2);
-    let pasteboard = NSPasteboard::pasteboardWithUniqueName();
+    let pasteboard = own_pasteboard();
     provider.pasteboardFinishedWithDataProvider(&pasteboard);
     assert_eq!(Arc::strong_count(&late), 1);
     // SAFETY: as in `written`.
