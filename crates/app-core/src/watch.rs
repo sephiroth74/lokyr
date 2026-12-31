@@ -53,15 +53,16 @@ impl Watcher {
     /// goes; the changes deeper in the directories that it watches count
     /// for nothing.
     pub fn new(path: &Path, changed: impl Fn() + Send + 'static) -> Result<Self, Error> {
-        Self::of_home(path, std::env::home_dir(), changed)
+        Self::of_home(path, std::env::home_dir(), move |_| changed())
     }
 
     /// Watches the config file at `path`, as [`Watcher::new`] does, of the
-    /// home folder `home`.
+    /// home folder `home`, and calls `changed` with the paths that each
+    /// change names.
     fn of_home(
         path: &Path,
         home: Option<PathBuf>,
-        changed: impl Fn() + Send + 'static,
+        changed: impl Fn(&[PathBuf]) + Send + 'static,
     ) -> Result<Self, Error> {
         let targets = targets(path, home.as_deref());
         Self::of_targets(path, home, targets, changed)
@@ -76,7 +77,7 @@ impl Watcher {
         path: &Path,
         home: Option<PathBuf>,
         mut targets: Targets,
-        changed: impl Fn() + Send + 'static,
+        changed: impl Fn(&[PathBuf]) + Send + 'static,
     ) -> Result<Self, Error> {
         let error = |message: String| Error {
             path: path.to_owned(),
@@ -105,7 +106,7 @@ impl Watcher {
                     })
                 });
                 if named && !matches!(event.kind, EventKind::Access(_)) {
-                    changed();
+                    changed(&event.paths);
                 }
             })
             .map_err(|e| error(format!("it cannot be watched: {e}")))?;
@@ -320,43 +321,42 @@ mod tests {
         fs::canonicalize(directory).unwrap()
     }
 
-    fn watch(path: &Path) -> (Watcher, Receiver<()>) {
-        let (sender, receiver) = mpsc::channel();
-        let watcher = Watcher::new(path, move || {
-            let _ = sender.send(());
-        })
-        .unwrap();
-        (watcher, receiver)
+    /// The changes that a watch tells, of the paths that each one names.
+    type Told = Receiver<Vec<PathBuf>>;
+
+    /// A watch of `path`, and the changes that it tells.
+    fn watch(path: &Path) -> (Watcher, Told) {
+        watch_of(path, std::env::home_dir())
     }
 
     /// A watch of `path`, as [`watch`]'s, of the home folder `home`.
-    fn watch_of_home(path: &Path, home: &Path) -> (Watcher, Receiver<()>) {
+    fn watch_of_home(path: &Path, home: &Path) -> (Watcher, Told) {
+        watch_of(path, Some(home.to_owned()))
+    }
+
+    fn watch_of(path: &Path, home: Option<PathBuf>) -> (Watcher, Told) {
         let (sender, receiver) = mpsc::channel();
-        let watcher = Watcher::of_home(path, Some(home.to_owned()), move || {
-            let _ = sender.send(());
+        let watcher = Watcher::of_home(path, home, move |paths| {
+            let _ = sender.send(paths.to_vec());
         })
         .unwrap();
         (watcher, receiver)
     }
 
-    /// Whether no change came for a while.
-    fn quiet(receiver: &Receiver<()>) -> bool {
-        receiver.recv_timeout(Duration::from_millis(500)).is_err()
-    }
-
-    /// Takes the changes told of what came before, as a stream may tell
-    /// writes made just before it started, until none comes for a while.
-    fn drained(receiver: &Receiver<()>) {
-        for _ in 0..20 {
-            if quiet(receiver) {
-                return;
-            }
+    /// Checks that no change told names one of `others`, until none comes
+    /// for a while. One that names the watched file may still come of a
+    /// write made before, even before the watch started, as FSEvents tells
+    /// them late on a busy machine.
+    #[track_caller]
+    fn tells_none_of(receiver: &Told, others: &[&Path]) {
+        while let Ok(paths) = receiver.recv_timeout(Duration::from_millis(500)) {
+            let named = paths.iter().any(|path| others.contains(&path.as_path()));
+            assert!(!named, "{paths:?}");
         }
-        panic!("the changes never stopped");
     }
 
     /// Waits for a change, then for those that come with it.
-    fn changed(receiver: &Receiver<()>) -> bool {
+    fn changed(receiver: &Told) -> bool {
         let came = receiver.recv_timeout(COMES).is_ok();
         while receiver.recv_timeout(Duration::from_millis(300)).is_ok() {}
         came
@@ -377,8 +377,9 @@ mod tests {
         fs::write(&path, "[font]\nsize = 16\n").unwrap();
         assert!(changed(&receiver));
         // Another file of the directory does not count.
-        fs::write(directory.join("other.toml"), "").unwrap();
-        assert!(receiver.recv_timeout(Duration::from_millis(500)).is_err());
+        let other = directory.join("other.toml");
+        fs::write(&other, "").unwrap();
+        tells_none_of(&receiver, &[&other]);
         drop(watcher);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -439,13 +440,13 @@ mod tests {
         let (watcher, receiver) = watch_of_home(&path, &home);
         assert_eq!(holds_home(&watcher), !FSEVENTS, "{watcher:?}");
         // The home folder's other entries, and what they hold, count for
-        // nothing, before any change of the file that a late event of it
-        // could follow, once the writes made before the watch are told.
-        drained(&receiver);
-        fs::write(home.join(".zsh_history"), "ls\n").unwrap();
-        fs::write(home.join("lokyr.toml.bak"), "").unwrap();
-        fs::write(home.join("Library").join("Caches").join("x"), "").unwrap();
-        assert!(quiet(&receiver));
+        // nothing.
+        let others = [".zsh_history", "lokyr.toml.bak", "Library/Caches/x"];
+        let others = others.map(|name| home.join(name));
+        for other in &others {
+            fs::write(other, "ls\n").unwrap();
+        }
+        tells_none_of(&receiver, &others.each_ref().map(PathBuf::as_path));
         // A save in place, and one by renaming, as editors save.
         fs::write(&target, "[cursor]\nshape = \"bar\"\n").unwrap();
         assert!(changed(&receiver));
@@ -490,10 +491,11 @@ mod tests {
         // parent, none of whose folders inotify watches.
         let expected: &[&Path] = if FSEVENTS { &[&path] } else { &[&home, &users] };
         assert_eq!(watcher.targets.watched, expected);
-        drained(&receiver);
-        fs::write(home.join("Library").join("x"), "").unwrap();
-        fs::write(users.join("photo.jpg"), "").unwrap();
-        assert!(quiet(&receiver));
+        let others = [home.join("Library").join("x"), users.join("photo.jpg")];
+        for other in &others {
+            fs::write(other, "").unwrap();
+        }
+        tells_none_of(&receiver, &others.each_ref().map(PathBuf::as_path));
         // Written in place, replaced, and taken away then written again.
         fs::write(&path, "two").unwrap();
         assert!(changed(&receiver));
@@ -547,13 +549,14 @@ mod tests {
         let found = targets(&path, Some(&home));
         fs::remove_file(&target).unwrap();
         let (sender, receiver) = mpsc::channel();
-        let watcher = Watcher::of_targets(&path, Some(home.clone()), found, move || {
-            let _ = sender.send(());
+        let watcher = Watcher::of_targets(&path, Some(home.clone()), found, move |paths| {
+            let _ = sender.send(paths.to_vec());
         })
         .unwrap();
         assert!(watcher.targets.watched.contains(&home), "{watcher:?}");
         assert!(!watcher.is_stale(&path));
-        drained(&receiver);
+        // The removal's own changes go first.
+        tells_none_of(&receiver, &[]);
         // The file written again: told, and, on macOS, watched alone anew.
         fs::write(&target, "[font]\n").unwrap();
         assert!(changed(&receiver));
@@ -691,11 +694,9 @@ mod tests {
         make_directory(&path).unwrap();
         fs::write(&path, "").unwrap();
         let (_watcher, receiver) = watch(&path);
-        // FSEvents can tell the config's write of a moment before the watch
-        // started: it goes first.
-        while receiver.recv_timeout(Duration::from_millis(300)).is_ok() {}
-        fs::write(parent.join("config.toml"), "").unwrap();
-        assert!(receiver.recv_timeout(Duration::from_millis(500)).is_err());
+        let other = parent.join("config.toml");
+        fs::write(&other, "").unwrap();
+        tells_none_of(&receiver, &[&other]);
         fs::write(&path, "[font]\n").unwrap();
         assert!(changed(&receiver));
         fs::remove_dir_all(parent).unwrap();
