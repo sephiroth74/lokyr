@@ -539,6 +539,30 @@ fn the_system_s_language_shows_unless_the_config_names_one() {
 }
 
 #[test]
+fn the_settings_menus_of_the_icon_and_the_language_hold_every_one() {
+    let sections = lokyr_kernel::config::schema::sections(&Config::default());
+    let app = sections
+        .iter()
+        .find(|section| section.name == "app" && section.plugin.is_none())
+        .expect("the section [app]");
+    let examples = |name: &str| {
+        let key = app.keys.iter().find(|key| key.name == name).expect(name);
+        assert_eq!(key.control.as_deref(), Some("examples"), "{name}");
+        match &key.kind {
+            lokyr_kernel::plugins::host::SettingKind::Text { examples, .. } => examples.clone(),
+            other => panic!("{name}: {other:?}"),
+        }
+    };
+    // The icon's variants, as the bundle holds them.
+    let icons = Icons::find().expect("the source tree's icons");
+    assert_eq!(examples("icon"), icons.variants());
+    // The system's language, then the catalogs'.
+    let mut languages = vec!["system"];
+    languages.extend(l10n::languages(&CATALOGS));
+    assert_eq!(examples("language"), languages);
+}
+
+#[test]
 fn the_app_s_catalogs_match_their_source() {
     // Each language's of the app's catalogs, and of the bundle's of macOS's
     // own texts, which the build finds of their folders, against English's.
@@ -4484,6 +4508,42 @@ fn a_trigger_s_match_highlights_its_text_marks_its_line_or_tells_it() {
     assert_eq!(fake.notifications().len(), told.len());
     assert_eq!(fake.attention_requests(), bounces);
     assert_eq!(fake.badge(), None);
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_build_s_matches_show_once_the_program_started_after_it_quits() {
+    let (mut fake, mut app, path) = with_file(
+        "trigger-behind",
+        concat!(
+            "[triggers.lit]\npattern = \"hello\"\naction = \"highlight\"\n\n",
+            "[triggers.marked]\npattern = \"hello\"\naction = \"mark\"\n\n",
+            // Of the same lines, to know that the app took their matches.
+            "[triggers.told]\npattern = \"hello\"\naction = \"notify\"\n",
+        ),
+    );
+    let window = fake.windows().next().unwrap();
+    fake.send(&mut app, window, WindowEvent::Focused(false));
+    // A line that matches, then at once a program's own screen, before the
+    // app draws the matches of the line and of its echo.
+    app.pane(window).send_text("hello\r\x1b[?1049h\r");
+    let start = Instant::now();
+    while !app.pane(window).is_alternate_screen() {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    run_until(&mut fake, &mut app, |fake, _| {
+        !fake.notifications().is_empty()
+    });
+    // The program quits: both show.
+    app.pane(window).send_text("\x1b[?1049l\r");
+    run_until(&mut fake, &mut app, |_, app| {
+        let shown = app
+            .pane(window)
+            .terminal()
+            .map_or(0, |terminal| terminal.decorations().len());
+        shown == 2 && trigger_marks(app, window) == 2
+    });
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 

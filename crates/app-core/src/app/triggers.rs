@@ -234,7 +234,7 @@ impl<B: Backend> App<B> {
         highlights: &[(u64, &TriggerMatch, Look)],
         marks: &[(u64, &TriggerMatch, Rgb)],
     ) -> bool {
-        let Some(shown) = self.workspace.pane(pane) else {
+        let Some(shown) = self.workspace.pane_mut(pane) else {
             return false;
         };
         let mut drawn = false;

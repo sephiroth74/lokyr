@@ -1,0 +1,987 @@
+{
+  "session": "ttybench-2027-01-01-1716",
+  "machine": {
+    "model": "Mac17,8",
+    "cpu": "Apple M5 Pro",
+    "macos": "27.3.1",
+    "refresh_hz": 60.0
+  },
+  "span": [
+    1798820961,
+    1798826795
+  ],
+  "runs": {
+    "done": 8,
+    "failed": 0,
+    "skipped": 0,
+    "disturbed": 7,
+    "kept_disturbed": 1,
+    "not_quiet": 9,
+    "tolerated": 0
+  },
+  "stopped": null,
+  "terminals": [
+    {
+      "name": "a",
+      "version": "1.10.0 (202612291631)"
+    },
+    {
+      "name": "b",
+      "version": "1.10.1 (202612301559)"
+    }
+  ],
+  "ab": {
+    "a": "a",
+    "b": "b"
+  },
+  "groups": [
+    {
+      "tool": "startup",
+      "metric": "window_ms",
+      "unit": "ms",
+      "title": "From the launch to its window",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "cols": 120,
+        "pause_s": 2.0,
+        "rounds": 8,
+        "rows": 40,
+        "season": 0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "a",
+          "summary": {
+            "count": 32,
+            "min": 294.295667,
+            "median": 320.076271,
+            "p95": 339.48646905,
+            "p99": 438.0227147900002,
+            "max": 480.220625,
+            "mean": 324.14581243749996,
+            "stddev": 30.318513479517993,
+            "median_interval": [
+              309.235680525,
+              324.692042
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 320.477709
+            },
+            {
+              "cycle": 2,
+              "median": 323.72362499999997
+            },
+            {
+              "cycle": 3,
+              "median": 320.4409165
+            },
+            {
+              "cycle": 4,
+              "median": 308.381125
+            }
+          ],
+          "runs": 4
+        },
+        {
+          "terminal": "b",
+          "summary": {
+            "count": 32,
+            "min": 299.417792,
+            "median": 315.018979,
+            "p95": 332.83835435,
+            "p99": 343.18226625,
+            "max": 346.45575,
+            "mean": 315.7112735,
+            "stddev": 10.059366556965992,
+            "median_interval": [
+              309.436583,
+              320.712229
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 322.1655415
+            },
+            {
+              "cycle": 2,
+              "median": 310.94579150000004
+            },
+            {
+              "cycle": 3,
+              "median": 316.9605
+            },
+            {
+              "cycle": 4,
+              "median": 309.984188
+            }
+          ],
+          "runs": 4
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 320.076271,
+        "b": 315.018979,
+        "change": -5.057292000000018,
+        "percent": -1.5800271554650853,
+        "interval": [
+          -12.187719462500016,
+          5.750231075000004
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "startup",
+      "metric": "ready_ms",
+      "unit": "ms",
+      "title": "From the launch to running the payload",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "cols": 120,
+        "pause_s": 2.0,
+        "rounds": 8,
+        "rows": 40,
+        "season": 0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "a",
+          "summary": {
+            "count": 32,
+            "min": 716.553792,
+            "median": 809.3853750000001,
+            "p95": 1044.71827745,
+            "p99": 1242.3930387500002,
+            "max": 1283.681125,
+            "mean": 828.5211158125002,
+            "stddev": 115.79610929947799,
+            "median_interval": [
+              750.270958,
+              838.2014241374999
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 825.9960834999999
+            },
+            {
+              "cycle": 2,
+              "median": 745.224708
+            },
+            {
+              "cycle": 3,
+              "median": 835.169354
+            },
+            {
+              "cycle": 4,
+              "median": 804.165792
+            }
+          ],
+          "runs": 4
+        },
+        {
+          "terminal": "b",
+          "summary": {
+            "count": 32,
+            "min": 724.904583,
+            "median": 797.070479,
+            "p95": 877.2230019,
+            "p99": 993.6406850000002,
+            "max": 1041.52375,
+            "mean": 800.7044753124999,
+            "stddev": 60.862592541052614,
+            "median_interval": [
+              755.565917,
+              809.4605624999999
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 804.682042
+            },
+            {
+              "cycle": 2,
+              "median": 756.6071665
+            },
+            {
+              "cycle": 3,
+              "median": 801.68125
+            },
+            {
+              "cycle": 4,
+              "median": 796.3290414999999
+            }
+          ],
+          "runs": 4
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 809.3853750000001,
+        "b": 797.070479,
+        "change": -12.31489600000009,
+        "percent": -1.5215120485714348,
+        "interval": [
+          -62.17893283749994,
+          49.58355818749995
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "startup",
+      "metric": "floor_window_ms",
+      "unit": "ms",
+      "title": "From the launch to the floor app's window",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "cols": 120,
+        "pause_s": 2.0,
+        "rounds": 8,
+        "rows": 40,
+        "season": 0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "a",
+          "summary": {
+            "count": 32,
+            "min": 193.447291,
+            "median": 243.26904150000001,
+            "p95": 261.3926689,
+            "p99": 264.72780403999997,
+            "max": 265.244083,
+            "mean": 240.647848875,
+            "stddev": 16.22988256261576,
+            "median_interval": [
+              237.276166,
+              250.658125
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 247.049146
+            },
+            {
+              "cycle": 2,
+              "median": 242.22441650000002
+            },
+            {
+              "cycle": 3,
+              "median": 243.0351875
+            },
+            {
+              "cycle": 4,
+              "median": 243.572604
+            }
+          ],
+          "runs": 4
+        },
+        {
+          "terminal": "b",
+          "summary": {
+            "count": 32,
+            "min": 209.958542,
+            "median": 246.4250005,
+            "p95": 258.69136035,
+            "p99": 261.63699252000004,
+            "max": 262.072917,
+            "mean": 243.18126696875,
+            "stddev": 13.978972459228546,
+            "median_interval": [
+              242.885584,
+              249.802417
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 243.48318749999999
+            },
+            {
+              "cycle": 2,
+              "median": 248.3108335
+            },
+            {
+              "cycle": 3,
+              "median": 248.00966699999998
+            },
+            {
+              "cycle": 4,
+              "median": 241.0965625
+            }
+          ],
+          "runs": 4
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 243.26904150000001,
+        "b": 246.4250005,
+        "change": 3.1559589999999957,
+        "percent": 1.2973122188258368,
+        "interval": [
+          -4.963667500000014,
+          10.364024337500007
+        ],
+        "verdict": "within-noise"
+      }
+    },
+    {
+      "tool": "startup",
+      "metric": "window_gap_ms",
+      "unit": "ms",
+      "title": "Its window after the floor app's",
+      "better": "lower",
+      "feature": null,
+      "conditions": {
+        "cols": 120,
+        "pause_s": 2.0,
+        "rounds": 8,
+        "rows": 40,
+        "season": 0
+      },
+      "telling": [],
+      "rows": [
+        {
+          "terminal": "a",
+          "summary": {
+            "count": 32,
+            "min": 57.432207999999974,
+            "median": 74.74895750000002,
+            "p95": 127.52580505000002,
+            "p99": 208.04785723000015,
+            "max": 243.598709,
+            "mean": 83.4979635625,
+            "stddev": 35.011223583247705,
+            "median_interval": [
+              63.99775,
+              84.75200054999998
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 70.34620800000002
+            },
+            {
+              "cycle": 2,
+              "median": 76.37635449999999
+            },
+            {
+              "cycle": 3,
+              "median": 80.047458
+            },
+            {
+              "cycle": 4,
+              "median": 68.6358745
+            }
+          ],
+          "runs": 4
+        },
+        {
+          "terminal": "b",
+          "summary": {
+            "count": 32,
+            "min": 45.47129100000001,
+            "median": 69.29945799999999,
+            "p95": 107.74861904999997,
+            "p99": 127.81740206000005,
+            "max": 136.49720800000003,
+            "mean": 72.53000653125,
+            "stddev": 18.249501713385193,
+            "median_interval": [
+              63.16093023750001,
+              77.50679200000002
+            ]
+          },
+          "cycles": [
+            {
+              "cycle": 1,
+              "median": 74.71587550000001
+            },
+            {
+              "cycle": 2,
+              "median": 62.53422900000001
+            },
+            {
+              "cycle": 3,
+              "median": 68.84443699999999
+            },
+            {
+              "cycle": 4,
+              "median": 69.57231300000001
+            }
+          ],
+          "runs": 4
+        }
+      ],
+      "skipped": [],
+      "change": {
+        "stat": "median",
+        "a": 74.74895750000002,
+        "b": 69.29945799999999,
+        "change": -5.44949950000003,
+        "percent": -7.290402009954492,
+        "interval": [
+          -17.886060075000017,
+          6.876646025000013
+        ],
+        "verdict": "within-noise"
+      }
+    }
+  ],
+  "budgets": [
+    {
+      "metric": "window_gap_ms",
+      "stat": "median",
+      "at-most": 70.0
+    }
+  ],
+  "judgements": [
+    {
+      "budget": 1,
+      "metric": "window_gap_ms",
+      "stat": "median",
+      "group": 3,
+      "terminal": "a",
+      "limit": "≤ 70 ms",
+      "value": 74.74895750000002,
+      "percent": null,
+      "interval": null,
+      "held": false,
+      "note": null
+    },
+    {
+      "budget": 1,
+      "metric": "window_gap_ms",
+      "stat": "median",
+      "group": 3,
+      "terminal": "b",
+      "limit": "≤ 70 ms",
+      "value": 69.29945799999999,
+      "percent": null,
+      "interval": null,
+      "held": true,
+      "note": null
+    }
+  ],
+  "unmeasured": [],
+  "runs_log": [
+    {
+      "id": "c1-r1-startup-a",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "a",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798820961,
+      "seconds": 41.027543292,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 2.07080078125,
+        "after": 2.50048828125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 31.2
+          },
+          {
+            "name": "NotificationCenter",
+            "cpu_percent": 13.7
+          }
+        ]
+      },
+      "waited_s": 602.560460916,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 12 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: JetBrains Toolbox 2 %, Google Chrome 1 %, Vorssaint 1 %"
+      ],
+      "disturbed": [
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 69.98677595170206,
+          "seconds": 6.172594667
+        }
+      ]
+    },
+    {
+      "id": "c1-r1-startup-a",
+      "cycle": 1,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "a",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798821612,
+      "seconds": 41.103506667,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.5458984375,
+        "after": 2.142578125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 14.1
+          }
+        ]
+      },
+      "waited_s": 602.745780333,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 13 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: Vorssaint 1 %"
+      ]
+    },
+    {
+      "id": "c1-r1-startup-b",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "startup",
+      "terminal": "b",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798822264,
+      "seconds": 41.000163708,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 2.62451171875,
+        "after": 2.9970703125,
+        "busiest": [
+          {
+            "name": "WindowServer",
+            "cpu_percent": 11.9
+          }
+        ]
+      },
+      "waited_s": 602.632444042,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 14 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: Google Chrome 1 %",
+        "other processes' work, waited for: a security agent 58 %"
+      ],
+      "disturbed": [
+        {
+          "process": "BackgroundShortcutRunner",
+          "cpu_percent": 59.73752322552835,
+          "seconds": 6.210501875000002
+        },
+        {
+          "process": "siriactionsd",
+          "cpu_percent": 35.97662412605108,
+          "seconds": 4.197169792
+        }
+      ]
+    },
+    {
+      "id": "c1-r1-startup-b",
+      "cycle": 1,
+      "run": 1,
+      "position": 2,
+      "tool": "startup",
+      "terminal": "b",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798822910,
+      "seconds": 40.982895208,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.841796875,
+        "after": 1.7119140625,
+        "busiest": []
+      },
+      "waited_s": 597.829262666,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 20 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: Vorssaint 1 %",
+        "quit: Terminal 4 %"
+      ]
+    },
+    {
+      "id": "c2-r1-startup-b",
+      "cycle": 2,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "b",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798823559,
+      "seconds": 40.873621958,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.4248046875,
+        "after": 1.9091796875,
+        "busiest": []
+      },
+      "waited_s": 600.139415625,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 6 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: Vorssaint 1 %"
+      ]
+    },
+    {
+      "id": "c2-r1-startup-a",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "startup",
+      "terminal": "a",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798824207,
+      "seconds": 41.291636791,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 2.39013671875,
+        "after": 5.9326171875,
+        "busiest": []
+      },
+      "waited_s": 600.288952333,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 7 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: Vorssaint 2 %"
+      ],
+      "disturbed": [
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 68.8475406168294,
+          "seconds": 6.114960624999999
+        }
+      ]
+    },
+    {
+      "id": "c2-r1-startup-a",
+      "cycle": 2,
+      "run": 1,
+      "position": 2,
+      "tool": "startup",
+      "terminal": "a",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798824856,
+      "seconds": 41.141448791,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.1015625,
+        "after": 6.04248046875,
+        "busiest": []
+      },
+      "waited_s": 600.295655583,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 7 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: CCXProcess 1 %, Vorssaint 1 %"
+      ]
+    },
+    {
+      "id": "c3-r1-startup-a",
+      "cycle": 3,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "a",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798825505,
+      "seconds": 40.4498925,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.67578125,
+        "after": 2.88330078125,
+        "busiest": []
+      },
+      "waited_s": 600.419219208,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 6 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: Vorssaint 1 %"
+      ],
+      "disturbed": [
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 68.50583529867524,
+          "seconds": 10.378677917
+        },
+        {
+          "process": "BackgroundShortcutRunner",
+          "cpu_percent": 64.36053880501225,
+          "seconds": 6.1217635419999965
+        }
+      ]
+    },
+    {
+      "id": "c3-r1-startup-a",
+      "cycle": 3,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "a",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798826153,
+      "seconds": 40.720544584,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.5078125,
+        "after": 5.1962890625,
+        "busiest": [
+          {
+            "name": "corespotlightd",
+            "cpu_percent": 130.7
+          },
+          {
+            "name": "WindowServer",
+            "cpu_percent": 11.1
+          }
+        ]
+      },
+      "waited_s": 600.411392333,
+      "quiet": false,
+      "not_quiet": [
+        "something on screen keeps drawing: WindowServer 7 % of a core, below 5 to start; close or hide what moves, as a video, an animated page, a spinner or a moving wallpaper; apps that draw a little: Vorssaint 1 %"
+      ],
+      "disturbed": [
+        {
+          "process": "corespotlightd",
+          "cpu_percent": 139.64117075435215,
+          "seconds": 18.411475542
+        },
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 68.16831187242148,
+          "seconds": 6.263907499999999
+        },
+        {
+          "process": "modelcatalogd",
+          "cpu_percent": 92.18407328860545,
+          "seconds": 4.089643542000001
+        }
+      ]
+    },
+    {
+      "id": "c3-r1-startup-a",
+      "cycle": 3,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "a",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798826471,
+      "seconds": 41.364301458,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.96044921875,
+        "after": 1.78369140625,
+        "busiest": []
+      },
+      "waited_s": 268.99178675,
+      "quiet": true
+    },
+    {
+      "id": "c3-r1-startup-b",
+      "cycle": 3,
+      "run": 1,
+      "position": 2,
+      "tool": "startup",
+      "terminal": "b",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798826561,
+      "seconds": 40.795821167,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.80126953125,
+        "after": 1.34423828125,
+        "busiest": []
+      },
+      "waited_s": 41.379638541,
+      "quiet": true
+    },
+    {
+      "id": "c4-r1-startup-b",
+      "cycle": 4,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "b",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798826609,
+      "seconds": 41.144957167,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.31640625,
+        "after": 1.38671875,
+        "busiest": []
+      },
+      "waited_s": 0.0,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 69.10674532346299,
+          "seconds": 6.092024708
+        }
+      ]
+    },
+    {
+      "id": "c4-r1-startup-b",
+      "cycle": 4,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "b",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798826657,
+      "seconds": 41.268849,
+      "status": "disturbed",
+      "code": 0,
+      "load": {
+        "before": 1.7080078125,
+        "after": 1.916015625,
+        "busiest": []
+      },
+      "waited_s": 0.0,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "duetexpertd",
+          "cpu_percent": 59.99343728995268,
+          "seconds": 6.083998792000003
+        }
+      ]
+    },
+    {
+      "id": "c4-r1-startup-b",
+      "cycle": 4,
+      "run": 1,
+      "position": 1,
+      "tool": "startup",
+      "terminal": "b",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798826706,
+      "seconds": 40.838446042,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 1.84228515625,
+        "after": 2.341796875,
+        "busiest": []
+      },
+      "waited_s": 0.0,
+      "quiet": true,
+      "disturbed": [
+        {
+          "process": "BackgroundShortcutRunner",
+          "cpu_percent": 65.16111236274932,
+          "seconds": 6.0465511670000005
+        },
+        {
+          "process": "siriactionsd",
+          "cpu_percent": 42.391515333581445,
+          "seconds": 4.151774208000001
+        }
+      ]
+    },
+    {
+      "id": "c4-r1-startup-a",
+      "cycle": 4,
+      "run": 1,
+      "position": 2,
+      "tool": "startup",
+      "terminal": "a",
+      "args": [
+        "--floor",
+        "--rounds",
+        "8"
+      ],
+      "started": 1798826754,
+      "seconds": 40.870665458,
+      "status": "done",
+      "code": 0,
+      "load": {
+        "before": 2.294921875,
+        "after": 3.0244140625,
+        "busiest": []
+      },
+      "waited_s": 0.0,
+      "quiet": true
+    }
+  ]
+}

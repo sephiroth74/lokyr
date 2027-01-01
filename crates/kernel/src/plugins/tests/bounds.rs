@@ -272,6 +272,84 @@ fn a_declaration_made_already_changes_nothing_and_a_plugin_s_are_bounded() {
 }
 
 #[test]
+fn a_plugin_s_declarations_hold_a_bounded_text_over_its_calls() {
+    let mut app = App::default();
+    let mut plugins = Plugins::new();
+    let codes = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&codes);
+    let long = "x".repeat(host::MOST_DECLARED_BYTES / 4);
+    plugins
+        .add(
+            "keeper",
+            scripted(
+                |cx| {
+                    let text = Param {
+                        name: "text".to_owned(),
+                        kind: Kind::String,
+                        default: Some(Value::String(String::new())),
+                    };
+                    cx.register_command(Command {
+                        params: vec![text],
+                        ..command("keeper.say")
+                    })?;
+                    cx.subscribe(&["keeper.heard"])?;
+                    cx.register_command(command("keeper.binds"))?;
+                    cx.register_command(command("keeper.frees"))
+                },
+                move |cx, name, _| {
+                    let mut seen = seen.borrow_mut();
+                    if name == "keeper.frees" {
+                        return cx.unbind("cmd+k");
+                    }
+                    // A key more at each run, of an argument of a quarter of
+                    // the bound.
+                    let at = i64::try_from(seen.len()).unwrap();
+                    let bound = cx.bind(PluginBinding {
+                        keys: "cmd+k".to_owned(),
+                        command: "keeper.say".to_owned(),
+                        args: Args::from([(
+                            "text".to_owned(),
+                            Value::String(format!("{long}{at}")),
+                        )]),
+                        when: None,
+                    });
+                    seen.push(bound.err().map(|error| error.message));
+                    Ok(())
+                },
+            ),
+        )
+        .unwrap();
+    assert!(plugins.activate(&mut app.context()).is_empty());
+    let held = |plugins: &Plugins| plugins.entries[0].state.declared_bytes;
+    let run = |plugins: &mut Plugins, app: &mut App, name: &str| {
+        plugins.run(name, Args::new(), &mut app.context()).unwrap();
+    };
+    let at_first = held(&plugins);
+    for _ in 0..5 {
+        run(&mut plugins, &mut app, "keeper.binds");
+    }
+    let past = Some(host::DECLARED_BYTES_BOUND.to_owned());
+    let taken = [None, None, None, past.clone(), past];
+    assert_eq!(*codes.borrow(), taken);
+    assert_eq!(plugins.bindings().count(), 3);
+    assert!(held(&plugins) <= host::MOST_DECLARED_BYTES);
+    // The keys taken away leave their room, and the next is taken.
+    run(&mut plugins, &mut app, "keeper.frees");
+    assert_eq!(held(&plugins), at_first);
+    run(&mut plugins, &mut app, "keeper.binds");
+    assert_eq!(codes.borrow().last(), Some(&None));
+    // Turned off, it holds nothing.
+    let entry = &mut plugins.entries[0];
+    let mut changed = false;
+    disable(&mut entry.state, app.context().registry, &mut changed);
+    assert_eq!(
+        held(&plugins),
+        host::subscription_bytes("keeper.heard"),
+        "its subscriptions alone"
+    );
+}
+
+#[test]
 fn a_menu_item_added_again_of_another_tick_changes_its_tick_alone() {
     let mut app = App::default();
     let mut plugins = Plugins::new();

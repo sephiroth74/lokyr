@@ -1002,9 +1002,9 @@ pub struct App<B: Backend> {
     /// keyboard meanwhile.
     command_looks: BTreeMap<PaneId, (Instant, usize)>,
     title_look: Option<Duration>,
-    /// The foreground's group of each pane, and its program, at the last
-    /// look at its agent, which looks again once another runs there.
-    agent_groups: BTreeMap<PaneId, (Option<u32>, String)>,
+    /// What was in the foreground of each pane at the last look at its
+    /// agent, which looks again once another runs there.
+    agent_looks: BTreeMap<PaneId, agents::Look>,
     /// The foreground's group of each pane, and its program, at the last
     /// look at its ssh session, likewise.
     ssh_groups: BTreeMap<PaneId, (Option<u32>, String)>,
@@ -1421,7 +1421,7 @@ impl<B: Backend> App<B> {
             title_timer: None,
             command_looks: BTreeMap::new(),
             title_look: Some(TITLE_LOOK),
-            agent_groups: BTreeMap::new(),
+            agent_looks: BTreeMap::new(),
             ssh_groups: BTreeMap::new(),
             ssh_changed: false,
             ssh_found: Vec::new(),
@@ -2658,6 +2658,9 @@ impl<B: Backend> App<B> {
             self.texts = texts(&self.config.app.language, &self.preferred);
             self.commands = commands(&self.texts, &self.plugins);
             self.set_menu(platform);
+            // The plugins' views too, whose texts are those of their last
+            // render, as the tab bar's tooltips.
+            self.render_views(platform);
         } else if keys_changed || shortcut_changed {
             // The windows' keys too, which the titlebar shows as the config
             // says.
@@ -3866,8 +3869,6 @@ impl<B: Backend> App<B> {
         self.run_deep(platform, name, args, plugins::new_chain());
     }
 
-    /// Counts a run of `chain`, which commands asked: whether it may run,
-    /// within the chain's depth and its runs.
     /// Whether the app's own command `command` may run, as to the panes
     /// that it opens: a command of the user's own, or one that opens none,
     /// runs; one that opens panes, as a plugin's run asks it, counts
@@ -3875,11 +3876,15 @@ impl<B: Backend> App<B> {
     /// and the plugins' runs' [`plugins::host::MOST_PANES_A_SECOND`], as
     /// a plugin's own panes do.
     fn may_open_panes(&mut self, command: &str) -> bool {
-        const OPENS_PANES: [&str; 7] = [
+        const OPENS_PANES: [&str; 10] = [
             NEW_WINDOW,
             NEW_SESSION,
             NEW_FLOATING,
+            // It makes a pane in a tab of none.
+            TOGGLE_FLOATING,
             POPUP,
+            MAN_PAGE,
+            MAN_SEARCH,
             INSTALL_HOST,
             REMOVE_HOST,
             OPEN_LAYOUT,
@@ -3913,6 +3918,8 @@ impl<B: Backend> App<B> {
         true
     }
 
+    /// Counts a run of `chain`, which commands asked: whether it may run,
+    /// within the chain's depth and its runs.
     fn may_run(&mut self, chain: plugins::Chain, command: &str) -> bool {
         if chain.depth >= COMMANDS_DEEP {
             eprintln!(
@@ -5381,11 +5388,11 @@ impl<B: Backend> App<B> {
         for &pane in panes {
             let shown = self.workspace.pane(pane).filter(|shown| !shown.is_kept());
             let program = shown.and_then(Pane::foreground_program).unwrap_or_default();
+            let running = shown.is_some_and(|shown| shown.is_at_work(&program));
             if let Some(alternate) = shown.map(Pane::is_alternate_screen) {
-                self.workspace
-                    .set_pane_running(pane, runs_other_than_shell(&program), alternate);
+                self.workspace.set_pane_running(pane, running, alternate);
             }
-            self.look_at_agent(pane, &program);
+            self.look_at_agent(pane, &program, running);
         }
         let due = self.workspace.collect(panes, Instant::now());
         // The tabs of the panes whose output came take their places anew,
@@ -6075,11 +6082,11 @@ impl<B: Backend> App<B> {
             None => place_label(&state.place.0, &state.place.1),
         };
         let id = pane.id();
-        let running = runs_other_than_shell(&state.place.1);
+        let running = pane.is_at_work(&state.place.1);
         let alternate = pane.is_alternate_screen();
         let program = state.place.1.clone();
         self.workspace.set_pane_running(id, running, alternate);
-        self.look_at_agent(id, &program);
+        self.look_at_agent(id, &program, running);
         self.look_at_ssh(id, &program);
         if let Some(tab) = self.workspace.tab_of(id) {
             self.workspace.set_tab_place(tab, Some(place));
@@ -6101,12 +6108,12 @@ impl<B: Backend> App<B> {
             return;
         };
         let program = shown.foreground_program().unwrap_or_default();
+        let running = shown.is_at_work(&program);
         let alternate = shown.is_alternate_screen();
         let remote = shown.told_host(&lokyr_pty::host_name(), &program);
         let directory = shown.working_directory();
-        self.workspace
-            .set_pane_running(pane, runs_other_than_shell(&program), alternate);
-        self.look_at_agent(pane, &program);
+        self.workspace.set_pane_running(pane, running, alternate);
+        self.look_at_agent(pane, &program, running);
         self.look_at_ssh(pane, &program);
         let Some(tab) = self.workspace.tab_of(pane) else {
             return;
@@ -6294,6 +6301,20 @@ impl<B: Backend> App<B> {
         platform.waker().wake();
     }
 
+    /// Asks the plugins for every view of theirs again, as what all of them
+    /// draw of changed: the theme's variant, or the language.
+    fn render_views(&mut self, platform: &mut dyn Platform) {
+        for (plugin, view) in self.plugins.views() {
+            let result = self.with_plugins(platform, |plugins, context| {
+                plugins.render(&plugin, &view, context)
+            });
+            if let Err(error) = result {
+                eprintln!("lokyr: {error}");
+            }
+            self.rendered_slots = true;
+        }
+    }
+
     /// The app's appearance is `appearance`: the panes take its theme's
     /// variant, every pane of every tab, and the windows draw again.
     fn appearance_changed(&mut self, platform: &mut dyn Platform, appearance: Appearance) {
@@ -6308,15 +6329,7 @@ impl<B: Backend> App<B> {
             }
         }
         // The plugins' views render again, of the theme's other variant.
-        for (plugin, view) in self.plugins.views() {
-            let result = self.with_plugins(platform, |plugins, context| {
-                plugins.render(&plugin, &view, context)
-            });
-            if let Err(error) = result {
-                eprintln!("lokyr: {error}");
-            }
-            self.rendered_slots = true;
-        }
+        self.render_views(platform);
         // The chrome's tokens anew, of the theme as it is now: a theme of
         // the same terminal colors whose tokens changed, as its accent,
         // keeps the windows' looks.
@@ -7497,10 +7510,4 @@ fn command_capabilities(name: &str) -> Vec<lokyr_kernel::commands::Capability> {
         }
         _ => Vec::new(),
     }
-}
-
-/// Whether `program`, by its name, as the terminal's foreground tells it,
-/// is one other than a shell at its prompt: none of no name.
-fn runs_other_than_shell(program: &str) -> bool {
-    !program.is_empty() && !workspace::is_shell(program)
 }

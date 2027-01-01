@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lokyr_pty::{Exit, Foreground, Next, Pty, Pusher, ReadAhead, Size, Waker};
+use lokyr_pty::{Exit, Foreground, Next, Origin, Pty, Pusher, ReadAhead, Size, Waker};
 use lokyr_search::Triggers;
 use lokyr_vt_core::input::{self, KeyEvent, KeyOptions, MouseEvent};
 use lokyr_vt_core::parser::{Parser, Stop};
@@ -484,17 +484,24 @@ impl Write for TmuxInput {
         }
         let shared = self.shared()?;
         let pending = std::mem::take(&mut self.pending);
-        for command in lokyr_tmux::Command::send_keys(self.pane, &pending) {
+        let commands = lokyr_tmux::Command::send_keys(self.pane, &pending);
+        for (at, command) in commands.iter().enumerate() {
+            // A paste or a drop waits for tmux to answer some of what went
+            // before, so that a key of another pane, a command alone, which
+            // does not, is behind little of it.
+            let waits = at > 0;
             // A full queue's room waited for, as a terminal's own writes
             // wait for a program that reads not; the control mode's end
             // ends the wait.
             while shared
                 .control
-                .send_in(self.started, &command, &shared.queue)
+                .send_in(self.started, command, waits, &shared.queue)
                 .is_none()
             {
                 self.shared()?;
-                shared.queue.wait_for_room();
+                if !waits || shared.control.wait_for_answers(command) {
+                    shared.queue.wait_for_room();
+                }
             }
         }
         Ok(())
@@ -514,9 +521,10 @@ impl Session {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, Error> {
         let pty = lokyr_pty::spawn(&options.pty)?;
+        let programs = pty.foreground().map_err(Error::Threads)?;
         let output = pty
             .reader()
-            .and_then(|reader| reader.read_ahead(SLICE))
+            .and_then(|reader| reader.read_ahead(SLICE, move || programs.may_relay()))
             .map_err(Error::Threads)?;
         let writer = pty.writer().map_err(Error::Threads)?;
         let foreground = pty.foreground().map_err(Error::Threads)?;
@@ -780,6 +788,12 @@ impl Session {
     /// [`Pty::foreground_program`] gives it.
     pub fn foreground_program(&self) -> Option<String> {
         self.pty().and_then(Pty::foreground_program)
+    }
+
+    /// Whether the program in the terminal's foreground is a shell that
+    /// runs a script, as [`Pty::foreground_runs_script`] tells.
+    pub fn foreground_runs_script(&self) -> bool {
+        self.pty().is_some_and(Pty::foreground_runs_script)
     }
 
     /// Whether the terminal hides what is typed, as a password's prompt
@@ -1437,6 +1451,7 @@ fn read_output(
         // the pane showed again.
         matching: Matching::new(shared),
         foreground,
+        origin: output.origin(),
         files: ImageFiles::default(),
         sync_timeout,
         update: 0,
@@ -1487,7 +1502,11 @@ fn read_output(
             .fetch_add(slice.len() as u64, Ordering::Relaxed);
         reading.parse_all(&slice);
         // Its buffer goes back to the reader.
-        drop(slice);
+        if reading.parser.in_ground() {
+            drop(slice);
+        } else {
+            slice.goes_on();
+        }
     }
     // The control mode under way ends with the output, of the line that
     // came of no end, which no one reads.
@@ -1495,14 +1514,15 @@ fn read_output(
 }
 
 /// What the I/O thread keeps between its slices: the parser, the triggers'
-/// matching, the terminal's foreground, none of a source, the reads of the
-/// images' files, and the synchronized update under way, by its number, and
-/// its deadline.
+/// matching, the terminal's foreground, none of a source, whether the slice
+/// may come from another machine, the reads of the images' files, and the
+/// synchronized update under way, by its number, and its deadline.
 struct Reading<'a> {
     shared: &'a Arc<Shared>,
     parser: Parser,
     matching: Matching,
     foreground: Option<Foreground>,
+    origin: Origin,
     files: ImageFiles,
     sync_timeout: Duration,
     update: u64,
@@ -1564,7 +1584,11 @@ impl Reading<'_> {
     /// let go, so that a frame waits for no disk, and gives it to the
     /// terminal, whose output after it waits.
     fn give_image(&mut self, file: ImageFile) {
-        let data = self.files.read(file, self.foreground.as_ref());
+        let data = if self.origin.may_be_elsewhere() {
+            None
+        } else {
+            self.files.read(file)
+        };
         let shared = self.shared;
         let mut terminal = shared.terminal.lock_in_turn();
         terminal.give_image_file(data);
@@ -1655,8 +1679,7 @@ impl Reading<'_> {
             shared.queue.push_replies(replies);
         }
         shared.drops.asked(requests, target, &shared.queue);
-        let foreground = self.foreground.as_ref();
-        let here = || foreground.is_some_and(|foreground| !foreground.may_relay());
+        let here = || !self.origin.may_be_elsewhere();
         let told = shared.drags.asked(drags, &source, here, shared) || told;
         if control {
             shared.control.start(&shared.queue);

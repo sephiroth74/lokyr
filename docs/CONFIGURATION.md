@@ -179,7 +179,7 @@ dark = "Nightfall"                   # the dark appearance's theme
 minimum-contrast = 3.0               # 1 to 21: the least contrast of the terminal's text
 
 [app]
-icon = "laguz"                       # jormungandr | jormungandr-sticker | laguz
+icon = "laguz"                       # one of Lokyr's icons: jormungandr, crab, laguz and others
 language = "it"                      # system | en | it
 appearance = "dark"                  # system | light | dark
 quit-after-last-window-closed = true # true | false: Lokyr quits as its last window closes
@@ -1737,8 +1737,11 @@ The variant of Lokyr's icon that shows in the Dock and the app switcher while Lo
 
 | Values | Default |
 |---|---|
-| `"jormungandr"`, `"jormungandr-sticker"`, `"laguz"` | `"jormungandr"` |
+| `"crab"`, `"crab-dark"`, `"jormungandr"`, `"jormungandr-clay"`, `"jormungandr-clay-blue"`, `"jormungandr-clay-dark"`, `"jormungandr-sticker"`, `"jormungandr-sticker-2"`, `"laguz"` | `"jormungandr"` |
 
+- `"jormungandr"` is Lokyr's serpent as a ring around the prompt, and `"jormungandr-sticker"` and `"jormungandr-sticker-2"` draw it as a sticker; `"laguz"` is the rune of water.
+- `"jormungandr-clay"` and `"jormungandr-clay-blue"` show the serpent in clay behind a terminal, on cream and on light blue, and `"jormungandr-clay-dark"` shows it placing the cursor · Since 1.10.1.
+- `"crab"` is the crab of Rust, the language that Lokyr is written in, holding a terminal, and `"crab-dark"` shows it placing the cursor · Since 1.10.1.
 - A new variant applies at once, as you save the file.
 - Kept in the Dock, Lokyr shows the variant there after it quits too, through a Dock tile plug-in in the app; the Finder and the Apps launcher show `"jormungandr"` whatever the key says: they show the app's own icon, which an app cannot change without changing the app itself, which would break its signature.
 - A name that is not one of Lokyr's variants keeps the default, and the log names the variants; the rest of the file applies.
@@ -1954,7 +1957,7 @@ The defaults, of the built-in plugin `keymap-macos`, the shortcuts of macOS's ap
 |---|---|---|
 | `cmd+,` | `app.settings` | Opens the config file in your text editor, made first of every key commented out when there is none, as [The file](#the-file) says |
 | `cmd+n` | `window.new` | Opens a window |
-| `cmd+w`, `cmd+shift+w` | `window.close` | Closes the window, of all its tabs, `cmd+w` closing the tab instead while the tabs' plugin runs; while a program other than a shell runs in it, as vim or ssh, it asks you first, as closing ends the program: a job that the shell runs counts too, stopped with Control-Z or in the background, and a program that started a shell, as vim's `:sh`. tmux and screen, whose sessions go on, do not ask, nor a shell at its prompt, nor one that a shell started |
+| `cmd+w`, `cmd+shift+w` | `window.close` | Closes the window, of all its tabs, `cmd+w` closing the tab instead while the tabs' plugin runs; while a program other than a shell runs in it, as vim or ssh, it asks you first, as closing ends the program: a job that the shell runs counts too, stopped with Control-Z or in the background, a program that started a shell, as vim's `:sh`, and a script that a shell runs, as `./build.sh`. tmux and screen, whose sessions go on, do not ask, nor a shell at its prompt, nor one that a shell started |
 | `cmd+shift+i` | `window.set-title` | Asks for a title of the window's, which takes the place of the program's and of the window's own until you empty it; the grid's size stays after it, as [`title-size`](#title-size) says |
 | `` cmd+` `` | `window.next` | Brings forward your next window of the session that shows, in the order that they opened, the settings window too and not the quick terminal, the first after the last: the key left of 1 by its place, as macOS's, ⌘\ on the Italian layout; Window › Cycle Through Windows runs it too |
 | `` cmd+shift+` `` | `window.previous` | Brings forward the previous window, the last before the first |

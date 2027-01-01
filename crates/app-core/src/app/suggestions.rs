@@ -250,7 +250,7 @@ fn typed_before<'a, B: Backend>(
     live: &'a host::TypedLine,
     now: Instant,
 ) -> Option<&'a str> {
-    if pane.sent_unseen() {
+    if sent_unseen(pane, now) {
         return None;
     }
     let ahead = state
@@ -268,6 +268,13 @@ fn typed_before<'a, B: Backend>(
         }
         None => Some(&live.before),
     }
+}
+
+/// Whether the line that `pane` shows may lack a paste, or a text that a
+/// key sends, that went less than [`AWAITED`] before `now`.
+fn sent_unseen(pane: &Pane, now: Instant) -> bool {
+    pane.sent_unseen()
+        .is_some_and(|at| now.saturating_duration_since(at) < AWAITED)
 }
 
 /// Whether the command `name` takes a suggestion or hides it, whose key goes
@@ -324,7 +331,7 @@ pub(super) fn typed<B: Backend>(state: &mut Window<B>, pane: &Pane, text: Option
         Some(ahead) if ahead.pane == pane.id() && now.duration_since(ahead.at) < AWAITED => {
             ahead.line
         }
-        _ => (told.at_end() && !pane.sent_unseen()).then(|| told.before.clone()),
+        _ => (told.at_end() && !sent_unseen(pane, now)).then(|| told.before.clone()),
     };
     state.ahead = Some(Ahead {
         pane: pane.id(),

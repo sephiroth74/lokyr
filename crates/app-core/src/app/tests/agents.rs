@@ -215,6 +215,47 @@ fn an_agent_that_a_shell_s_exec_starts_counts_its_first_request() {
 }
 
 #[test]
+fn an_agent_that_a_script_starts_is_found_after_the_script() {
+    // A script looked at before it starts its agent, a program of its own
+    // group, which it waits for.
+    let folder = std::env::temp_dir().join(format!("lokyr-app-wrapper-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = folder.join("wrapper.sh");
+    std::fs::write(
+        &script,
+        "echo ready; read line; perl -e '$| = 1; while (<STDIN>) { print qq(perl\\n) }'; true\n",
+    )
+    .unwrap();
+    let (mut fake, mut app, window) = configured(
+        "[agents]\nprograms = [\"perl\"]\n",
+        Program::command("/bin/sh", [script.to_str().unwrap()]),
+    );
+    let pane = app.focused(window).unwrap();
+    run_until(&mut fake, &mut app, |_, app| {
+        app.workspace.pane(pane).is_some_and(Pane::runs_program)
+    });
+    assert!(agent_of(&app, window).is_none());
+    // Its agent starts, of the script's group; the first output a while
+    // after the script's last look finds it.
+    let key = |fake: &mut Fake, app: &mut App| {
+        let key = typed(lokyr_platform_core::KeyCode::Enter, "\r", false);
+        fake.send(app, window, key);
+    };
+    key(&mut fake, &mut app);
+    run_until(&mut fake, &mut app, |_, app| {
+        let names = app.workspace.pane(pane).map(Pane::foreground_names);
+        names.is_some_and(|names| names.contains(&"perl".to_owned()))
+    });
+    std::thread::sleep(agents::SCRIPT_AGAIN);
+    key(&mut fake, &mut app);
+    run_until(&mut fake, &mut app, |_, app| {
+        agent_of(app, window).is_some_and(|(name, _)| name == "perl")
+    });
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn the_next_agent_is_the_one_that_waits_in_another_tab() {
     let (mut fake, mut app, window) = configured(
         "[agents]\nprograms = [\"perl\"]\n",

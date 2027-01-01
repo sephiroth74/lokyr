@@ -1,9 +1,10 @@
 //! A pane: the program that runs in it, in a session, the screen that its
 //! frames draw, and what its window does once the program ends.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use lokyr_pty::{Exit, Program, Size};
@@ -198,6 +199,96 @@ fn matched_here(terminal: &Terminal, matched: &TriggerMatch) -> bool {
     terminal.is_alternate_screen() == matched.alternate && terminal.origin().epoch == matched.epoch
 }
 
+/// A paste, or a text of a command's, that went to a program: how many
+/// slices of its output had been parsed by then, and when.
+#[derive(Debug)]
+struct Sent {
+    slices: u64,
+    at: Instant,
+}
+
+/// `mutex`'s value, whether or not a thread panicked with it.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The most highlights, and marks, of the triggers' matches that wait
+/// behind the alternate screen, past which the oldest go.
+const MOST_BEHIND: usize = 1024;
+
+/// The triggers' matches of the primary screen that came to draw once the
+/// program showed the alternate one, as `less` started right after a
+/// build: the terminal takes them as the primary screen comes back, each
+/// its id, the match, of its cells and its text alone, and its look.
+#[derive(Debug, Default)]
+struct Behind {
+    highlights: VecDeque<(u64, TriggerMatch, Look)>,
+    marks: VecDeque<(u64, TriggerMatch, Rgb)>,
+}
+
+impl Behind {
+    /// Whether `matched` waits, as `terminal` shows the alternate screen
+    /// and it is the primary's: `kept` then holds it, as `id` and of its
+    /// look, `look`.
+    fn holds<T>(
+        terminal: &Terminal,
+        kept: &mut VecDeque<(u64, TriggerMatch, T)>,
+        (id, matched, look): (u64, &TriggerMatch, T),
+    ) -> bool {
+        if matched.alternate || !terminal.is_alternate_screen() {
+            return false;
+        }
+        if kept.len() >= MOST_BEHIND {
+            kept.pop_front();
+        }
+        let cells = TriggerMatch {
+            groups: Vec::new(),
+            line: String::new(),
+            text: matched.text.clone(),
+            ..*matched
+        };
+        kept.push_back((id, cells, look));
+        true
+    }
+
+    /// Gives `terminal` the matches that wait, once it shows the primary
+    /// screen again: those of its rows' epoch, as a resize behind the
+    /// alternate screen renumbered the others' rows.
+    fn come_back(&mut self, terminal: &mut Terminal) {
+        if terminal.is_alternate_screen() {
+            return;
+        }
+        for (id, matched, look) in self.highlights.drain(..) {
+            highlight(terminal, id, &matched, look);
+        }
+        for (id, matched, color) in self.marks.drain(..) {
+            mark(terminal, id, &matched, color);
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.highlights.is_empty() && self.marks.is_empty()
+    }
+}
+
+/// Decorates the cells of a trigger's match `matched` with `look`, as the
+/// decoration `id`, of the screen and the rows' epoch that it was found in
+/// alone, as a resize renumbers the rows and the other screen has rows of
+/// its own, while its cells read its text, as [`Terminal::decorate_text`]
+/// holds it to; whether `terminal` took it.
+fn highlight(terminal: &mut Terminal, id: u64, matched: &TriggerMatch, look: Look) -> bool {
+    matched_here(terminal, matched)
+        && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
+}
+
+/// Lays a mark of `color` in the gutter at the first row of a trigger's
+/// match `matched`, which the jumps between the prompts stop at, as the
+/// mark `id`, as [`Terminal::mark_line`] does, of the screen and the rows'
+/// epoch that it was found in alone; whether `terminal` took it.
+fn mark(terminal: &mut Terminal, id: u64, matched: &TriggerMatch, color: Rgb) -> bool {
+    matched_here(terminal, matched) && terminal.mark_line(id, matched.start.1, color)
+}
+
 /// The program of a pane, in its session, and the screen that its frames
 /// draw.
 pub struct Pane {
@@ -254,6 +345,8 @@ pub struct Pane {
     /// Whether the app changed the selection since the last frame copied
     /// the screen, which the contexts read from the terminal until then.
     selection_touched: AtomicBool,
+    /// The triggers' matches that wait for the primary screen.
+    behind: Behind,
     /// How many times something selected in it, as [`Pane::selections`]
     /// tells it.
     selections: AtomicU64,
@@ -310,9 +403,9 @@ pub struct Pane {
     /// `line-changed` told it.
     line_seen: Option<terminal::TypedLine>,
     line_row: Option<i64>,
-    /// Whether a paste or a text of a command's went to the program, and
-    /// no frame showed what it made of it yet.
-    sent_unseen: AtomicBool,
+    /// The last paste or text of a command's that went to the program, until
+    /// a frame shows the output that came since.
+    sent_unseen: Mutex<Option<Sent>>,
     line_told: Option<TypedLine>,
     /// Whether the shell that shows that line suggests lines of its own.
     line_suggested: bool,
@@ -638,6 +731,7 @@ impl Pane {
             header: None,
             label: lokyr_plugin_sdk::host::PaneLabel::default(),
             selection_touched: AtomicBool::new(false),
+            behind: Behind::default(),
             selections: AtomicU64::new(0),
             title: String::new(),
             tab_color: None,
@@ -648,7 +742,7 @@ impl Pane {
             tells_entered: false,
             line_seen: None,
             line_row: None,
-            sent_unseen: AtomicBool::new(false),
+            sent_unseen: Mutex::new(None),
             line_told: None,
             line_suggested: false,
             line_completed: false,
@@ -1214,6 +1308,13 @@ impl Pane {
             }
             self.answer = None;
         }
+        if !self.behind.is_empty()
+            && let Some(session) = &self.session
+        {
+            self.behind.come_back(&mut session.lock());
+        }
+        // Counted before the copy, which holds what each of them did.
+        let slices = self.session.as_ref().map_or(0, Session::slices);
         let copied = self
             .session
             .as_ref()
@@ -1221,13 +1322,15 @@ impl Pane {
         if let Some(copied) = copied {
             self.selection_touched.store(false, Ordering::Relaxed);
             self.images_due = copied.images_due;
+            // The output may change no row, as a cursor that moves alone, or
+            // a bell.
+            lock(&self.sent_unseen).take_if(|sent| sent.slices < slices);
         }
         let updated = copied.is_some_and(|copied| copied.rows > 0);
         // Output may follow a change of the settings of a terminal
         // elsewhere, as a password's prompt follows its echo turned off.
         if updated {
             self.look_at_input_again();
-            self.sent_unseen.store(false, Ordering::Relaxed);
         }
         updated
     }
@@ -2012,41 +2115,23 @@ impl Pane {
             .is_some_and(|session| session.lock().decorate(id, from, to, look))
     }
 
-    /// Decorates the cells of a trigger's match `matched` with `look`, as
-    /// the decoration `id`, of the screen and the rows' epoch that it was
-    /// found in alone, as a resize renumbers the rows and the other screen
-    /// has rows of its own, while its cells read its text, as
-    /// [`Terminal::decorate_text`] holds it to; whether it took it.
-    pub fn decorate_match(&self, id: u64, matched: &TriggerMatch, look: Look) -> bool {
-        self.session.as_ref().is_some_and(|session| {
-            let mut terminal = session.lock();
-            matched_here(&terminal, matched)
-                && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
-        })
-    }
-
-    /// Lays a mark of `color` in the gutter at the first row of a trigger's
-    /// match `matched`, which the jumps between the prompts stop at, as the
-    /// mark `id`, as [`Terminal::mark_line`] does, of the screen and the
-    /// rows' epoch that it was found in alone; whether it took it.
-    pub fn mark_match(&self, id: u64, matched: &TriggerMatch, color: Rgb) -> bool {
-        self.session.as_ref().is_some_and(|session| {
-            let mut terminal = session.lock();
-            matched_here(&terminal, matched) && terminal.mark_line(id, matched.start.1, color)
-        })
-    }
-
-    /// Draws each of `matches`, a decoration's id, a trigger's match and
-    /// its look, as [`Pane::decorate_match`] does, under one lock of the
-    /// terminal, and takes the decorations `gone` away; whether each took.
+    /// Highlights each of `matches`, a decoration's id, a trigger's match
+    /// and its look, under one lock of the terminal, and takes the
+    /// decorations `gone` away; whether each took. A match of the primary
+    /// screen while the program shows the alternate one takes too: it waits
+    /// for the primary screen, and shows as it comes back.
     pub fn decorate_matches(
-        &self,
+        &mut self,
         matches: &[(u64, &TriggerMatch, Look)],
         gone: &[u64],
     ) -> Vec<bool> {
         let Some(session) = &self.session else {
             return vec![false; matches.len()];
         };
+        let waiting = &mut self.behind.highlights;
+        if !gone.is_empty() {
+            waiting.retain(|(id, ..)| !gone.contains(id));
+        }
         let mut terminal = session.lock();
         for &id in gone {
             terminal.undecorate(id);
@@ -2054,19 +2139,23 @@ impl Pane {
         matches
             .iter()
             .map(|&(id, matched, look)| {
-                matched_here(&terminal, matched)
-                    && terminal.decorate_text(id, matched.start, matched.end, look, &matched.text)
+                Behind::holds(&terminal, waiting, (id, matched, look))
+                    || highlight(&mut terminal, id, matched, look)
             })
             .collect()
     }
 
     /// Lays each of `marks`, a mark's id, a trigger's match and its color,
-    /// as [`Pane::mark_match`] does, under one lock of the terminal, and
+    /// in the gutter, as [`Pane::decorate_matches`] highlights them, and
     /// takes the marks `gone` away; whether each took.
-    pub fn mark_matches(&self, marks: &[(u64, &TriggerMatch, Rgb)], gone: &[u64]) -> Vec<bool> {
+    pub fn mark_matches(&mut self, marks: &[(u64, &TriggerMatch, Rgb)], gone: &[u64]) -> Vec<bool> {
         let Some(session) = &self.session else {
             return vec![false; marks.len()];
         };
+        let waiting = &mut self.behind.marks;
+        if !gone.is_empty() {
+            waiting.retain(|(id, ..)| !gone.contains(id));
+        }
         let mut terminal = session.lock();
         for &id in gone {
             terminal.unmark_gutter(id);
@@ -2074,7 +2163,8 @@ impl Pane {
         marks
             .iter()
             .map(|&(id, matched, color)| {
-                matched_here(&terminal, matched) && terminal.mark_line(id, matched.start.1, color)
+                Behind::holds(&terminal, waiting, (id, matched, color))
+                    || mark(&mut terminal, id, matched, color)
             })
             .collect()
     }
@@ -2199,6 +2289,23 @@ impl Pane {
     pub fn foreground_program(&self) -> Option<String> {
         let session = self.session.as_ref().filter(|_| self.ended.is_none())?;
         session.foreground_program()
+    }
+
+    /// Whether `program`, by its name, as [`Pane::foreground_program`] just
+    /// told it, is at work there: any but a shell at its prompt, one that
+    /// runs a script too, as `./build.sh`, whose name is its shell's; none
+    /// of no name. A look at its arguments of a shell alone, a few
+    /// microseconds.
+    pub fn is_at_work(&self, program: &str) -> bool {
+        if program.is_empty() {
+            return false;
+        }
+        !is_shell(program)
+            || self
+                .session
+                .as_ref()
+                .filter(|_| self.ended.is_none())
+                .is_some_and(Session::foreground_runs_script)
     }
 
     /// The process group in the terminal's foreground, once the program
@@ -2563,8 +2670,8 @@ impl Pane {
     /// brings the view back to the screen, but to a read-only pane's.
     pub fn send_text(&self, text: &str) {
         if let Some(session) = self.writable() {
+            self.note_sent(Instant::now());
             session.send(text);
-            self.sent_unseen.store(true, Ordering::Relaxed);
         }
     }
 
@@ -2572,16 +2679,24 @@ impl Pane {
     /// characters but tab and the line breaks, but into a read-only pane.
     pub fn paste(&self, text: &str) {
         if let Some(session) = self.writable() {
+            self.note_sent(Instant::now());
             session.paste(text);
-            self.sent_unseen.store(true, Ordering::Relaxed);
         }
     }
 
-    /// Whether a paste, or a text of a command's, went to the program since
-    /// the last frame that its output changed: the line typed at the prompt
-    /// may be another than the one that shows.
-    pub fn sent_unseen(&self) -> bool {
-        self.sent_unseen.load(Ordering::Relaxed)
+    /// Notes that a paste, or a text of a command's, goes to the program at
+    /// `at`, which [`Pane::sent_unseen`] tells.
+    pub fn note_sent(&self, at: Instant) {
+        let slices = self.session.as_ref().map_or(0, Session::slices);
+        *lock(&self.sent_unseen) = Some(Sent { slices, at });
+    }
+
+    /// When the last paste, or text of a command's, went to the program, if
+    /// no frame showed the output that came after it yet: the line typed at
+    /// the prompt may be another than the one that shows. It may stay so, as
+    /// of a key that the program prints nothing for.
+    pub fn sent_unseen(&self) -> Option<Instant> {
+        lock(&self.sent_unseen).as_ref().map(|sent| sent.at)
     }
 
     /// The marks of the searches' matches that the view shows, along the
@@ -3092,8 +3207,10 @@ impl Pane {
     /// when its name cannot be read: the first process of its terminal, the
     /// foreground's first, that is no shell, nor tmux or screen, whose
     /// sessions outlive the window. A job that the shell runs counts,
-    /// stopped or in the background too, and a program that started a
-    /// shell, as vim's `:sh`. `None` at a shell's prompt without a job,
+    /// stopped or in the background too, a program that started a shell, as
+    /// vim's `:sh`, and a script that a shell runs in the foreground, by the
+    /// script's name, as `build.sh`, between its programs or as it waits for
+    /// an answer. `None` at a shell's prompt without a job,
     /// once the program ended, or of a program that runs elsewhere, of a
     /// source, which the pane's closing does not end.
     pub fn running(&self) -> Option<String> {
@@ -3110,7 +3227,19 @@ impl Pane {
                 None => Some(String::new()),
             };
         }
-        programs.into_iter().find(|name| !is_shell(name))
+        programs
+            .into_iter()
+            .find(|name| !is_shell(name))
+            .or_else(|| {
+                // The last name of the group's first process: its script's,
+                // or its own.
+                let script = session.foreground_runs_script();
+                let names = script.then(|| session.foreground_process_names());
+                names.map(|names| {
+                    let first = names.into_iter().next().unwrap_or_default();
+                    first.into_iter().next_back().unwrap_or_default()
+                })
+            })
     }
 }
 
@@ -3440,6 +3569,121 @@ mod tests {
         );
         assert_eq!(pane.exit_status(), None);
         wait_for(&mut pane, "[the program ended; a key closes the pane]", 1);
+    }
+
+    /// A pane of no program, whose terminal the test writes to.
+    fn pane_of_no_program(columns: u16) -> Pane {
+        Pane::of_source(
+            PaneId::new(),
+            &Environment::default(),
+            &Settings::default(),
+            Grid {
+                columns,
+                rows: 8,
+                cell_width: 8,
+                cell_height: 16,
+            },
+            &Colors::default(),
+            &Texts::new("en", &KERNEL),
+            std::io::sink(),
+            |_| {},
+            || {},
+        )
+        .0
+    }
+
+    #[test]
+    fn a_match_that_came_behind_the_alternate_screen_shows_as_the_primary_comes_back() {
+        let mut pane = pane_of_no_program(20);
+        let write = |pane: &Pane, text: &str| {
+            Parser::new().advance(&mut *pane.terminal().unwrap(), text.as_bytes());
+        };
+        // The ids of the highlights and of the marks that the terminal has.
+        let drawn = |pane: &Pane| {
+            let terminal = pane.terminal().unwrap();
+            let mut highlights = terminal.decorations();
+            highlights.sort_unstable();
+            let mut marks = terminal.gutter_marks();
+            marks.sort_unstable();
+            (highlights, marks)
+        };
+        write(&pane, "error one\r\nerror two\r\nerror six\r\n");
+        let origin = pane.origin().unwrap();
+        let error = |row: i64, alternate: bool| TriggerMatch {
+            trigger: 0,
+            epoch: origin.epoch,
+            alternate,
+            start: (0, row),
+            end: (4, row),
+            groups: vec![Some("one".to_owned())],
+            line: "error one".to_owned(),
+            text: "error".to_owned(),
+        };
+        let matches = [0, 1, 2].map(|row| error(origin.top + row, false));
+        let color = Rgb { r: 200, g: 0, b: 0 };
+        let look = Look {
+            background: Some(color),
+            ..Look::default()
+        };
+        // Found before the program shows its own screen, drawn after: none
+        // on that screen, whose rows have the same numbers maybe.
+        write(&pane, "\x1b[?1049h\x1b[Herror of its own");
+        let took = pane.decorate_matches(&[(1, &matches[0], look), (2, &matches[1], look)], &[]);
+        assert_eq!(took, [true, true]);
+        assert_eq!(pane.mark_matches(&[(3, &matches[0], color)], &[]), [true]);
+        assert_eq!(pane.mark_matches(&[(4, &matches[1], color)], &[]), [true]);
+        pane.update();
+        assert_eq!(drawn(&pane), (vec![], vec![]));
+        // One taken away meanwhile, as the triggers keep so many.
+        pane.decorate_matches(&[(5, &matches[2], look)], &[1]);
+        pane.mark_matches(&[], &[3]);
+        // As the program quits, the next frame shows the others.
+        write(&pane, "\x1b[?1049l");
+        pane.update();
+        assert_eq!(drawn(&pane), (vec![2, 5], vec![4]));
+        assert!(pane.behind.is_empty());
+        // One of the program's own screen, gone, shows nowhere.
+        assert_eq!(
+            pane.decorate_matches(&[(6, &error(origin.top, true), look)], &[]),
+            [false]
+        );
+        // Nor does one whose row a resize renumbered behind that screen.
+        write(&pane, "\x1b[?1049h");
+        assert_eq!(pane.mark_matches(&[(7, &matches[2], color)], &[]), [true]);
+        let grid = Grid {
+            columns: 6,
+            ..pane.grid()
+        };
+        pane.resize(grid, Instant::now());
+        // The program's answer to its new size, which the frames wait for.
+        pane.answer = None;
+        write(&pane, "\x1b[?1049l");
+        pane.update();
+        assert!(pane.behind.is_empty());
+        assert!(!drawn(&pane).1.contains(&7));
+    }
+
+    #[test]
+    fn the_matches_that_wait_behind_the_alternate_screen_are_bounded() {
+        let mut pane = pane_of_no_program(20);
+        Parser::new().advance(&mut *pane.terminal().unwrap(), b"error\r\n\x1b[?1049h");
+        let matched = TriggerMatch {
+            trigger: 0,
+            epoch: 0,
+            alternate: false,
+            start: (0, 0),
+            end: (4, 0),
+            groups: Vec::new(),
+            line: "error".to_owned(),
+            text: "error".to_owned(),
+        };
+        let look = Look::default();
+        for id in 0..MOST_BEHIND as u64 + 10 {
+            pane.decorate_matches(&[(id, &matched, look)], &[]);
+        }
+        let waiting = &pane.behind.highlights;
+        assert_eq!(waiting.len(), MOST_BEHIND);
+        assert_eq!(waiting.front().map(|(id, ..)| *id), Some(10));
     }
 
     #[test]

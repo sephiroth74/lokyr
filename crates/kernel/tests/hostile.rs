@@ -401,6 +401,92 @@ fn a_flood_of_calls_is_bounded_and_runs_to_its_deadline() {
 }
 
 #[test]
+fn a_flood_of_long_texts_is_bounded_by_its_bytes() {
+    let mut app = App::new();
+    // A text that the VM holds once, given far within a call's count of
+    // writes: past 64 MiB in all each is refused.
+    let source = commanded(
+        r#"
+        local long = string.rep("x", 8 * 1024 * 1024)
+        local refused = 0
+        for _ = 1, 100 do
+            if not cx.set_clipboard_text(long) then
+                refused += 1
+            end
+        end
+        error("refused " .. refused)
+        "#,
+    );
+    // Of a command's deadline that a debug build's copies fit in on a slow
+    // machine.
+    let deadlines = Deadlines {
+        command: Duration::from_secs(30),
+        ..Deadlines::default()
+    };
+    let (mut plugins, heard, errors) =
+        plugins_of(&mut app, &source, "clipboard-write = true\n", deadlines);
+    assert!(errors.is_empty(), "{errors:?}");
+    let error = plugins
+        .run("hostile.go", Args::new(), &mut app.context())
+        .unwrap_err();
+    failed(&plugins, &error, "refused 93");
+    assert_eq!(app.clipboard.0.as_deref(), Some("before"));
+    goes_on(&mut plugins, &mut app, &heard);
+}
+
+#[test]
+fn what_a_plugin_declares_is_bounded_over_all_of_its_calls() {
+    let mut app = App::new();
+    // Three keys of four megabytes each, new ones at each run, which the
+    // host would keep of every run.
+    let source = r#"
+        local runs = 0
+        return {
+            activate = function(cx)
+                assert(cx.register_command({ name = "hostile.go", title = "Go", category = "view" }))
+                local text = { name = "text", kind = "string" }
+                assert(cx.register_command({
+                    name = "hostile.say", title = "Say", category = "view", params = { text },
+                }))
+            end,
+            on_command = function(cx, name, args)
+                runs += 1
+                for at = 1, 3 do
+                    local text = string.rep("x", 4 * 1024 * 1024) .. runs .. "-" .. at
+                    local ok, why = cx.bind({
+                        keys = "cmd+shift+f1", command = "hostile.say", args = { text = text },
+                    })
+                    assert(not ok and string.find(why, "1 MiB at most", 1, true), why)
+                end
+                for at = 1, 64 do
+                    local name = "hostile." .. string.rep("x", 32 * 1024) .. runs .. "-" .. at
+                    if not cx.subscribe({ name }) then
+                        error("refused the " .. at .. "th of run " .. runs)
+                    end
+                end
+            end,
+        }
+        "#;
+    let deadlines = Deadlines {
+        command: Duration::from_secs(30),
+        ..Deadlines::default()
+    };
+    let (mut plugins, heard, errors) = plugins_of(&mut app, source, "", deadlines);
+    assert!(errors.is_empty(), "{errors:?}");
+    for (run, taken) in [(1, 32), (2, 1), (3, 1)] {
+        let error = plugins
+            .run("hostile.go", Args::new(), &mut app.context())
+            .unwrap_err();
+        failed(
+            &plugins,
+            &error,
+            &format!("refused the {taken}th of run {run}"),
+        );
+    }
+    goes_on(&mut plugins, &mut app, &heard);
+}
+
+#[test]
 fn a_loop_on_its_own_thread_never_holds_the_main_thread() {
     let mut app = App::new();
     let heard = Rc::new(RefCell::new(0));

@@ -10,6 +10,7 @@
 //! <https://gitlab.freedesktop.org/Per_Bothner/specifications/-/blob/master/proposals/semantic-prompts.md>
 
 use std::collections::VecDeque;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -414,6 +415,33 @@ impl Terminal {
         let (page, row) = rows.screen_row_id(y);
         let pin = rows.pin(Position { page, row, col: x });
         if let Some(old) = std::mem::replace(&mut last.secondary, pin) {
+            rows.unpin(old);
+        }
+    }
+
+    /// Whether the input under way, of a command whose output has not
+    /// started, starts at one of `columns` of the screen's row `y`.
+    pub(super) fn input_starts_in(&self, columns: Range<u16>, y: u16) -> bool {
+        !self.alternate_active
+            && self
+                .commands
+                .list
+                .back()
+                .filter(|last| last.output.is_none())
+                .and_then(|last| self.primary.rows.pin_on_screen(last.input?))
+                .is_some_and(|(x, row)| row == y && columns.contains(&x))
+    }
+
+    /// Takes column `x` of the screen's row `y` for where the input under
+    /// way starts.
+    pub(super) fn start_input_at(&mut self, x: u16, y: u16) {
+        let Some(last) = self.commands.list.back_mut() else {
+            return;
+        };
+        let rows = &mut self.primary.rows;
+        let (page, row) = rows.screen_row_id(y);
+        let pin = rows.pin(Position { page, row, col: x });
+        if let Some(old) = std::mem::replace(&mut last.input, pin) {
             rows.unpin(old);
         }
     }

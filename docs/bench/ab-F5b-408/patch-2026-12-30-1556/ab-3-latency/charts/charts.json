@@ -1,0 +1,34 @@
+[
+  {
+    "file": "ab.svg",
+    "title": "A/B: lokyr-b against lokyr-a",
+    "kind": "ab",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "latency-latency-ms.svg",
+    "title": "A key to its echo",
+    "kind": "distribution",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "latency-latency-ms-bars.svg",
+    "title": "A key to its echo",
+    "kind": "bars",
+    "groups": [
+      0
+    ]
+  },
+  {
+    "file": "latency-missed-keys.svg",
+    "title": "Keys of no echo seen",
+    "kind": "bars",
+    "groups": [
+      1
+    ]
+  }
+]

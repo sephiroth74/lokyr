@@ -7,11 +7,13 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use lokyr_plugin_sdk::command::{Code, Error};
+use lokyr_plugin_sdk::message::Response;
 use lokyr_plugin_sdk::plugin::Cx;
 use mlua::chunk::ChunkMode;
 use mlua::{Function, Lua, LuaOptions, MultiValue, StdLib, Table, Value};
 
-use crate::shape::{Budget, ShapeError};
+use crate::shape::{Budget, MOST_GIVEN, ShapeError};
 use crate::watchdog::Watchdog;
 use crate::{Callback, Deadlines, Execution, Package, requests};
 
@@ -237,19 +239,34 @@ impl Vm {
         all.extend(args(lua).map_err(|error| Failure::Code(mlua::Error::runtime(error)))?);
         let watchdog = &self.watchdog;
         let converting = watchdog.deadline();
+        // The bytes that the call's requests gave the host so far.
+        let mut given = 0_usize;
         watched(watchdog, deadline, || {
             let returned = lua.scope(|scope| {
                 let host = scope.create_function_mut(|lua, (at, args): (usize, MultiValue)| {
                     let kind = requests::kinds()
                         .get(at)
                         .ok_or_else(|| mlua::Error::runtime("no such request"))?;
-                    let request = requests::request(kind, &args.into_vec(), Some(&converting))
-                        .map_err(|error| {
-                            mlua::Error::runtime(format!(
-                                "bad argument to `cx.{}`: {error}",
-                                kind.name
-                            ))
-                        })?;
+                    let (request, bytes) = requests::request(
+                        kind,
+                        &args.into_vec(),
+                        Some(&converting),
+                    )
+                    .map_err(|error| {
+                        mlua::Error::runtime(format!("bad argument to `cx.{}`: {error}", kind.name))
+                    })?;
+                    given = given.saturating_add(bytes);
+                    if given > MOST_GIVEN {
+                        given -= bytes;
+                        let refused = Response::Failed(Error::new(
+                            Code::Failed,
+                            format!(
+                                "a call gives the host {} MiB at most in all its requests",
+                                MOST_GIVEN >> 20
+                            ),
+                        ));
+                        return requests::answer(lua, &refused).map_err(mlua::Error::runtime);
+                    }
                     let left = watchdog.pause();
                     let response = cx.request(request);
                     watchdog.resume(left);

@@ -8,6 +8,34 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 ## [Unreleased]
 
+## [1.10.1] - 2027-01-01
+
+### Added
+
+- Five icons in clay for the Dock: Lokyr's serpent, `jormungandr-clay`, `jormungandr-clay-blue` and `jormungandr-clay-dark`, and the crab of Rust, `crab` and `crab-dark`.
+
+### Fixed
+
+- A tab that runs a shell script, such as `./build.sh`, shows that it runs, as with any other program: before, it looked idle, so that the `awake` plugin, in Sleep After Jobs, let the Mac sleep through a long build. The progress and the title that a script sets go with it as it ends, and an AI agent that a script starts gets its marks on the tab.
+- So does a tab whose command is a pipeline into a shell, such as `curl … | sh`, or a shell that reads its commands from a file: before, it looked idle once the first program of the pipeline had ended. A shell that you start with `-s`, and that waits for what you type, no longer looks at work.
+- Closing a tab or a window, or quitting, asks first while a shell script runs there, as it does for any other program, also when the script waits for an answer or is between two of its programs.
+- Images that cover more than about one and a half 6K displays together, across all your windows, all show: before, one of them stayed blank, another at each frame, and Lokyr kept a processor core busy as long as they showed.
+- In the tabs of `tmux -CC`, a large paste or drop in one pane no longer holds up what you type in another: a key goes after a few hundred of the paste's commands at most, where it waited for all of them, seconds for some megabytes.
+- The settings window shows what each key does without Markdown's marks, such as the backquotes around a name or a link's address.
+- A trigger's highlights and marks on lines printed right before a full-screen program started, as in `make; less build.log`, now show once that program quits, where they were lost.
+- VoiceOver finds the words that start at the beginning of a wrapped row, as a long command or a paragraph has them, when you move word by word; and it no longer takes a cursor that a full-screen program hides for the place where you are.
+- In the Settings window, Lokyr's icon and its language are chosen from a menu of the ones it has, in place of a field where you had to know their names; the guide to the config names every icon too.
+- When you change the language, the tooltips of the tab bar's buttons, and what VoiceOver reads on them, change at once, as the menus do: before, they stayed in the old language until the bar changed.
+- Deleting the first word of a command at the prompt, as with ⌥D at the line's start, no longer loses the suggestions, the names of the completions popup and the clicks that move the cursor until the next prompt.
+- → accepts a suggestion, and the completions popup inserts the name that you choose, after a key that sends the shell a text of yours and shows nothing, such as a ⌘→ bound to go to the line's end, or a Tab that completes nothing.
+- The icons that you choose with `[app] icon`, such as `laguz`, have in the Dock the size, the corners and the edge that macOS gives the icons of the other apps.
+
+### Security
+
+- Lokyr now tells where the name of an image's file comes from as the name arrives, rather than as it draws the image. A program on a server, in a container or in another terminal, which Lokyr doesn't let read an image of your Mac by its path, could have one read by ending right after it named it, while Lokyr was still behind on its output.
+- What a plugin asks of Lokyr in one call holds 64 MiB at most, and the texts of what it declares, such as its commands and its keys, 1 MiB: past them, Lokyr refuses the rest, so that a plugin can't make it take gigabytes of memory.
+- The windows of the man pages and the floating panes that a plugin opens through the app's commands count among the panes that a plugin may open, 16 in a call and 64 in a second, as the others do.
+
 ## [1.10.0] - 2026-12-29
 
 ### Added
@@ -721,7 +749,8 @@ from 1.0.0; before it, a minor version may change what a previous one did.
 
 - The first numbered version, not distributed: the macOS app, a window of one pane, of Lokyr's own terminal core and Metal renderer, configured by `~/.config/lokyr/config.toml`.
 
-[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/sephiroth74/lokyr/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/sephiroth74/lokyr/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/sephiroth74/lokyr/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/sephiroth74/lokyr/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/sephiroth74/lokyr/compare/v1.8.1...v1.9.0

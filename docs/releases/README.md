@@ -2,6 +2,7 @@
 
 What each release of Lokyr brought, the newest first. The [changelog](../../CHANGELOG.md) lists every change of each release.
 
+- [1.10.1](1.10.1.md), 1 January 2027: fixes of 1.10.0, of a tab that runs a shell script, images across several large displays, a large paste in tmux's tabs, a trigger's highlights behind a full-screen program, and VoiceOver's words; the icon and the language chosen from a menu, and five icons in clay.
 - [1.10.0](1.10.0.md), 29 December 2026: commands suggested as you type, a popup of what completes them, sixel images, animations and images inside tmux, drag and drop with the program in a pane, a background image, four clicks to select a whole URL or path, Quick Look, and a Theme Editor online.
 - [1.9.1](1.9.1.md), 20 December 2026: fixes of 1.9.0, of tmux's tabs (a session that ended told, a small pane kept, a password's prompt hidden), a swipe kept on its pane, the find bar across a full-screen program's screens, and composed text and Indic scripts in the cells that the shells count.
 - [1.9.0](1.9.0.md), 16 December 2026: tmux's windows and panes as tabs and splits through its control mode, the settings' lists as tables, and the Themes page's cards across the window.

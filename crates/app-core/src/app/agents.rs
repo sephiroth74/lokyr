@@ -7,59 +7,105 @@
 //! window has no focus, unless the agent's own told it, and the Dock's
 //! badge of the agents that wait.
 
+use std::time::{Duration, Instant};
+
 use lokyr_kernel::config::AgentsConfig;
 use lokyr_kernel::l10n::{Arg, Texts};
 use lokyr_kernel::plugins::host::{AgentKind, AgentState};
 use lokyr_kernel::workspace::{self, AgentSettings, PaneId};
 use lokyr_platform_core::{Platform, WindowId};
 
-use super::{App, runs_other_than_shell};
+use super::App;
 use crate::drawing::Backend;
+
+/// How long after a look at a script's agent the next comes, with output.
+pub(super) const SCRIPT_AGAIN: Duration = Duration::from_secs(1);
+
+/// What was in a pane's foreground at the last look at its agent.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Look {
+    /// The foreground's group.
+    group: Option<u32>,
+    /// Its program, by its name.
+    program: String,
+    /// Whether it was at work, rather than a shell at its prompt.
+    running: bool,
+    /// When a look finds what else runs there of the same program, as a
+    /// script's next one; none of any other program.
+    again: Option<Instant>,
+}
+
+impl Look {
+    /// Whether what it found holds for `look`, of `now`.
+    fn suits(&self, look: &Self, now: Instant) -> bool {
+        (self.group, self.running) == (look.group, look.running)
+            && self.program == look.program
+            && self.again.is_none_or(|again| now < again)
+    }
+}
 
 impl<B: Backend> App<B> {
     /// Looks at the agent of `pane`, whose foreground's program is
-    /// `program`, as its place's look finds it: once the foreground's group
-    /// or its program is another than at the last look, as a program that
-    /// a shell became, the names that its processes go by, of a program
-    /// other than a shell, some microseconds a process; nothing otherwise,
-    /// as the place's look comes at each output.
-    pub(super) fn look_at_agent(&mut self, pane: PaneId, program: &str) {
+    /// `program`, at work or a shell at its prompt, as `running` says, as
+    /// its place's look finds it: once the foreground's group, its program
+    /// or its work is another than at the last look, as a program that a
+    /// shell became, the names that its processes go by, of a program at
+    /// work, some microseconds a process; nothing otherwise, as the place's
+    /// look comes at each output. A script starts its programs one after
+    /// another in its own group: its look comes again, [`SCRIPT_AGAIN`]
+    /// after the last at the soonest.
+    pub(super) fn look_at_agent(&mut self, pane: PaneId, program: &str, running: bool) {
         let Some(shown) = self.workspace.pane(pane) else {
             return;
         };
-        let group = (shown.foreground_group(), program.to_owned());
-        if self.agent_groups.get(&pane) == Some(&group) {
+        let now = Instant::now();
+        let script = running && workspace::is_shell(program);
+        let look = Look {
+            group: shown.foreground_group(),
+            program: program.to_owned(),
+            running,
+            again: script.then(|| now + SCRIPT_AGAIN),
+        };
+        if self
+            .agent_looks
+            .get(&pane)
+            .is_some_and(|last| last.suits(&look, now))
+        {
             return;
         }
         let agents = &self.config.agents;
-        let agent = (runs_other_than_shell(program) && !agents.programs.is_empty())
+        let agent = (running && !agents.programs.is_empty())
             .then(|| {
                 agents
                     .agent_of(&shown.foreground_names())
                     .map(str::to_owned)
             })
             .flatten();
-        self.agent_groups.insert(pane, group);
+        self.agent_looks.insert(pane, look);
         self.workspace.set_pane_agent(pane, agent.as_deref());
     }
 
     /// Looks at every pane's agent anew, as the agents' programs changed.
     fn look_at_agents_again(&mut self) {
-        self.agent_groups.clear();
-        let panes: Vec<(PaneId, String)> = self
+        self.agent_looks.clear();
+        let panes: Vec<(PaneId, String, bool)> = self
             .workspace
             .panes()
-            .map(|pane| (pane.id(), pane.foreground_program().unwrap_or_default()))
+            .map(|pane| {
+                let program = pane.foreground_program().unwrap_or_default();
+                let running = pane.is_at_work(&program);
+                (pane.id(), program, running)
+            })
             .collect();
-        for (pane, program) in panes {
-            self.look_at_agent(pane, &program);
+        for (pane, program, running) in panes {
+            self.look_at_agent(pane, &program, running);
         }
     }
 
     /// Forgets the looks at the agents of `panes`, which closed.
     pub(super) fn forget_agents(&mut self, panes: &[PaneId]) {
         for pane in panes {
-            self.agent_groups.remove(pane);
+            self.agent_looks.remove(pane);
         }
     }
 
