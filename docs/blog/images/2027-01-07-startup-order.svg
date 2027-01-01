@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 600" width="760" height="600" role="img" aria-labelledby="t d">
+  <title id="t">zsh's startup files on macOS, in the order zsh reads them, and which kind of shell reads each</title>
+  <desc id="d">A matrix. Its rows are zsh's startup files in reading order: /etc/zshenv, ~/.zshenv, /etc/zprofile, ~/.zprofile, /etc/zshrc, ~/.zshrc, /etc/zlogin, ~/.zlogin. /etc/zshenv and /etc/zlogin are dimmed, as macOS has neither. Its columns are four kinds of shell. A new pane, login and interactive, reads every file. A zsh typed in a pane, interactive, reads the zshenv and zshrc files. A popup's command, zsh -l -c, reads the zshenv, zprofile and zlogin files. A script, zsh -c, reads the zshenv files alone. /etc/zprofile runs path_helper, and a line between /etc/zprofile and ~/.zprofile marks where PATH is rebuilt. The ~ stands for $ZDOTDIR when it is set.</desc>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a592ff"/>
+      <stop offset="1" stop-color="#f27ac4"/>
+    </linearGradient>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif; fill: #a7a1bd; font-size: 12px; }
+    .h { fill: #f4f1ff; font-size: 14px; font-weight: 600; }
+    .s { font-size: 12px; }
+    .k { fill: #857f9d; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; }
+    .m { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; font-size: 14px; fill: #f4f1ff; }
+    .ms { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace; font-size: 12px; fill: #857f9d; }
+    .box { fill: #1b1628; stroke: rgba(244,241,255,0.14); stroke-width: 1; }
+    .on { fill: #a592ff; }
+    .off { fill: none; stroke: #857f9d; stroke-width: 1.2; }
+    .none { fill: none; stroke: #857f9d; stroke-width: 1.4; stroke-dasharray: 3 3; }
+    .c { text-anchor: middle; }
+  </style>
+
+  <rect width="760" height="600" rx="14" fill="#13101d"/>
+
+  <text class="k" x="32" y="40">ZSH'S STARTUP FILES, IN THE ORDER IT READS THEM</text>
+
+  <!-- Column headers -->
+  <text class="k" x="32" y="96">FILE</text>
+  <text class="h c" x="316" y="78">A new pane</text>
+  <text class="s c" x="316" y="96">login, interactive</text>
+  <text class="h c" x="436" y="78">A typed zsh</text>
+  <text class="s c" x="436" y="96">interactive</text>
+  <text class="h c" x="556" y="78">A popup</text>
+  <text class="ms c" x="556" y="96">zsh -l -c</text>
+  <text class="h c" x="676" y="78">A script</text>
+  <text class="ms c" x="676" y="96">zsh -c</text>
+
+  <!-- Row 1: /etc/zshenv, not on macOS -->
+  <g opacity="0.45">
+    <rect class="box" x="16" y="112" width="728" height="38" rx="8"/>
+    <text class="m" x="32" y="128">/etc/zshenv</text>
+    <text class="s" x="32" y="143">not on macOS</text>
+    <circle class="none" cx="316" cy="131" r="7"/>
+    <circle class="none" cx="436" cy="131" r="7"/>
+    <circle class="none" cx="556" cy="131" r="7"/>
+    <circle class="none" cx="676" cy="131" r="7"/>
+  </g>
+
+  <!-- Row 2: ~/.zshenv -->
+  <rect class="box" x="16" y="156" width="728" height="38" rx="8"/>
+  <text class="m" x="32" y="180">~/.zshenv</text>
+  <circle class="on" cx="316" cy="175" r="7"/>
+  <circle class="on" cx="436" cy="175" r="7"/>
+  <circle class="on" cx="556" cy="175" r="7"/>
+  <circle class="on" cx="676" cy="175" r="7"/>
+
+  <!-- Row 3: /etc/zprofile -->
+  <rect class="box" x="16" y="200" width="728" height="38" rx="8"/>
+  <text class="m" x="32" y="216">/etc/zprofile</text>
+  <text class="s" x="32" y="231" fill="#f27ac4" style="fill:#f27ac4">runs path_helper: PATH rebuilt here</text>
+  <circle class="on" cx="316" cy="219" r="7"/>
+  <circle class="off" cx="436" cy="219" r="3"/>
+  <circle class="on" cx="556" cy="219" r="7"/>
+  <circle class="off" cx="676" cy="219" r="3"/>
+
+  <!-- PATH rebuilt -->
+  <rect x="16" y="240.5" width="728" height="3" rx="1.5" fill="url(#g)"/>
+
+  <!-- Row 4: ~/.zprofile -->
+  <rect class="box" x="16" y="246" width="728" height="38" rx="8"/>
+  <text class="m" x="32" y="270">~/.zprofile</text>
+  <circle class="on" cx="316" cy="265" r="7"/>
+  <circle class="off" cx="436" cy="265" r="3"/>
+  <circle class="on" cx="556" cy="265" r="7"/>
+  <circle class="off" cx="676" cy="265" r="3"/>
+
+  <!-- Row 5: /etc/zshrc -->
+  <rect class="box" x="16" y="290" width="728" height="38" rx="8"/>
+  <text class="m" x="32" y="314">/etc/zshrc</text>
+  <circle class="on" cx="316" cy="309" r="7"/>
+  <circle class="on" cx="436" cy="309" r="7"/>
+  <circle class="off" cx="556" cy="309" r="3"/>
+  <circle class="off" cx="676" cy="309" r="3"/>
+
+  <!-- Row 6: ~/.zshrc -->
+  <rect class="box" x="16" y="334" width="728" height="38" rx="8"/>
+  <text class="m" x="32" y="358">~/.zshrc</text>
+  <circle class="on" cx="316" cy="353" r="7"/>
+  <circle class="on" cx="436" cy="353" r="7"/>
+  <circle class="off" cx="556" cy="353" r="3"/>
+  <circle class="off" cx="676" cy="353" r="3"/>
+
+  <!-- Row 7: /etc/zlogin, not on macOS -->
+  <g opacity="0.45">
+    <rect class="box" x="16" y="378" width="728" height="38" rx="8"/>
+    <text class="m" x="32" y="394">/etc/zlogin</text>
+    <text class="s" x="32" y="409">not on macOS</text>
+    <circle class="none" cx="316" cy="397" r="7"/>
+    <circle class="off" cx="436" cy="397" r="3"/>
+    <circle class="none" cx="556" cy="397" r="7"/>
+    <circle class="off" cx="676" cy="397" r="3"/>
+  </g>
+
+  <!-- Row 8: ~/.zlogin -->
+  <rect class="box" x="16" y="422" width="728" height="38" rx="8"/>
+  <text class="m" x="32" y="446">~/.zlogin</text>
+  <circle class="on" cx="316" cy="441" r="7"/>
+  <circle class="off" cx="436" cy="441" r="3"/>
+  <circle class="on" cx="556" cy="441" r="7"/>
+  <circle class="off" cx="676" cy="441" r="3"/>
+
+  <!-- Legend -->
+  <circle class="on" cx="39" cy="499" r="7"/>
+  <text class="s" x="54" y="503">read</text>
+  <circle class="off" cx="109" cy="499" r="3"/>
+  <text class="s" x="120" y="503">not read</text>
+  <circle class="none" cx="201" cy="499" r="7"/>
+  <text class="s" x="216" y="503">would be read, but macOS has no such file</text>
+  <rect x="32" y="528" width="28" height="3" rx="1.5" fill="url(#g)"/>
+  <text class="s" x="70" y="533">where path_helper rebuilds PATH: what ~/.zshenv put first ends up after the system's folders</text>
+  <text class="s" x="32" y="566"><tspan class="ms">~</tspan> is <tspan class="ms">$ZDOTDIR</tspan> when it's set. Checked with <tspan class="ms">zsh -o sourcetrace</tspan> on macOS 27.2.1, zsh 5.9.</text>
+</svg>
