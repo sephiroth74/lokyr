@@ -1,0 +1,56 @@
+08:31:43 a: 1.10.0 (202612291631), stapled, Gatekeeper accepted
+08:31:44 b: 1.10.1 (202612301559), stapled, Gatekeeper accepted
+08:31:47 unregistered <a temporary folder>/b/Lokyr.app, gone
+08:31:50 registrations: 3
+17:15:39 dry
+17:16:42 session: 1.10.1 against 1.10.0
+--- start
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24313955)	98%; charging; 0:14 remaining present: true
+17:16  up 7 days, 19:48, 5 users, load averages: 2.51 2.78 2.68
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        U28E590:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+431    WindowServer     11.5
+73518  top              9.1 
+844    talagentd        4.9 
+0      kernel_task      4.0 
+1841   Vorssaint        1.2 
+68235  Terminal         1.1 
+73433  mdworker_shared  0.7 
+556    mds_stores       0.4 
+632    management agent 0.4 
+676    com.apple.AppleU 0.3 
+385    mds              0.3 
+540    Karabiner-Core-S 0.2 
+19:06:35 load { 3.02 2.18 2.08 }
+--- end
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=24313955)	100%; charged; 0:00 remaining present: true
+19:06  up 7 days, 21:38, 5 users, load averages: 3.02 2.18 2.08
+Graphics/Displays:
+    Apple M5 Pro:
+      Displays:
+        U28E590:
+          Resolution: 5120 x 2880 (5K/UHD+ - Ultra High Definition Plus)
+          UI Looks like: 2560 x 1440 @ 60.00Hz
+          Main Display: Yes
+PID    COMMAND          %CPU
+81831  top              9.6 
+0      kernel_task      3.1 
+1015   duetexpertd      1.8 
+16866  security agent  1.3 
+431    WindowServer     1.2 
+631    security agent  0.7 
+806    BiomeAgent       0.7 
+632    management agent 0.7 
+540    Karabiner-Core-S 0.6 
+1      launchd          0.5 
+537    Karabiner-Virtua 0.4 
+408    locationd        0.4 
+19:06:37 session done
